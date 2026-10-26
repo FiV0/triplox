@@ -88,9 +88,6 @@ fn check_position(position: usize, index: IndexType) {
         IndexType::EAV | IndexType::AVE | IndexType::AEV | IndexType::VAE => {
             assert!(position < 3, "Position must be less than 3");
         }
-        IndexType::AE | IndexType::AV => {
-            assert!(position < 2, "Position must be less than 2");
-        }
     }
 }
 
@@ -166,21 +163,6 @@ pub fn make_extractor<T: GetSlice + AsRef<[u8]>>(
                     total_length - codec::TX_EID_OP_SUFFIX,
                 ),
             },
-            // AE/AV are atemporal — no T+op suffix
-            IndexType::AE => match position {
-                0 => (
-                    codec::CODEC_LENGTH,
-                    codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
-                ),
-                1.. => (codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH, total_length),
-            },
-            IndexType::AV => match position {
-                0 => (
-                    codec::CODEC_LENGTH,
-                    codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
-                ),
-                1.. => (codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH, total_length),
-            },
         };
         bytes.get_slice(start, end)
     }
@@ -224,14 +206,6 @@ pub fn prefix_extractor<T: GetSlice + AsRef<[u8]>>(
                 }
                 2.. => total_length - codec::ENTITY_LENGTH - codec::TX_EID_OP_SUFFIX,
             },
-            IndexType::AE => match position {
-                0 => codec::CODEC_LENGTH,
-                1.. => codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
-            },
-            IndexType::AV => match position {
-                0 => codec::CODEC_LENGTH,
-                1.. => codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
-            },
         };
         bytes.get_slice(0, end)
     }
@@ -256,4 +230,63 @@ pub fn next_prefix(prefix: &[u8]) -> Option<Vec<u8>> {
         }
     }
     None
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codec::{self, Encode};
+    use crate::ops::DataType;
+
+    #[test]
+    fn extractors_slice_entity_attribute_and_value_across_all_indices() {
+        let e = DataType::Long(10).encode();
+        let a = codec::encode_i64_bytes(20);
+        let v = DataType::String("alice".into()).encode();
+        let t = codec::encode_i64_bytes(30);
+        let op = [codec::ADD];
+
+        let eav = concat_bytes(&[&[codec::EAV], &e, &a, &v, &t, &op]);
+        assert_eq!(
+            extract_value(eav.as_slice(), 0, IndexType::EAV),
+            e.as_slice()
+        );
+        assert_eq!(extract_value(eav.as_slice(), 1, IndexType::EAV), &a);
+        assert_eq!(
+            extract_value(eav.as_slice(), 2, IndexType::EAV),
+            v.as_slice()
+        );
+
+        let ave = concat_bytes(&[&[codec::AVE], &a, &v, &e, &t, &op]);
+        assert_eq!(extract_value(ave.as_slice(), 0, IndexType::AVE), &a);
+        assert_eq!(
+            extract_value(ave.as_slice(), 1, IndexType::AVE),
+            v.as_slice()
+        );
+        assert_eq!(
+            extract_value(ave.as_slice(), 2, IndexType::AVE),
+            e.as_slice()
+        );
+
+        let aev = concat_bytes(&[&[codec::AEV], &a, &e, &v, &t, &op]);
+        assert_eq!(extract_value(aev.as_slice(), 0, IndexType::AEV), &a);
+        assert_eq!(
+            extract_value(aev.as_slice(), 1, IndexType::AEV),
+            e.as_slice()
+        );
+        assert_eq!(
+            extract_value(aev.as_slice(), 2, IndexType::AEV),
+            v.as_slice()
+        );
+
+        let vae = concat_bytes(&[&[codec::VAE], &v, &a, &e, &t, &op]);
+        assert_eq!(
+            extract_value(vae.as_slice(), 0, IndexType::VAE),
+            v.as_slice()
+        );
+        assert_eq!(extract_value(vae.as_slice(), 1, IndexType::VAE), &a);
+        assert_eq!(
+            extract_value(vae.as_slice(), 2, IndexType::VAE),
+            e.as_slice()
+        );
+    }
 }

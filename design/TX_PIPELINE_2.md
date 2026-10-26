@@ -5,7 +5,7 @@ Version 0.4
 ## Overview
 
 The V2 transaction pipeline removes the external `TxLog` and stores all data in one single-writer SlateDB database on S3.
-The database keeps only the six query indices (`EAV`, `AVE`, `AEV`, `AE`, `AV`, and `VAE`) plus `META_INDEX`.
+The database keeps only the four query indices (`EAV`, `AVE`, `AEV`, and `VAE`) plus `META_INDEX`.
 
 On the single-threaded write path, one `tpx-indexer` thread ran lookups (20%), resolution (20%), key encoding (15%), and SlateDB `batch_writer` memtable inserts (36%) in sequence.
 To raise throughput without adding extra persisted indices, V2 runs an overlapped four-stage pipeline across separate threads.
@@ -20,15 +20,13 @@ Keeping one SlateDB database gives one transaction horizon, zero query indexer l
 
 The writer node acquires the S3 writer lease (a timed lock object in S3 that names one active writer) before it opens the database.
 SlateDB enforces single-writer safety through `writer_epoch` fencing (a guard that stops a stale writer from committing).
-The writer updates seven key prefixes in `src/codec.rs`:
+The writer updates five key prefixes in `src/codec.rs`:
 
 | Prefix | Name | Key layout | Value | Purpose |
 | --- | --- | --- | --- | --- |
 | `0` | `EAV` | `[0][E][A][V][T][op]` | Empty | Canonical temporal entity history, cardinality-one lookups, `RetractEntity`, startup counters, and schema history |
 | `1` | `AVE` | `[1][A][V][E][T][op]` | Empty | Attribute-value-entity temporal query index and write-path unique lookups |
 | `2` | `AEV` | `[2][A][E][V][T][op]` | Empty | Attribute-entity-value temporal query index |
-| `3` | `AE` | `[3][A][E]` | Empty | Atemporal additive attribute-entity candidate index |
-| `4` | `AV` | `[4][A][V]` | Empty | Atemporal additive attribute-value candidate index |
 | `5` | `VAE` | `[5][V][A][E][T][op]` | Empty | Unique-only temporal index kept for future graph traversals |
 | `129` | `META_INDEX` | `[129][key_name]` | Encoded struct | Database version and metadata markers |
 
@@ -45,7 +43,7 @@ The write path splits the four pipeline stages across dedicated threads so they 
 
 - Stage 1 collector and prefetch tasks run on shared worker threads (`tpx-rt-worker`). They drain bounded micro-batches, expand syntax, and run sorted `ScanIterator` prefetches at `DurabilityLevel::Memory`.
 - Stage 2 serial resolution runs on `tpx-indexer`, a dedicated single-thread Tokio runtime. `tpx-indexer` runs only transaction resolution, `InFlightOverlay` maintenance, and metadata updates. It never runs SlateDB `batch_writer` or builds `WriteBatch` keys.
-- Stage 3 key encoding runs on shared worker threads (`tpx-rt-worker`). Workers encode `EAV`, `AVE`, `AEV`, `AE`, `AV`, and `VAE` keys in parallel and build each SlateDB `WriteBatch`.
+- Stage 3 key encoding runs on shared worker threads (`tpx-rt-worker`). Workers encode `EAV`, `AVE`, `AEV`, and `VAE` keys in parallel and build each SlateDB `WriteBatch`.
 - Stage 4 ordered commit runs on `tpx-slate-writer`, a separate single-thread Tokio runtime passed to `DbBuilder::with_write_runtime`. Every `db.write_with_options` call, SlateDB `batch_writer`, and `Db::close` runs on `tpx-slate-writer`, so `Node::close` stops it last.
 - `tpx-io` drives all S3 HTTP I/O (`SpawnedReqwestConnector`) so pooled HTTP connections do not tie `tpx-indexer` or `tpx-slate-writer` to another runtime.
 - SlateDB background flush and GC tasks run on the shared runtime, and writes wait on them only under backpressure.
@@ -130,7 +128,7 @@ That cap bounds `InFlightOverlay` memory to a few megabytes and applies backpres
                                 to Stage 3
                                 ↓ ordered worker pipeline (FuturesOrdered or bounded FIFO)
 
-3. Parallel key encoding        Encode EAV, AVE, AEV, AE, AV, and VAE keys across cores
+3. Parallel key encoding        Encode EAV, AVE, AEV, and VAE keys across cores
    (tpx-rt-worker)              Assemble one SlateDB WriteBatch for non-empty batches
                                 Forward (batch_seq, write_batch, last_tx_key, processed_tx_id,
                                 durable_deliveries) in strict order to Stage 4
@@ -164,7 +162,7 @@ Vec<Datom>                                       fully concrete user and tx enti
     ↓ finalize_datoms_for_commit (Stage 2e, InFlightOverlay + PrefetchCache + EAV)
 Vec<Datom>                                       no-op card-one asserts dropped; auto-retracts added
     ↓ parallel index encoding (Stage 3, tpx-rt-worker)
-WriteBatch containing EAV, AVE, AEV, AE, AV, and VAE keys
+WriteBatch containing EAV, AVE, AEV, and VAE keys
     ↓ ordered memtable commit (Stage 4, tpx-slate-writer)
 SlateDB memtable + async S3 WAL flush
 ```
@@ -336,7 +334,7 @@ At the same time, Stage 1 prefetches Batch 2 with `prefetch_base_seq = 0` and ca
 When Batch 2 enters Stage 2, `InFlightOverlay` still retains `batch_seq = 1`, so Batch 2 resolves `[:person/email "a@x"]` to `E` and reads `"Alice"` from `InFlightOverlay`.
 Batch 2 emits the auto-retraction for `"Alice"` plus the assertion for `"Alicia"`, updates `cur_ea[(E, :person/name)]` to `(2, Present("Alicia"))`, and sends Batch 2 to Stage 3.
 
-Stage 3 encodes only `EAV`, `AVE`, `AEV`, `AE`, `AV`, and `VAE` for each batch in parallel.
+Stage 3 encodes only `EAV`, `AVE`, `AEV`, and `VAE` for each batch in parallel.
 Stage 4 commits Batch 1 and then Batch 2 in exact `batch_seq` order on `tpx-slate-writer`.
 Once `committed_seq >= 2` and no active Stage 1 prefetch has `prefetch_base_seq < 2`, Stage 2 evicts both overlay entries.
 
@@ -358,7 +356,7 @@ The same prefix scan also supports historical `as_of` schema reconstruction if T
 
 ## Queries, CDC, and Incremental Queries
 
-Because one `WriteBatch` commits `EAV`, `AVE`, `AEV`, `AE`, `AV`, and `VAE` together into the same SlateDB database, queries and CDC see one consistent transaction horizon:
+Because one `WriteBatch` commits `EAV`, `AVE`, `AEV`, and `VAE` together into the same SlateDB database, queries and CDC see one consistent transaction horizon:
 
 - Stateless query nodes wrap one `DbReader` in `DB<DbReader>` with zero indexer lag and no split reader router.
 - `Node::db_as_of(tx_key)` waits only for the local `Db` or remote `DbReader` to reach `tx_key`.

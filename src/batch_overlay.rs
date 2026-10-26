@@ -547,7 +547,7 @@ impl InFlightOverlay {
 }
 
 fn encode_chunk_keys(chunk: &[(i64, &Datom)], schema: &Schema) -> Result<Vec<Vec<u8>>> {
-    let mut keys = Vec::with_capacity(chunk.len() * 6);
+    let mut keys = Vec::with_capacity(chunk.len() * 4);
     let mut entity_buf = Vec::with_capacity(codec::ENTITY_LENGTH);
     let mut value_buf = Vec::with_capacity(32);
 
@@ -614,27 +614,12 @@ fn encode_chunk_keys(chunk: &[(i64, &Datom)], schema: &Schema) -> Result<Vec<Vec
             vae.push(op_byte);
             keys.push(vae);
         }
-
-        // AE and AV (atemporal additive indices)
-        if datom.op == DatomOp::Assert {
-            let mut ae = Vec::with_capacity(1 + attr_bytes.len() + entity_bytes.len());
-            ae.push(codec::AE);
-            ae.extend_from_slice(&attr_bytes);
-            ae.extend_from_slice(entity_bytes);
-            keys.push(ae);
-
-            let mut av = Vec::with_capacity(1 + attr_bytes.len() + value.len());
-            av.push(codec::AV);
-            av.extend_from_slice(&attr_bytes);
-            av.extend_from_slice(value);
-            keys.push(av);
-        }
     }
 
     Ok(keys)
 }
 
-/// Encode all six query indices (`EAV`, `AVE`, `AEV`, `AE`, `AV`, `VAE`) for a
+/// Encode all four query indices (`EAV`, `AVE`, `AEV`, `VAE`) for a
 /// committed micro-batch, fanning out across CPU cores when the batch is large.
 pub(crate) fn build_micro_batch_write_batch(
     committed: &[(i64, Vec<Datom>)],
@@ -821,7 +806,7 @@ mod tests {
         overlay.evict_through(2);
         assert!(overlay.is_empty());
 
-        // WriteBatch writes only the six query indices (no CUR_EA or CUR_UNIQUE).
+        // WriteBatch writes only the four full query indices (EAV, AVE, AEV, VAE).
         let batch = build_micro_batch_write_batch(&[(1, tx1), (2, tx2)], &schema).unwrap();
         slate
             .db
@@ -833,7 +818,7 @@ mod tests {
         while let Some(kv) = iter.next().await.unwrap() {
             let prefix = kv.key[0];
             assert!(
-                prefix <= codec::VAE,
+                matches!(prefix, codec::EAV | codec::AVE | codec::AEV | codec::VAE),
                 "Unexpected non-query index prefix written: {prefix}"
             );
         }
