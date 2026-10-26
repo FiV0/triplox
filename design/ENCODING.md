@@ -76,8 +76,6 @@ In index keys, `E`, `A`, and `T` all use tagged `DataType::Long` encoding (1-byt
 EAV: [EAV:1][E:9 (TAG_LONG + i64)][A:9 (TAG_LONG + i64)][V:var (tagged)][T:9 (TAG_LONG + i64)][op:1]
 AVE: [AVE:1][A:9 (TAG_LONG + i64)][V:var (tagged)][E:9 (TAG_LONG + i64)][T:9 (TAG_LONG + i64)][op:1]
 AEV: [AEV:1][A:9 (TAG_LONG + i64)][E:9 (TAG_LONG + i64)][V:var (tagged)][T:9 (TAG_LONG + i64)][op:1]
-AE:  [AE:1][A:9 (TAG_LONG + i64)][E:9 (TAG_LONG + i64)]
-AV:  [AV:1][A:9 (TAG_LONG + i64)][V:var (tagged)]
 VAE: [VAE:1][V:var (tagged)][A:9 (TAG_LONG + i64)][E:9 (TAG_LONG + i64)][T:9 (TAG_LONG + i64)][op:1]
 ```
 
