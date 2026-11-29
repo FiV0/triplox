@@ -98,7 +98,10 @@
         sub (tc/subscribe conn (:query descriptor))
         primed (try (prime! conn descriptor sub)
                     (catch Exception e (.close sub) (throw e)))
-        entry (assoc descriptor :sub sub :progress (atom primed) :initialization-ms (ms-since start))]
+        entry (assoc descriptor
+                     :sub sub
+                     :progress (atom primed)
+                     :initialization-ms (ms-since start))]
     (assoc entry :consumer (.start (Thread/ofVirtual) ^Runnable #(consume! entry tracker running)))))
 
 (defn open-subscriptions!

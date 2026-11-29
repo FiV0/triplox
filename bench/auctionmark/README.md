@@ -65,9 +65,8 @@ To use a different server, set `-Dtriplox.host` and `-Dtriplox.port`.
 ## Live-query workload
 
 This experiment measures how many independent incremental queries Triplox can keep
-fresh while AuctionMark transactions change their results. It models the small,
-parameterized views used by syncing frameworks. It is not a traditional OLTP QPS
-comparison or a full AuctionMark implementation.
+fresh while AuctionMark transactions change their results. It tries to model the small,
+parameterized views used by syncing frameworks.
 
 `clojure -M:sync` runs the live-query workload. Use the disposable launcher below for a reproducible local run.
 
@@ -93,9 +92,7 @@ database and opens five live queries per user: item detail, watchlist, seller
 listings, buyer bids and seller questions. It then writes AuctionMark transactions
 at `--rate` (default 5/s) for `--warmup` + `--duration` seconds. The run fails if
 results diverge from ordinary queries, a subscription fails, the achieved rate is
-below 90% or no probe was taken. The queries and operation mix are in
-[`live.clj`](src/auctionmark/live.clj), the driver is
-[`sync.clj`](src/auctionmark/sync.clj), and `--help` lists the options.
+below 90% or no probe was taken.
 
 ### Scaling
 
