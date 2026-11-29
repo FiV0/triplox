@@ -56,25 +56,32 @@
         (cond
           (= ::tc/timeout delta) nil
           (nil? delta) (throw (ex-info "Subscription ended" {:query-id id}))
+
           ;; Empty deltas count too: they move the subscription's tx-key past
           ;; batches that leave the result unchanged.
           :else (do (swap! rows live/apply-delta delta)
                     (reset! applied (:tx-id (tc/tx-key sub)))))))
     (catch Exception e
       (when @running
-        (error! tracker {:error :consumer-failed :query-id id :message (.getMessage e)})))))
+        (error! tracker {:error :consumer-failed
+                         :query-id id
+                         :message (.getMessage e)})))))
 
 (defn- prime!
   "Apply the subscription's initial result and check it against a standard query at the
   registration tx-key."
   [conn {:keys [id sub rows query applied]}]
   (let [delta (tc/take! sub 10000)]
+
     (when (or (nil? delta) (= ::tc/timeout delta))
       (throw (ex-info "Priming timed out" {:query-id id})))
+
     (let [primed (swap! rows live/apply-delta delta)
           tx-key (tc/registration-tx-key sub)]
+
       (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) primed)
         (throw (ex-info "Incorrect priming result" {:query-id id :tx-key tx-key})))
+
       (reset! applied (:tx-id (tc/tx-key sub))))))
 
 (defn open-subscriptions!
@@ -82,7 +89,10 @@
   [conn descriptors entries tracker running]
   (doseq [d descriptors]
     (let [start (System/nanoTime)
-          entry (assoc d :sub (tc/subscribe conn (:query d)) :rows (atom {}) :applied (atom nil))
+          entry (assoc d
+                       :sub (tc/subscribe conn (:query d))
+                       :rows (atom {})
+                       :applied (atom nil))
           index (count @entries)]
       ;; Register before priming so a failure still closes this subscription.
       (swap! entries conj entry)
@@ -218,10 +228,17 @@
 
 (defn- failed-checks [entries metrics opts]
   (cond-> []
-    (not= (:subscriptions opts) (count entries)) (conj :initialization)
-    (seq (:errors metrics)) (conj :correctness-or-runtime)
-    (zero? (get-in metrics [:catch-up-ms :count])) (conj :no-probes)
-    (< (:transactions-per-second metrics) (* 0.9 (:rate opts))) (conj :write-rate)))
+    (not= (:subscriptions opts) (count entries))
+    (conj :initialization)
+
+    (seq (:errors metrics))
+    (conj :correctness-or-runtime)
+
+    (zero? (get-in metrics [:catch-up-ms :count]))
+    (conj :no-probes)
+
+    (< (:transactions-per-second metrics) (* 0.9 (:rate opts)))
+    (conj :write-rate)))
 
 (defn run-benchmark!
   "Open the subscriptions, write through warmup and the measured period, then verify."
