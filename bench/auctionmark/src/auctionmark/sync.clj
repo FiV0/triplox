@@ -291,7 +291,6 @@
   (let [report {:created-at (str (Instant/now))
                 :options opts
                 :revision (str/trim (:out (shell/sh "git" "rev-parse" "HEAD")))
-                :feldera-revision "1d81c0323e96a0cbc9e50e584babc112e5cfdb16"
                 :environment (some-> (System/getenv "AUCTIONMARK_ENVIRONMENT") (json/read-str :key-fn keyword))}]
     (with-open [conn (tc/connect (:host opts) (:port opts))]
       (let [result (run-benchmark! conn (live/load-fixture! conn opts) opts)]
