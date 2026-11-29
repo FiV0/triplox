@@ -10,7 +10,8 @@
             [clojure.tools.cli :as cli]
             [xyz.triplox.api :as tc])
   (:import [java.time Instant]
-           [java.util Random]))
+           [java.util Random]
+           [java.util.concurrent ExecutorService Executors]))
 
 ;; ---------------------------------------------------------------------------
 ;; Options
@@ -47,20 +48,25 @@
 (defn error! [tracker error]
   (swap! tracker update :errors conj error))
 
-(defn consume!
-  "Apply deltas as they arrive and publish the tx-id each one reaches."
-  [{:keys [sub rows applied id]} tracker running]
-  (try
-    (while @running
-      (let [delta (tc/take! sub 100)]
-        (cond
-          (= ::tc/timeout delta) nil
-          (nil? delta) (throw (ex-info "Subscription ended" {:query-id id}))
+(defn- ms-since [start-ns]
+  (/ (- (System/nanoTime) start-ns) 1e6))
 
-          ;; Empty deltas count too: they move the subscription's tx-key past
-          ;; batches that leave the result unchanged.
-          :else (do (swap! rows live/apply-delta delta)
-                    (reset! applied (:tx-id (tc/tx-key sub)))))))
+(defn consume!
+  "Apply deltas as they arrive and publish each result with the tx-id it reaches."
+  [{:keys [sub progress id]} tracker running]
+  (try
+    (loop [rows (:rows @progress)]
+      (when @running
+        (let [delta (tc/take! sub 100)]
+          (cond
+            (= ::tc/timeout delta) (recur rows)
+            (nil? delta) (throw (ex-info "Subscription ended" {:query-id id}))
+
+            ;; Empty deltas count too: they move the subscription's tx-key past
+            ;; batches that leave the result unchanged.
+            :else (let [rows (live/apply-delta rows delta)]
+                    (reset! progress {:rows rows :tx-id (:tx-id (tc/tx-key sub))})
+                    (recur rows))))))
     (catch Exception e
       (when @running
         (error! tracker {:error :consumer-failed
@@ -68,39 +74,45 @@
                          :message (.getMessage e)})))))
 
 (defn- prime!
-  "Apply the subscription's initial result and check it against a standard query at the
-  registration tx-key."
-  [conn {:keys [id sub rows query applied]}]
+  "Return the subscription's initial result and tx-id, after checking the result against
+  a standard query at the registration tx-key."
+  [conn {:keys [id query]} sub]
   (let [delta (tc/take! sub 10000)]
 
     (when (or (nil? delta) (= ::tc/timeout delta))
       (throw (ex-info "Priming timed out" {:query-id id})))
 
-    (let [primed (swap! rows live/apply-delta delta)
+    (let [rows (live/apply-delta {} delta)
           tx-key (tc/registration-tx-key sub)]
 
-      (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) primed)
+      (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) rows)
         (throw (ex-info "Incorrect priming result" {:query-id id :tx-key tx-key})))
 
-      (reset! applied (:tx-id (tc/tx-key sub))))))
+      {:rows rows :tx-id (:tx-id (tc/tx-key sub))})))
+
+(defn- open-subscription!
+  "Subscribe and prime one query, then start its consumer. Closes the subscription if
+  priming fails."
+  [conn descriptor tracker running]
+  (let [start (System/nanoTime)
+        sub (tc/subscribe conn (:query descriptor))
+        primed (try (prime! conn descriptor sub)
+                    (catch Exception e (.close sub) (throw e)))
+        entry (assoc descriptor :sub sub :progress (atom primed) :initialization-ms (ms-since start))]
+    (assoc entry :consumer (.start (Thread/ofVirtual) ^Runnable #(consume! entry tracker running)))))
 
 (defn open-subscriptions!
-  "Subscribe and prime one query at a time, then start its consumer."
-  [conn descriptors entries tracker running]
-  (doseq [d descriptors]
-    (let [start (System/nanoTime)
-          entry (assoc d
-                       :sub (tc/subscribe conn (:query d))
-                       :rows (atom {})
-                       :applied (atom nil))
-          index (count @entries)]
-      ;; Register before priming so a failure still closes this subscription.
-      (swap! entries conj entry)
-      (prime! conn entry)
-      (swap! entries assoc index
-             (assoc entry
-                    :initialization-ms (/ (- (System/nanoTime) start) 1e6)
-                    :consumer (.start (Thread/ofVirtual) ^Runnable #(consume! entry tracker running)))))))
+  "Open the subscriptions one at a time. Returns those opened before the first failure,
+  which is recorded in the tracker."
+  [conn descriptors tracker running]
+  (reduce (fn [entries descriptor]
+            (try
+              (conj entries (open-subscription! conn descriptor tracker running))
+              (catch Exception e
+                (error! tracker {:error :run-aborted :message (.getMessage e)})
+                (reduced entries))))
+          []
+          descriptors))
 
 (defn- stop-consumers!
   "Stop consuming deltas, so each subscription's rows stay at its tx-key."
@@ -116,7 +128,7 @@
   (stop-consumers! entries running))
 
 (defn- caught-up? [entries tx-id]
-  (every? #(<= tx-id @(:applied %)) entries))
+  (every? #(<= tx-id (:tx-id @(:progress %))) entries))
 
 (defn- await-catch-up!
   "Poll every millisecond until every subscription has reached tx-id, however long that
@@ -150,48 +162,47 @@
   "Record how long after its submission the last subscription reached the transaction."
   [entries tracker running {:keys [tx-id start-ns]}]
   (when (await-catch-up! entries tx-id tracker running)
-    (swap! tracker update :catch-up-ms conj (/ (- (System/nanoTime) start-ns) 1e6))))
+    (swap! tracker update :catch-up-ms conj (ms-since start-ns))))
 
 (defn tracked-transactor
   "A transact fn that paces writes and, in the measured window, probes one transaction
-  every probe-ms."
-  [{:keys [entries tracker running opts measured-start end next-due next-probe pacing-rng probes]}]
-  (fn [conn tx]
-    (check-errors! tracker)
-    (let [scheduled @next-due]
-      (pause-until! scheduled)
-      (let [start (System/nanoTime)
-            result (live/transact! conn tx)]
-        (reset! next-due (+ (max scheduled start) (jittered-interval-ns (:rate opts) pacing-rng)))
-        (swap! tracker assoc :last-tx-id (:tx-id result) :last-tx-start-ns start)
-        (when (<= measured-start start (dec end))
-          (swap! tracker update :transactions inc)
-          (when (<= @next-probe start)
-            (reset! next-probe (+ start (* 1000000 (:probe-ms opts))))
-            (swap! probes conj (.start (Thread/ofVirtual)
-                                       ^Runnable #(probe! entries tracker running {:tx-id (:tx-id result)
-                                                                                   :start-ns start})))))
+  every probe-ms. Procedures call it on the workload thread only."
+  [{:keys [entries tracker running ^ExecutorService probes opts begin measured-start end]}]
+  (let [pacing-rng (Random. (inc (:seed opts)))
+        schedule (volatile! {:next-due begin :next-probe measured-start})]
+    (fn [conn tx]
+      (check-errors! tracker)
+      (let [{:keys [next-due next-probe]} @schedule
+            _ (pause-until! next-due)
+            start (System/nanoTime)
+            {:keys [tx-id] :as result} (live/transact! conn tx)
+            measured? (<= measured-start start (dec end))
+            probe? (and measured? (<= next-probe start))]
+        (vreset! schedule {:next-due (+ (max next-due start) (jittered-interval-ns (:rate opts) pacing-rng))
+                           :next-probe (if probe? (+ start (* 1000000 (:probe-ms opts))) next-probe)})
+        (swap! tracker #(cond-> (assoc % :last-tx-id tx-id :last-tx-start-ns start)
+                          measured? (update :transactions inc)))
+        (when probe?
+          (.execute probes ^Runnable #(probe! entries tracker running {:tx-id tx-id :start-ns start})))
         result))))
 
 (defn- run-workload!
   "Run random mutations through the tracked transactor for warmup plus duration."
-  [conn state {:keys [tracker skipped opts] :as ctx}]
+  [conn state {:keys [tracker opts] :as ctx}]
   (let [begin (System/nanoTime)
         measured-start (+ begin (long (* 1e9 (:warmup opts))))
         end (+ measured-start (long (* 1e9 (:duration opts))))
         rng (Random. (:seed opts))
         state (assoc state :transact-fn (tracked-transactor (assoc ctx
+                                                                   :begin begin
                                                                    :measured-start measured-start
-                                                                   :end end
-                                                                   :next-due (atom begin)
-                                                                   :next-probe (atom measured-start)
-                                                                   :pacing-rng (Random. (inc (:seed opts))))))]
+                                                                   :end end)))]
     (while (< (System/nanoTime) end)
       (let [before (:last-tx-id @tracker)]
         (live/mutate! conn rng state)
         ;; Procedures with nothing to do (e.g. no waiting items) don't write.
         (when (= before (:last-tx-id @tracker))
-          (swap! skipped inc)
+          (swap! tracker update :skipped inc)
           (Thread/sleep 10)))
       (check-errors! tracker))))
 
@@ -201,16 +212,16 @@
   [entries tracker running]
   (let [{:keys [last-tx-id last-tx-start-ns]} @tracker]
     (when (and last-tx-id (await-catch-up! entries last-tx-id tracker running))
-      (swap! tracker assoc :final-catch-up-ms (/ (- (System/nanoTime) last-tx-start-ns) 1e6)))))
+      (swap! tracker assoc :final-catch-up-ms (ms-since last-tx-start-ns)))))
 
 (defn verify-final!
   "Stop the consumers, then check each subscription's client-side result against a
   standard query at the tx-key the subscription has reached."
   [conn entries tracker running]
   (stop-consumers! entries running)
-  (doseq [{:keys [id sub query rows]} entries]
+  (doseq [{:keys [id sub query progress]} entries]
     (let [tx-key (tc/tx-key sub)]
-      (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) @rows)
+      (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) (:rows @progress))
         (error! tracker {:error :final-result-mismatch :query-id id :tx-key tx-key})))))
 
 ;; ---------------------------------------------------------------------------
@@ -244,48 +255,42 @@
   "Open the subscriptions, write through warmup and the measured period, then verify."
   [conn state opts]
   (let [descriptors (live/queries (:users opts) (:items opts) (:subscriptions opts))
-        tracker (atom {:last-tx-id nil :transactions 0 :catch-up-ms [] :errors []})
-        entries (atom [])
+        tracker (atom {:last-tx-id nil :transactions 0 :skipped 0 :catch-up-ms [] :errors []})
         running (atom true)
-        probes (atom [])
-        skipped (atom 0)
         start (System/nanoTime)
-        initialization-ms (atom nil)]
-    (try
-      (open-subscriptions! conn descriptors entries tracker running)
-      (reset! initialization-ms (/ (- (System/nanoTime) start) 1e6))
-      (run-workload! conn state {:entries @entries
-                                 :tracker tracker
-                                 :running running
-                                 :probes probes
-                                 :skipped skipped
-                                 :opts opts})
-      (drain! @entries tracker running)
-      (verify-final! conn @entries tracker running)
-      (catch Exception e
-        (error! tracker {:error :run-aborted :message (.getMessage e)}))
-      (finally
-        ;; After a full drain every probe has finished; after an abort, stopping the
-        ;; consumers makes the remaining probes give up.
-        (close-subscriptions! @entries running)
-        (doseq [^Thread probe @probes]
-          (.join probe))))
-    (let [{:keys [transactions catch-up-ms final-catch-up-ms errors]} @tracker
+        entries (open-subscriptions! conn descriptors tracker running)
+        initialization-ms (when (= (count descriptors) (count entries)) (ms-since start))]
+    ;; Closing the executor waits for the probes, which give up once the consumers stop.
+    (with-open [probes (Executors/newVirtualThreadPerTaskExecutor)]
+      (try
+        (when initialization-ms
+          (run-workload! conn state {:entries entries
+                                     :tracker tracker
+                                     :running running
+                                     :probes probes
+                                     :opts opts})
+          (drain! entries tracker running)
+          (verify-final! conn entries tracker running))
+        (catch Exception e
+          (error! tracker {:error :run-aborted :message (.getMessage e)}))
+        (finally
+          (close-subscriptions! entries running))))
+    (let [{:keys [transactions skipped catch-up-ms final-catch-up-ms errors]} @tracker
           metrics {:committed-transactions transactions
                    :transactions-per-second (/ transactions (:duration opts))
                    :catch-up-ms (percentiles catch-up-ms)
                    :final-catch-up-ms final-catch-up-ms
                    :errors errors}
-          failures (failed-checks @entries metrics opts)]
+          failures (failed-checks entries metrics opts)]
       (merge metrics
              {:subscriptions (:subscriptions opts)
               :unique-queries (count (set (map :query descriptors)))
               :passed? (empty? failures)
               :failed-checks failures
-              :initialization-ms @initialization-ms
-              :per-query-initialization-ms (percentiles (keep :initialization-ms @entries))
-              :final-result-rows (percentiles (map #(reduce + 0 (vals @(:rows %))) @entries))
-              :skipped-operations @skipped}))))
+              :initialization-ms initialization-ms
+              :per-query-initialization-ms (percentiles (map :initialization-ms entries))
+              :final-result-rows (percentiles (map #(reduce + 0 (vals (:rows @(:progress %)))) entries))
+              :skipped-operations skipped}))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point
