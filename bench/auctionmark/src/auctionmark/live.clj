@@ -155,7 +155,9 @@
   [conn {:keys [users items seed] :or {users 200 items 1000 seed 42}}]
   (when-not (and (pos? users) (>= items users))
     (throw (ex-info "Need positive users and at least as many items" {:users users :items items})))
-  (when (seq (tc/q (tc/db conn) '{:find [?e] :where [[?e :db/ident :item/id]]}))
+  (when (seq (tc/q (tc/db conn)
+                   '{:find [?e]
+                     :where [[?e :db/ident :item/id]]}))
     (throw (ex-info "Use a fresh database for the live benchmark" {})))
   (transact! conn schema/schema-tx)
   (let [state (proc/make-state)
