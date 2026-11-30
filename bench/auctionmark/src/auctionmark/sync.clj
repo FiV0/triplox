@@ -170,47 +170,63 @@
   (when (await-catch-up! entries tx-id tracker running)
     (swap! tracker update :catch-up-ms conj (ms-since start-ns))))
 
-(defn tracked-transactor
-  "A transact fn that paces writes and, in the measured window, probes one transaction
-  every probe-ms. Procedures call it on the workload thread only."
-  [{:keys [entries tracker running ^ExecutorService probes opts begin measured-start end]}]
-  (let [pacing-rng (Random. (inc (:seed opts)))
-        schedule (volatile! {:next-due begin :next-probe measured-start})]
+(defn- paced
+  "Wrap transact so successive writes are spaced at the target rate."
+  [transact rate ^Random rng]
+  (let [next-due (volatile! (System/nanoTime))]
     (fn [conn tx]
-      (check-errors! tracker)
-      (let [{:keys [next-due next-probe]} @schedule
-            _ (pause-until! next-due)
-            start (System/nanoTime)
-            {:keys [tx-id] :as result} (live/transact! conn tx)
-            measured? (<= measured-start start (dec end))
-            probe? (and measured? (<= next-probe start))]
-        (vreset! schedule {:next-due (+ (max next-due start) (jittered-interval-ns (:rate opts) pacing-rng))
-                           :next-probe (if probe? (+ start (* 1000000 (:probe-ms opts))) next-probe)})
-        (swap! tracker #(cond-> (assoc % :last-tx-id tx-id :last-tx-start-ns start)
-                          measured? (update :transactions inc)))
-        (when probe?
+      (pause-until! @next-due)
+      (vreset! next-due (+ (max @next-due (System/nanoTime)) (jittered-interval-ns rate rng)))
+      (transact conn tx))))
+
+(defn tracked-transact
+  "A transact fn that counts writes and probes one transaction every probe-ms.
+  Procedures call it on the workload thread only."
+  [{:keys [entries tracker running ^ExecutorService probes opts]}]
+  (let [next-probe (volatile! (System/nanoTime))]
+    (fn [conn tx]
+      (let [start (System/nanoTime)
+            {:keys [tx-id] :as result} (live/transact! conn tx)]
+        (swap! tracker #(-> %
+                            (assoc :last-tx-id tx-id :last-tx-start-ns start)
+                            (update :transactions inc)))
+        (when (<= @next-probe start)
+          (vreset! next-probe (+ start (* 1000000 (:probe-ms opts))))
           (.execute probes #(probe! entries tracker running {:tx-id tx-id :start-ns start})))
         result))))
 
+(defn- run-phase!
+  "Run random mutations through transact for seconds. Returns how many procedures had
+  nothing to write."
+  [conn state rng transact seconds tracker]
+  (let [end (+ (System/nanoTime) (long (* 1e9 seconds)))
+        wrote? (volatile! false)
+        state (assoc state
+                     :transact-fn (fn [conn tx]
+                                    (vreset! wrote? true)
+                                    (transact conn tx)))]
+    (loop [skipped 0]
+      (if (< (System/nanoTime) end)
+        (do (vreset! wrote? false)
+            (live/mutate! conn rng state)
+            (check-errors! tracker)
+            ;; Procedures with nothing to do (e.g. no waiting items) don't write.
+            (if @wrote?
+              (recur skipped)
+              (do (Thread/sleep 10)
+                  (recur (inc skipped)))))
+        skipped))))
+
 (defn- run-workload!
-  "Run random mutations through the tracked transactor for warmup plus duration."
+  "Warm up with untracked writes, then run the measured period through the tracked
+  transactor. Both run at the target rate."
   [conn state {:keys [tracker opts] :as ctx}]
-  (let [begin (System/nanoTime)
-        measured-start (+ begin (long (* 1e9 (:warmup opts))))
-        end (+ measured-start (long (* 1e9 (:duration opts))))
-        rng (Random. (:seed opts))
-        state (assoc state :transact-fn (tracked-transactor (assoc ctx
-                                                                   :begin begin
-                                                                   :measured-start measured-start
-                                                                   :end end)))]
-    (while (< (System/nanoTime) end)
-      (let [before (:last-tx-id @tracker)]
-        (live/mutate! conn rng state)
-        ;; Procedures with nothing to do (e.g. no waiting items) don't write.
-        (when (= before (:last-tx-id @tracker))
-          (swap! tracker update :skipped inc)
-          (Thread/sleep 10)))
-      (check-errors! tracker))))
+  (let [rng (Random. (:seed opts))
+        pacing-rng (Random. (inc (:seed opts)))
+        pace #(paced % (:rate opts) pacing-rng)]
+    (run-phase! conn state rng (pace live/transact!) (:warmup opts) tracker)
+    (let [skipped (run-phase! conn state rng (pace (tracked-transact ctx)) (:duration opts) tracker)]
+      (swap! tracker assoc :skipped skipped))))
 
 (defn- drain!
   "Wait for every subscription to reach the last transaction and record how long after
@@ -227,8 +243,11 @@
   (stop-consumers! entries running)
   (doseq [{:keys [id sub query progress]} entries]
     (let [tx-key (tc/tx-key sub)]
-      (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) (:rows @progress))
-        (error! tracker {:error :final-result-mismatch :query-id id :tx-key tx-key})))))
+      (when-not (= (frequencies (tc/q (tc/db conn tx-key) query))
+                   (:rows @progress))
+        (error! tracker {:error :final-result-mismatch
+                         :query-id id
+                         :tx-key tx-key})))))
 
 ;; ---------------------------------------------------------------------------
 ;; Run
@@ -265,7 +284,8 @@
         running (atom true)
         start (System/nanoTime)
         entries (open-subscriptions! conn descriptors tracker running)
-        initialization-ms (when (= (count descriptors) (count entries)) (ms-since start))]
+        initialization-ms (when (= (count descriptors) (count entries))
+                            (ms-since start))]
     ;; Closing the executor waits for the probes, which give up once the consumers stop.
     (with-open [probes (Executors/newVirtualThreadPerTaskExecutor)]
       (try
