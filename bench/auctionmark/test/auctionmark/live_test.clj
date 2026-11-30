@@ -89,13 +89,12 @@
 (deftest original-procedures-keep-subscriptions-current
   (with-open [conn (connect)]
     (let [state (live/load-fixture! conn {:users 2 :items 4 :seed 19})
-          writes (atom 0)
+          ;; Stays 0 until a procedure writes; the procedures don't return their tx-id.
           last-tx-id (atom 0)
           working-state (assoc state
                                :transact-fn (fn [c tx]
                                               (let [result (live/transact! c tx)]
                                                 (reset! last-tx-id (:tx-id result))
-                                                (swap! writes inc)
                                                 result)))
           rng (Random. 17)]
 
@@ -109,4 +108,4 @@
                                      (catch-up! s @last-tx-id)
                                      (assert-current conn s)))))
 
-      (is (pos? @writes)))))
+      (is (pos? @last-tx-id) "mutate! made at least one write"))))
