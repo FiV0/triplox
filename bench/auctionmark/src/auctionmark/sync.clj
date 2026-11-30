@@ -102,7 +102,10 @@
                      :sub sub
                      :progress (atom primed)
                      :initialization-ms (ms-since start))]
-    (assoc entry :consumer (.start (Thread/ofVirtual) ^Runnable #(consume! entry tracker running)))))
+    (assoc entry :consumer
+           (-> (Thread/ofVirtual)
+               (.name (str (gensym "consumer-")))
+               (.start  #(consume! entry tracker running))))))
 
 (defn open-subscriptions!
   "Open the subscriptions one at a time. Returns those opened before the first failure,
@@ -186,7 +189,7 @@
         (swap! tracker #(cond-> (assoc % :last-tx-id tx-id :last-tx-start-ns start)
                           measured? (update :transactions inc)))
         (when probe?
-          (.execute probes ^Runnable #(probe! entries tracker running {:tx-id tx-id :start-ns start})))
+          (.execute probes #(probe! entries tracker running {:tx-id tx-id :start-ns start})))
         result))))
 
 (defn- run-workload!
