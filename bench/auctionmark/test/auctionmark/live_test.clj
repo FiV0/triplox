@@ -8,6 +8,21 @@
   (tc/connect (System/getProperty "triplox.host" "localhost")
               (Integer/parseInt (System/getProperty "triplox.port" "5490"))))
 
+(defn- subscribe
+  "A subscription with the query it runs and the rows built from its deltas so far."
+  [conn query]
+  {:sub (tc/subscribe conn query) :rows (atom {}) :query query})
+
+(defn- call-with-subscriptions
+  "Subscribe to every query, call f with the subscriptions and close them afterwards."
+  [conn queries f]
+  (let [subs (mapv #(subscribe conn %) queries)]
+    (try
+      (f subs)
+      (finally
+        (doseq [{:keys [sub]} subs]
+          (.close sub))))))
+
 (defn- apply-next-delta! [{:keys [sub rows]}]
   (swap! rows live/apply-delta (tc/take! sub 5000)))
 
@@ -48,25 +63,28 @@
 (deftest live-queries-track-auction-changes
   (with-open [conn (connect)]
     (live/load-fixture! conn {:users 2 :items 4 :seed 42})
-    (let [;; Watchlist of user 9, who only appears in a later transaction.
-          empty-watchlist (assoc (nth (live/queries 10 4 50) 46) :id 10)
-          descriptors (conj (live/queries 2 4 10) empty-watchlist)
-          subs (mapv #(assoc % :sub (tc/subscribe conn (:query %)) :rows (atom {})) descriptors)]
-      (try
-        (doseq [s subs]
-          (assert-primed conn s))
-        (doseq [tx auction-changes]
-          (let [result (live/transact! conn tx)]
-            (doseq [s subs]
-              (catch-up! s (:tx-id result))
-              (is (= (:tx-id result) (:tx-id (tc/tx-key (:sub s)))))
-              (assert-current conn s))))
-        (finally
-          (doseq [{:keys [sub]} subs]
-            (.close sub))))
+    (let [queries (conj
+                   ;; Every template for users 0 and 1.
+                   (mapv :query (live/queries 2 4 10))
+                   ;; Starts out empty: user 9 and their watch only appear in auction-changes.
+                   (live/query :watchlist 9))]
+
+      (call-with-subscriptions conn queries
+                               (fn [subs]
+                                 (doseq [s subs]
+                                   (assert-primed conn s))
+                                 (doseq [tx auction-changes]
+                                   (let [result (live/transact! conn tx)]
+                                     (doseq [s subs]
+                                       (catch-up! s (:tx-id result))
+                                       (is (= (:tx-id result)
+                                              (:tx-id (tc/tx-key (:sub s)))))
+                                       (assert-current conn s))))))
+
       ;; A late subscriber starts from the current result.
-      (with-open [sub (tc/subscribe conn (:query (first descriptors)))]
-        (assert-primed conn {:sub sub :rows (atom {}) :query (:query (first descriptors))})))))
+      (call-with-subscriptions conn [(first queries)]
+                               (fn [[late]]
+                                 (assert-primed conn late))))))
 
 (deftest original-procedures-keep-subscriptions-current
   (with-open [conn (connect)]
@@ -79,18 +97,16 @@
                                                 (reset! last-tx-id (:tx-id result))
                                                 (swap! writes inc)
                                                 result)))
-          subs (mapv #(assoc % :sub (tc/subscribe conn (:query %)) :rows (atom {}))
-                     (live/queries 2 4 10))
           rng (Random. 17)]
-      (try
-        (doseq [s subs]
-          (assert-primed conn s))
-        (dotimes [_ 30]
-          (live/mutate! conn rng working-state)
-          (doseq [s subs]
-            (catch-up! s @last-tx-id)
-            (assert-current conn s)))
-        (finally
-          (doseq [{:keys [sub]} subs]
-            (.close sub))))
+
+      (call-with-subscriptions conn (mapv :query (live/queries 2 4 10))
+                               (fn [subs]
+                                 (doseq [s subs]
+                                   (assert-primed conn s))
+                                 (dotimes [_ 30]
+                                   (live/mutate! conn rng working-state)
+                                   (doseq [s subs]
+                                     (catch-up! s @last-tx-id)
+                                     (assert-current conn s)))))
+
       (is (pos? @writes)))))

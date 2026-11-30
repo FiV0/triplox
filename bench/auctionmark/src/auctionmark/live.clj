@@ -63,21 +63,28 @@
               [?c :item-comment/item-id ?i]
               [?i :item/id ?id]]}]])
 
+(defn query
+  "The live query of the template kind with PARAM replaced by param."
+  [kind param]
+  (let [template (or (some (fn [[k template]] (when (= k kind) template)) templates)
+                     (throw (ex-info "Unknown live query kind" {:kind kind})))]
+    (walk/postwalk-replace {'PARAM param} template)))
+
 (defn queries
   "The first n subscriptions, cycling through every template for each user in turn."
   [users items n]
   (when (> n (* (count templates) users))
     (throw (ex-info "Need at least one user per five subscriptions" {:users users :subscriptions n})))
   (->> (for [user (range users)
-             [kind template] templates]
-         [user kind template])
+             [kind _] templates]
+         [user kind])
        (take n)
-       (map-indexed (fn [id [user kind template]]
+       (map-indexed (fn [id [user kind]]
                       (let [param (if (= kind :item) (mod user items) user)]
                         {:id id
                          :kind kind
                          :param param
-                         :query (walk/postwalk-replace {'PARAM param} template)})))
+                         :query (query kind param)})))
        vec))
 
 (defn apply-delta
