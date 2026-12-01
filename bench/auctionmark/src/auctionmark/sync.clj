@@ -316,15 +316,21 @@
               :initialization-ms initialization-ms
               :per-query-initialization-ms (percentiles (map :initialization-ms entries))
               :final-result-rows (percentiles (map #(reduce + 0 (vals (:rows @(:progress %)))) entries))
-              :skipped-operations skipped}))))
+              :skipped-operations skipped
+              ;; Share of measured procedure runs that committed a transaction.
+              :write-ratio (let [total (+ transactions skipped)]
+                             (when (pos? total) (double (/ transactions total))))}))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 
 (defn- print-result [result]
-  (println (format "%4d subscriptions  %.2f tx/s  catch-up p95=%s max=%s ms (%d probes)  final catch-up=%s ms  %s"
+  (println (format "%4d subscriptions  %.2f tx/s  %d/%d writes (%.1f%%)  catch-up p95=%s max=%s ms (%d probes)  final catch-up=%s ms  %s"
                    (:subscriptions result)
                    (:transactions-per-second result)
+                   (:committed-transactions result)
+                   (+ (:committed-transactions result) (:skipped-operations result))
+                   (* 100.0 (or (:write-ratio result) 0.0))
                    (get-in result [:catch-up-ms :p95])
                    (get-in result [:catch-up-ms :max])
                    (get-in result [:catch-up-ms :count])
