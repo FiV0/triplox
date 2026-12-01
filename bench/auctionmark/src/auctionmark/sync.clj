@@ -74,34 +74,35 @@
                          :message (.getMessage e)})))))
 
 (defn- prime!
-  "Return the subscription's initial result and tx-id, after checking the result against
-  a standard query at the registration tx-key."
-  [conn {:keys [id query]} sub]
+  "Return the subscription's initial result and tx-id."
+  [{:keys [id]} sub]
   (let [delta (tc/take! sub 10000)]
-
     (when (or (nil? delta) (= ::tc/timeout delta))
       (throw (ex-info "Priming timed out" {:query-id id})))
+    {:rows (live/apply-delta {} delta) :tx-id (:tx-id (tc/tx-key sub))}))
 
-    (let [rows (live/apply-delta {} delta)
-          tx-key (tc/registration-tx-key sub)]
-
-      (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) rows)
-        (throw (ex-info "Incorrect priming result" {:query-id id :tx-key tx-key})))
-
-      {:rows rows :tx-id (:tx-id (tc/tx-key sub))})))
+(defn- verify-priming!
+  "Check the initial result against a standard query at the registration tx-key."
+  [conn {:keys [id query]} sub rows]
+  (let [tx-key (tc/registration-tx-key sub)]
+    (when-not (= (frequencies (tc/q (tc/db conn tx-key) query)) rows)
+      (throw (ex-info "Incorrect priming result" {:query-id id :tx-key tx-key})))))
 
 (defn- open-subscription!
-  "Subscribe and prime one query, then start its consumer. Closes the subscription if
-  priming fails."
+  "Subscribe, prime and verify one query, then start its consumer. Closes the
+  subscription if priming or verification fails. Only subscribing and priming are timed."
   [conn descriptor tracker running]
   (let [start (System/nanoTime)
         sub (tc/subscribe conn (:query descriptor))
-        primed (try (prime! conn descriptor sub)
-                    (catch Exception e (.close sub) (throw e)))
+        [primed initialization-ms] (try (let [primed (prime! descriptor sub)
+                                              initialization-ms (ms-since start)]
+                                          (verify-priming! conn descriptor sub (:rows primed))
+                                          [primed initialization-ms])
+                                        (catch Exception e (.close sub) (throw e)))
         entry (assoc descriptor
                      :sub sub
                      :progress (atom primed)
-                     :initialization-ms (ms-since start))]
+                     :initialization-ms initialization-ms)]
     (assoc entry :consumer
            (-> (Thread/ofVirtual)
                (.name (str (gensym "consumer-")))
@@ -282,14 +283,12 @@
   (let [descriptors (live/queries (:users opts) (:items opts) (:subscriptions opts))
         tracker (atom {:last-tx-id nil :transactions 0 :skipped 0 :catch-up-ms [] :errors []})
         running (atom true)
-        start (System/nanoTime)
         entries (open-subscriptions! conn descriptors tracker running)
-        initialization-ms (when (= (count descriptors) (count entries))
-                            (ms-since start))]
+        all-opened? (= (count descriptors) (count entries))]
     ;; Closing the executor waits for the probes, which give up once the consumers stop.
     (with-open [probes (Executors/newVirtualThreadPerTaskExecutor)]
       (try
-        (when initialization-ms
+        (when all-opened?
           (run-workload! conn state {:entries entries
                                      :tracker tracker
                                      :running running
@@ -313,7 +312,8 @@
               :unique-queries (count (set (map :query descriptors)))
               :passed? (empty? failures)
               :failed-checks failures
-              :initialization-ms initialization-ms
+              ;; Subscriptions open one at a time, so the sum is the total time spent opening them.
+              :initialization-ms (when all-opened? (reduce + 0 (map :initialization-ms entries)))
               :per-query-initialization-ms (percentiles (map :initialization-ms entries))
               :final-result-rows (percentiles (map #(reduce + 0 (vals (:rows @(:progress %)))) entries))
               :skipped-operations skipped
