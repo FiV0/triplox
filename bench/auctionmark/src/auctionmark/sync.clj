@@ -315,7 +315,8 @@
               ;; Subscriptions open one at a time, so the sum is the total time spent opening them.
               :initialization-ms (when all-opened? (reduce + 0 (map :initialization-ms entries)))
               :per-query-initialization-ms (percentiles (map :initialization-ms entries))
-              :final-result-rows (percentiles (map #(reduce + 0 (vals (:rows @(:progress %)))) entries))
+              ;; Row count of each subscription's result when the run ends.
+              :result-size (percentiles (map #(reduce + 0 (vals (:rows @(:progress %)))) entries))
               :skipped-operations skipped
               ;; Share of measured procedure runs that committed a transaction.
               :write-ratio (let [total (+ transactions skipped)]
