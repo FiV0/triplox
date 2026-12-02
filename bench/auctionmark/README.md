@@ -102,7 +102,7 @@ Small table if changed subscriptions per tx should be kept constant.
 
 ### What the measurements mean
 
-One Java 21 virtual thread reads each HTTP subscription and another consumes its
+One virtual thread reads each HTTP subscription and another consumes its
 deltas. The client opts into virtual readers; the JVM library's default reader
 behavior is unchanged. OS threads are sampled separately because virtual threads
 can still pin carrier threads in third-party blocking code.
