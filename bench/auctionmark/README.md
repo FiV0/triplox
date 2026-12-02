@@ -9,8 +9,6 @@ A run has two stages:
 
 All workers share one connection, because `TriploxNode` is thread-safe.
 
-[Live-query workload](#live-query-workload) describes a separate workload for incremental queries (`clojure -M:sync`).
-
 ## Procedures
 
 | Procedure | Weight |
@@ -157,25 +155,14 @@ before reading the tail percentiles.
 
 ### WAL flush versus CDC polling
 
-The **flush interval** schedules SlateDB's writes of buffered WAL data to object
-storage. The **poll interval** schedules Triplox's incremental CDC reader checks
-for newly visible WAL data. They are separate stages of delivery, followed by
-circuit execution and client consumption. The 200 ms setting is CDC polling, not
-a 200 ms write interval.
+Flush interval - the schedule of often SlateDB writes WAL files to object storage.
+Poll interval - how often Triplox's incremental CDC reader checks for newly visible WAL files.
 
-Memory/local storage use SlateDB's default 100 ms flush interval. Remote storage
-defaults to 200 ms. This RustFS demo sets `wal_flush_interval_us=500000`, a 500 ms
-flush interval. A short interval writes one small WAL object per transaction. The
-throttled RustFS container cannot list that many objects, and requests time out
-after about 20 minutes. Actual writes take additional time. `src/incremental/cdc.rs` keeps its 200 ms polling interval, so polling phase
-and object-store latency are material parts of the measured catch-up time.
+This RustFS demo sets a 500 ms flush interval. Actual writes take additional time.
+`src/incremental/cdc.rs` keeps its 200 ms polling interval, so polling phase and object-store
+latency are material parts of the measured catch-up time.
 
-### Validation
-
-The live-query integration tests cover insertions, updates, retractions, duplicate
-rows, initially empty views, irrelevant writes, reconnect/priming, and the existing
-AuctionMark procedures. A driver test runs a short benchmark and checks its probes.
-Use a pooled dev server and the locally published JVM artifact:
+### Incremental AuctionMark tests
 
 ```bash
 # In a separate terminal, add the [incremental] section of server.toml to a dev config:
@@ -183,11 +170,6 @@ cargo run -- config/triplox-dev.toml
 # Then:
 (cd bench/auctionmark && clojure -X:test)
 ```
-
-The runtime has tests for pooled worker sharing, independent subscription
-retirement, and error propagation. Ordinary query errors retire their subscription;
-a panic in a shared pool can affect other subscriptions in that pool. This demo
-reports failures rather than treating a restarted subscription as uninterrupted.
 
 ### Flush interval pressure
 
