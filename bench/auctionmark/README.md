@@ -65,8 +65,7 @@ To use a different server, set `-Dtriplox.host` and `-Dtriplox.port`.
 ## Live-query workload
 
 This experiment measures how many independent incremental queries Triplox can keep
-fresh while AuctionMark transactions change their results. It tries to model the small,
-parameterized views used by syncing frameworks.
+fresh while AuctionMark transactions change their results.
 
 `clojure -M:sync` runs the live-query workload. Use the disposable launcher below for a reproducible local run.
 
@@ -88,25 +87,20 @@ Arguments after `--` go to the Clojure driver.
 ### Workload
 
 The driver loads a fixture (default 200 users, 1,000 items, seed 42) into a fresh
-database and opens five live queries per user: item detail, watchlist, seller
-listings, buyer bids and seller questions. It then writes AuctionMark transactions
+database and opens five live queries per user.It then writes AuctionMark transactions
 at `--rate` (default 5/s) for `--warmup` + `--duration` seconds. The run fails if
 results diverge from ordinary queries, a subscription fails, the achieved rate is
 below 90% or no probe was taken.
 
 ### Scaling
 
-Scale with users = queries / 5 and items = 5 × users. **A** is the current workload:
-a transaction touches the buyer's and seller's queries only, so it changes about 2
-queries at any scale. **B** is an unimplemented hot-item variant in which 4 hot
-items get half of all bids and every user watches one. The numbers are estimates,
-not measurements.
+Small table if changed subscriptions per tx should be kept constant.
 
-| Queries | Users | Items | Changed per tx, A | Changed per tx, B | Watchers per hot item |
-|---|---|---|---|---|---|
-| 1,000 | 200 | 1,000 | ~2 (0.2%) | ~25 | 50 |
-| 10,000 | 2,000 | 10,000 | ~2 (0.02%) | ~250 | 500 |
-| 100,000 | 20,000 | 100,000 | ~2 (0.002%) | ~2,500 | 5,000 |
+| Queries | Users  | Items   | Changed per tx, A | Changed per tx, B | Watchers per hot item |
+|---------|--------|---------|-------------------|-------------------|-----------------------|
+| 1,000   | 200    | 1,000   | ~2 (0.2%)         | ~25               | 50                    |
+| 10,000  | 2,000  | 10,000  | ~2 (0.02%)        | ~250              | 500                   |
+| 100,000 | 20,000 | 100,000 | ~2 (0.002%)       | ~2,500            | 5,000                 |
 
 ### What the measurements mean
 
