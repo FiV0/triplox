@@ -102,56 +102,27 @@ Small table if changed subscriptions per tx should be kept constant.
 
 ### What the measurements mean
 
-One virtual thread reads each HTTP subscription and another consumes its
-deltas. The client opts into virtual readers; the JVM library's default reader
-behavior is unchanged. OS threads are sampled separately because virtual threads
-can still pin carrier threads in third-party blocking code.
+Each subscription has a reader thread from the JVM library and a virtual consumer thread
+that applies its deltas. Readers are virtual threads on Java 24+. The launcher also counts
+OS threads, because a blocked virtual thread can still hold its OS thread.
 
-Result rows are checked against ordinary database queries twice, outside the timed
-window. Each subscription's primed result must equal the query at its registration
-tx-key. At the end of the run, the driver waits until every subscription has reached
-the last transaction's tx-key, stops the consumers and compares every client result
-with the query at the tx-key its subscription has reached. Deltas are not checked
-individually while the run is in progress.
+The server sends one delta per SlateDB WAL batch, with the tx-key of the last transaction in
+the batch. A batch that does not change a result sends an empty delta. Correctness is checked
+outside the timed window, twice. Each primed result must equal the query at its registration
+tx-key. At the end, every client result must equal the query at the tx-key that it reached.
 
-The server applies one SlateDB WAL batch of transactions at a time. One delta can
-therefore cover several transactions and carries the tx-key of the last one; a batch
-that leaves a result unchanged still sends an empty delta. Each consumer applies every
-delta, empty ones included, and then publishes the tx-id it has reached.
+Freshness is measured with probes. A probe is the first transaction that commits at least
+`--probe-ms` (500 ms) after the previous probe. Its catch-up time runs from just before the
+transaction call until every subscription reached it. `final-catch-up-ms` measures the last
+transaction the same way. A 300 second run has about 500 probes, so look at the count before
+you read tail percentiles. Procedure reads and client work use the same CPU, so a low write
+rate can mean a client bottleneck.
 
-Freshness is measured with probes. During the measurement window, the first transaction
-committed at least `--probe-ms` (500 ms) after the previous probe becomes a probe. A
-probe polls every millisecond until every subscription has reached the transaction's
-tx-id, and records the time since the transaction was submitted. This is the catch-up
-time of the slowest subscription. It starts immediately before the transaction API
-call, so it includes serialization, network time and the wait for the acknowledgement.
-The final catch-up, from the last transaction's submission until every subscription
-has reached it, is recorded the same way as `final-catch-up-ms`. No other
-per-subscription or per-delivery latency is tracked.
-
-The timed write path does not issue verification queries. Procedure reads, HTTP
-encoding, and client scheduling still consume the same CPU budget. Low achieved write
-rate can therefore indicate a client bottleneck rather than server capacity.
-
-Text output gives the verdict, achieved transaction rate, catch-up p95, max and
-probe count, and final catch-up time. JSON additionally includes initialization times,
-p50/p95/p99/max catch-up time, final result sizes and errors. Reports include
-revisions, configured limits, and launcher metadata.
-
-The launcher measures resources from outside the measured processes, as the JOB
-benchmark does. Every 500 ms it reads `/proc` for the server and client process
-trees: RSS, CPU time, OS threads and open file descriptors, summed over each tree.
-About once a second it records `docker stats` for the RustFS container, which reports
-the container's cgroup memory and CPU. Samples go to `processes.jsonl` and
-`containers.jsonl`. After the client exits, the launcher writes peaks and average CPU
-to `resources.json` and adds them to `report.json` as `resources`. Sampling covers
-initialization and final verification, not just the measurement window.
-
-The combined peak is the largest summed server and client RSS of one sample, plus the
-RustFS peak. If it exceeds the threshold, the launcher marks the report as failed with
-a `memory` check and exits nonzero. The check runs after the client exits, so it does
-not stop a run early. Process RSS is not the cgroup accounting that limits enforce. A 300 second measurement has about 500 probes; inspect the count
-before reading the tail percentiles.
+Every 500 ms the launcher reads RSS, CPU time, OS threads and open files for the server and
+client process trees from `/proc`. It also reads `docker stats` for RustFS. Samples go to
+`processes.jsonl` and `containers.jsonl`, and peaks go to `resources.json` and to
+`report.json` as `resources`. These numbers do not fail the run. Only the hard limits on the
+client (2 GiB) and RustFS (768 MiB) can stop a process.
 
 ### WAL flush versus CDC polling
 

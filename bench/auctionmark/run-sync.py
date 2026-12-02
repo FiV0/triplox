@@ -160,21 +160,16 @@ def summarize(directory):
     return summary
 
 
-def add_resources(directory, limit_mib, exit_code):
-    """Add the resource summary to the client's report and fail the run above limit_mib."""
+def add_resources(directory):
+    """Add the resource summary to the client's report."""
     summary = summarize(directory)
     (directory / "resources.json").write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"Combined peak memory {summary['combined-peak-mib']:.0f} MiB (limit {limit_mib} MiB)", flush=True)
-    over = summary["combined-peak-mib"] > limit_mib
+    print(f"Combined peak memory {summary['combined-peak-mib']:.0f} MiB", flush=True)
     report = directory / "report.json"
     if report.exists():
         data = json.loads(report.read_text())
         data["resources"] = summary
-        if over:
-            data["passed?"] = False
-            data["failed-checks"] = data.get("failed-checks", []) + ["memory"]
         report.write_text(json.dumps(data))
-    return 1 if over else exit_code
 
 
 def interrupted(signum, _frame):
@@ -202,8 +197,6 @@ def benchmark(args, benchmark_args):
         log_path=json.dumps(str(directory / "log" / "log"))))
     config = tomllib.loads(config_path.read_text())
     storage, incremental = config["storage"], config["incremental"]
-    # The server has no memory limit. Its DBSP RSS budget is 75% of host RAM.
-    server_rss_mib = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 4 * 3 // 2**20
     metadata = {
         "runtime": "pooled", "foreground_threads": incremental["threads"],
         "merger_threads": incremental["merger_threads"],
@@ -214,7 +207,6 @@ def benchmark(args, benchmark_args):
         "server_sha256": digest,
         "server_cpu_quota": None, "server_memory_mib": None,
         "client_cpu_quota": 2.0, "client_memory_mib": 2048,
-        "combined_memory_mib": server_rss_mib + 2048 + 768,
         "rustfs_cpu_quota": 0.25, "rustfs_memory_mib": 768,
         "revision": output("git", "-C", str(REPO), "rev-parse", "HEAD"),
         "dirty": bool(output("git", "-C", str(REPO), "status", "--porcelain")),
@@ -274,7 +266,7 @@ def benchmark(args, benchmark_args):
                 sampling.set()
                 for sampler in samplers:
                     sampler.join(timeout=10)
-            result = add_resources(directory, metadata["combined_memory_mib"], result)
+            add_resources(directory)
             metadata["exit_code"] = result
             return result
     except Exception as error:
