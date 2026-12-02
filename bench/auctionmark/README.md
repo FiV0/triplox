@@ -102,14 +102,9 @@ Small table if changed subscriptions per tx should be kept constant.
 
 ### What the measurements mean
 
-Each subscription has a reader thread from the JVM library and a virtual consumer thread
-that applies its deltas. Readers are virtual threads on Java 24+. The launcher also counts
-OS threads, because a blocked virtual thread can still hold its OS thread.
-
-The server sends one delta per SlateDB WAL batch, with the tx-key of the last transaction in
-the batch. A batch that does not change a result sends an empty delta. Correctness is checked
-outside the timed window, twice. Each primed result must equal the query at its registration
-tx-key. At the end, every client result must equal the query at the tx-key that it reached.
+Correctness is checked outside the timed window, twice. Each primed result must equal the
+query at its registration tx-key. At the end, every client result must equal the query at
+the tx-key that it reached.
 
 Freshness is measured with probes. A probe is the first transaction that commits at least
 `--probe-ms` (500 ms) after the previous probe. Its catch-up time runs from just before the
