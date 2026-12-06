@@ -1,0 +1,589 @@
+---
+// Hero visual comparing incremental updates against full re-queries on a hexagonal block grid.
+
+interface HexCell {
+  id: number;
+  q: number;
+  r: number;
+  cx: number;
+  cy: number;
+  diag: number;
+  points: string;
+}
+
+const radius = 3; // 37 hexagonal blocks arranged in a symmetrical hexagon.
+const hexSize = 11.5;
+const gap = 1.18;
+const sqrt3 = Math.sqrt(3);
+
+function hexPoints(cx: number, cy: number, size: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 180) * (60 * i - 30);
+    const x = cx + size * Math.cos(angle);
+    const y = cy + size * Math.sin(angle);
+    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
+const cells: HexCell[] = [];
+let nextId = 0;
+for (let r = -radius; r <= radius; r++) {
+  const q1 = Math.max(-radius, -r - radius);
+  const q2 = Math.min(radius, -r + radius);
+  for (let q = q1; q <= q2; q++) {
+    const cx = 100 + hexSize * gap * sqrt3 * (q + r / 2);
+    const cy = 100 + hexSize * gap * 1.5 * r;
+    const diag = q + r * 2; // Diagonal wave order from top-left to bottom-right.
+    cells.push({
+      id: nextId++,
+      q,
+      r,
+      cx: Math.round(cx * 10) / 10,
+      cy: Math.round(cy * 10) / 10,
+      diag,
+      points: hexPoints(cx, cy, hexSize - 0.8),
+    });
+  }
+}
+
+const minDiag = Math.min(...cells.map((c) => c.diag));
+const maxDiag = Math.max(...cells.map((c) => c.diag));
+
+const events = [
+  {
+    tx: 'tx 408',
+    label: 'Order placed',
+    active: [4, 5, 10, 11],
+    deltas: [{ sign: '+1', text: 'Berlin · low stock' }],
+  },
+  {
+    tx: 'tx 409',
+    label: 'Address updated',
+    active: [17, 18, 24],
+    deltas: [
+      { sign: '-1', text: 'Ada · London' },
+      { sign: '+1', text: 'Ada · Oxford' },
+    ],
+  },
+  {
+    tx: 'tx 410',
+    label: 'Warehouse restocked',
+    active: [25, 26, 31, 32],
+    deltas: [{ sign: '-1', text: 'Berlin · low stock' }],
+  },
+  {
+    tx: 'tx 411',
+    label: 'Member added',
+    active: [8, 14, 15, 21],
+    deltas: [{ sign: '+1', text: 'Grace · Core team' }],
+  },
+];
+
+const initial = events[0];
+const initialSet = new Set(initial.active);
+---
+
+<div
+  class="lp-hero-anim not-content"
+  data-events={JSON.stringify(events)}
+  data-min-diag={minDiag}
+  data-max-diag={maxDiag}
+  aria-label="Animation showing how Triplox updates only changed blocks while a full re-query scans all blocks"
+>
+  <!-- Top bar: current transaction and work ratio -->
+  <div class="hx-topbar">
+    <button type="button" class="hx-tx-trigger" title="Click to trigger next transaction">
+      <span class="hx-tx-dot" aria-hidden="true"></span>
+      <span class="hx-tx-id">{initial.tx}</span>
+      <span class="hx-tx-sep" aria-hidden="true">·</span>
+      <span class="hx-tx-label">{initial.label}</span>
+    </button>
+    <span class="hx-ratio">{initial.active.length} vs {cells.length} blocks</span>
+  </div>
+
+  <!-- Two clean tiled comparison cards -->
+  <div class="hx-cards">
+    <!-- Left card: Triplox incremental -->
+    <div class="hx-card hx-card--inc">
+      <div class="hx-card-head">
+        <span class="hx-card-title hx-card-title--inc">Incremental query</span>
+        <span class="hx-pill hx-pill--inc hx-inc-stat">{initial.active.length} updated</span>
+      </div>
+
+      <div class="hx-grid-wrap">
+        <svg class="hx-svg hx-svg--inc" viewBox="0 0 200 200" aria-hidden="true">
+          {
+            cells.map((c) => (
+              <polygon
+                class:list={['hx-cell', { 'is-active': initialSet.has(c.id) }]}
+                points={c.points}
+                data-id={c.id}
+              />
+            ))
+          }
+        </svg>
+      </div>
+
+      <div class="hx-meter">
+        <div class="hx-meter-fill hx-meter-fill--inc"></div>
+      </div>
+    </div>
+
+    <!-- Right card: Full re-query -->
+    <div class="hx-card hx-card--full">
+      <div class="hx-card-head">
+        <span class="hx-card-title">Full re-query</span>
+        <span class="hx-pill hx-full-stat">0 / {cells.length}</span>
+      </div>
+
+      <div class="hx-grid-wrap">
+        <svg class="hx-svg hx-svg--full" viewBox="0 0 200 200" aria-hidden="true">
+          {
+            cells.map((c) => (
+              <polygon
+                class="hx-cell hx-cell--scan"
+                points={c.points}
+                data-diag={c.diag}
+              />
+            ))
+          }
+        </svg>
+      </div>
+
+      <div class="hx-meter">
+        <div class="hx-meter-fill hx-meter-fill--full"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clean plain-text result delta strip -->
+  <div class="hx-footer">
+    <span class="hx-footer-label">Result delta</span>
+    <div class="hx-deltas">
+      {
+        initial.deltas.map((d) => (
+          <span class:list={['hx-delta', d.sign === '+1' ? 'is-add' : 'is-remove']}>
+            <span class="hx-delta-sign">{d.sign}</span>
+            <span>{d.text}</span>
+          </span>
+        ))
+      }
+    </div>
+  </div>
+</div>
+
+<script>
+  (() => {
+    const root = document.querySelector<HTMLElement>('.lp-hero-anim');
+    if (!root) return;
+
+    type Delta = { sign: string; text: string };
+    type TxEvent = { tx: string; label: string; active: number[]; deltas: Delta[] };
+
+    const events: TxEvent[] = JSON.parse(root.dataset.events || '[]');
+    if (events.length === 0) return;
+
+    const minDiag = Number(root.dataset.minDiag || -9);
+    const maxDiag = Number(root.dataset.maxDiag || 9);
+    const diagSpan = maxDiag - minDiag;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const triggerBtn = root.querySelector<HTMLButtonElement>('.hx-tx-trigger');
+    const txIdEl = root.querySelector<HTMLElement>('.hx-tx-id');
+    const txLabelEl = root.querySelector<HTMLElement>('.hx-tx-label');
+    const ratioEl = root.querySelector<HTMLElement>('.hx-ratio');
+    const incStatEl = root.querySelector<HTMLElement>('.hx-inc-stat');
+    const fullStatEl = root.querySelector<HTMLElement>('.hx-full-stat');
+    const deltasEl = root.querySelector<HTMLElement>('.hx-deltas');
+    const incMeter = root.querySelector<HTMLElement>('.hx-meter-fill--inc');
+    const fullMeter = root.querySelector<HTMLElement>('.hx-meter-fill--full');
+
+    const incCells = Array.from(root.querySelectorAll<SVGPolygonElement>('.hx-svg--inc .hx-cell'));
+    const scanCells = Array.from(root.querySelectorAll<SVGPolygonElement>('.hx-cell--scan')).map(
+      (el) => ({
+        el,
+        norm: (Number(el.dataset.diag || 0) - minDiag) / (diagSpan || 1),
+      }),
+    );
+
+    const total = incCells.length;
+    const cycleMs = 4200;
+    const incMs = 300;
+    const fullMs = 3100;
+
+    let idx = 0;
+    let start = performance.now();
+    let rafId = 0;
+
+    function applyEvent(nextIdx: number) {
+      const ev = events[nextIdx];
+      const set = new Set(ev.active);
+
+      if (txIdEl) txIdEl.textContent = ev.tx;
+      if (txLabelEl) txLabelEl.textContent = ev.label;
+      if (ratioEl) ratioEl.textContent = `${ev.active.length} vs ${total} blocks`;
+      if (incStatEl) incStatEl.textContent = `${ev.active.length} updated`;
+
+      for (const poly of incCells) {
+        poly.classList.toggle('is-active', set.has(Number(poly.dataset.id)));
+      }
+
+      if (deltasEl) {
+        deltasEl.replaceChildren(
+          ...ev.deltas.map((d) => {
+            const chip = document.createElement('span');
+            chip.className = `hx-delta ${d.sign === '+1' ? 'is-add' : 'is-remove'}`;
+            const sign = document.createElement('span');
+            sign.className = 'hx-delta-sign';
+            sign.textContent = d.sign;
+            const text = document.createElement('span');
+            text.textContent = d.text;
+            chip.append(sign, text);
+            return chip;
+          }),
+        );
+      }
+
+      root.classList.remove('hx-pop');
+      void root.offsetWidth;
+      root.classList.add('hx-pop');
+    }
+
+    function step(now: number) {
+      if (now - start >= cycleMs) {
+        idx = (idx + 1) % events.length;
+        start = now;
+        applyEvent(idx);
+      }
+
+      const elapsed = Math.max(0, now - start);
+      const incP = Math.min(1, elapsed / incMs);
+      const fullP = Math.min(1, elapsed / fullMs);
+
+      if (incMeter) incMeter.style.transform = `scaleX(${incP})`;
+      if (fullMeter) fullMeter.style.transform = `scaleX(${fullP})`;
+
+      let scanned = 0;
+      const waveHead = fullP * 1.15;
+      for (const item of scanCells) {
+        const hit = item.norm <= waveHead;
+        if (hit) scanned++;
+        const onFront = fullP < 0.99 && Math.abs(item.norm - waveHead) < 0.14;
+        item.el.classList.toggle('is-scanned', hit && fullP < 0.99);
+        item.el.classList.toggle('is-front', onFront);
+      }
+
+      if (fullStatEl) {
+        fullStatEl.textContent = fullP >= 0.99 ? `${total} / ${total}` : `${scanned} / ${total}`;
+      }
+
+      rafId = requestAnimationFrame(step);
+    }
+
+    applyEvent(0);
+
+    triggerBtn?.addEventListener('click', () => {
+      idx = (idx + 1) % events.length;
+      start = performance.now();
+      applyEvent(idx);
+    });
+
+    if (!reducedMotion) {
+      rafId = requestAnimationFrame(step);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          cancelAnimationFrame(rafId);
+        } else {
+          start = performance.now();
+          rafId = requestAnimationFrame(step);
+        }
+      });
+    } else {
+      if (incMeter) incMeter.style.transform = 'scaleX(1)';
+      if (fullMeter) fullMeter.style.transform = 'scaleX(1)';
+      if (fullStatEl) fullStatEl.textContent = `${total} / ${total}`;
+      for (const item of scanCells) item.el.classList.add('is-scanned');
+    }
+  })();
+</script>
+
+<style>
+  .lp-hero-anim {
+    --hx-orange: var(--color-orange);
+    --hx-orange-soft: color-mix(in oklab, var(--color-orange) 80%, transparent);
+    --hx-cell-fill: color-mix(in oklab, var(--foreground) 5%, transparent);
+    --hx-cell-stroke: color-mix(in oklab, var(--foreground) 12%, transparent);
+
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background-color: var(--card);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    width: 100%;
+  }
+
+  :global([data-theme='dark']) .lp-hero-anim {
+    --hx-cell-fill: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --hx-cell-stroke: color-mix(in oklab, var(--foreground) 14%, transparent);
+  }
+
+  /* Header row */
+  .hx-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .hx-tx-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 0.45rem;
+    border: 1px solid var(--border);
+    background-color: color-mix(in oklab, var(--muted) 55%, transparent);
+    color: var(--foreground);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .hx-tx-trigger:hover {
+    border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+    background-color: var(--muted);
+  }
+
+  .hx-tx-dot {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: 2px;
+    transform: rotate(45deg);
+    background-color: var(--hx-orange);
+    flex-shrink: 0;
+  }
+
+  .hx-tx-id {
+    font-family: var(--sl-font-mono), monospace;
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+
+  .hx-tx-sep {
+    color: var(--muted-foreground);
+  }
+
+  .hx-ratio {
+    font-family: var(--sl-font-mono), monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  /* Two hexagonal comparison cards */
+  .hx-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .hx-card {
+    border: 1px solid var(--border);
+    border-radius: 0.65rem;
+    background-color: color-mix(in oklab, var(--muted) 25%, transparent);
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .hx-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem;
+  }
+
+  .hx-card-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--foreground);
+    white-space: nowrap;
+  }
+
+  .hx-pill {
+    font-family: var(--sl-font-mono), monospace;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.12rem 0.42rem;
+    border-radius: 9999px;
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hx-pill--inc {
+    color: var(--foreground);
+  }
+
+  @media (max-width: 480px) {
+    .hx-card {
+      padding: 0.55rem;
+    }
+
+    .hx-card-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.2rem;
+    }
+
+    .hx-card-title {
+      font-size: 0.75rem;
+    }
+  }
+
+  .hx-grid-wrap {
+    width: 100%;
+    max-width: 205px;
+    margin-inline: auto;
+    aspect-ratio: 1;
+  }
+
+  .hx-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .hx-cell {
+    fill: var(--hx-cell-fill);
+    stroke: var(--hx-cell-stroke);
+    stroke-width: 1;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: fill 0.18s ease, stroke 0.18s ease, transform 0.2s ease;
+  }
+
+  .hx-cell.is-active {
+    fill: var(--hx-orange-soft);
+    stroke: var(--hx-orange);
+    transform: scale(1.05);
+  }
+
+  .hx-pop .hx-cell.is-active {
+    animation: hx-pulse 0.55s ease-out;
+  }
+
+  @keyframes hx-pulse {
+    0% {
+      transform: scale(0.86);
+    }
+    55% {
+      transform: scale(1.11);
+    }
+    100% {
+      transform: scale(1.05);
+    }
+  }
+
+  .hx-cell--scan.is-scanned {
+    fill: color-mix(in oklab, var(--foreground) 19%, transparent);
+    stroke: color-mix(in oklab, var(--foreground) 30%, transparent);
+  }
+
+  .hx-cell--scan.is-front {
+    fill: color-mix(in oklab, var(--foreground) 44%, transparent);
+    stroke: color-mix(in oklab, var(--foreground) 55%, transparent);
+  }
+
+  /* Bottom progress meters */
+  .hx-meter {
+    height: 3px;
+    width: 100%;
+    border-radius: 9999px;
+    background-color: var(--muted);
+    overflow: hidden;
+  }
+
+  .hx-meter-fill {
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    transform: scaleX(0);
+    border-radius: 9999px;
+  }
+
+  .hx-meter-fill--inc {
+    background-color: var(--hx-orange);
+  }
+
+  .hx-meter-fill--full {
+    background-color: color-mix(in oklab, var(--foreground) 38%, transparent);
+  }
+
+  /* Footer delta strip */
+  .hx-footer {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .hx-footer-label {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  .hx-deltas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .lp-hero-anim :global(.hx-delta) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--border);
+    background-color: color-mix(in oklab, var(--muted) 55%, transparent);
+    color: var(--foreground);
+    font-size: 0.76rem;
+    font-weight: 500;
+  }
+
+  .lp-hero-anim :global(.hx-delta.is-remove) {
+    color: var(--muted-foreground);
+  }
+
+  .lp-hero-anim :global(.hx-delta-sign) {
+    font-family: var(--sl-font-mono), monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .lp-hero-anim :global(.hx-delta.is-add .hx-delta-sign) {
+    color: var(--hx-orange);
+  }
+
+  .lp-hero-anim :global(.hx-delta.is-remove .hx-delta-sign) {
+    color: var(--muted-foreground);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hx-pop .hx-cell.is-active {
+      animation: none;
+    }
+  }
+</style>
