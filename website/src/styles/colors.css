@@ -5,10 +5,21 @@
   --color-orange: #f68e2c;
   --color-blue: #faf8f9;
   --color-title-prefix: #4a4a4a;
+  --site-header-height: 4.25rem;
 }
 
 [data-theme='dark'] {
   --color-title-prefix: #ffffff;
+}
+
+/* Match sticky header height and sidebar offset. */
+header.layout__header .container__header {
+  height: var(--site-header-height);
+}
+
+main.main .aside {
+  top: var(--site-header-height);
+  height: calc(100vh - var(--site-header-height));
 }
 
 /*
@@ -17,22 +28,70 @@
  * which makes a normal Starlight `components.SiteTitle` override a no-op,
  * so we replace the rendered "Triplox" text with pseudo-elements instead.
  */
-.site-title .title-text {
+header.layout__header .site-title {
+  gap: 0.375rem;
+  margin-right: 1.75rem;
+}
+
+@media (min-width: 1024px) {
+  header.layout__header .site-title {
+    margin-right: 2.25rem;
+  }
+}
+
+header.layout__header .site-title .logo-size {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+header.layout__header .site-title .title-text {
+  display: inline-block;
   font-size: 0;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 
 .site-title .title-text::before {
   content: 'Trip';
   color: var(--color-title-prefix);
-  font-size: 1rem;
+  font-size: 1.45rem;
   font-weight: 700;
 }
 
 .site-title .title-text::after {
   content: 'lox';
   color: var(--color-orange);
-  font-size: 1rem;
+  font-size: 1.45rem;
   font-weight: 700;
+}
+
+/* Make the top Docs and Blog links larger and highlight them on hover. */
+header.layout__header .site-title-wrapper .nav-bar {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  gap: 0.5rem;
+}
+
+@media (min-width: 1280px) {
+  header.layout__header .site-title-wrapper .nav-bar {
+    gap: 0.75rem;
+  }
+}
+
+header.layout__header .site-title-wrapper .nav-bar a {
+  font-weight: 600;
+  color: color-mix(in oklab, var(--foreground) 88%, transparent);
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--radius);
+}
+
+header.layout__header .site-title-wrapper .nav-bar a:hover {
+  color: var(--foreground);
+  background-color: var(--accent);
+}
+
+header.layout__header .site-title-wrapper .nav-bar a.active {
+  color: var(--foreground);
 }
 
 /* Splash hero title styling: matches the header's "Trip" (theme-aware grey/white) + "lox" (orange). */
