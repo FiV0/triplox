@@ -64,6 +64,7 @@ write the query as
 ## Git
 
 End Codex-created commits with `Co-authored-by: Codex <model> <noreply@openai.com>`.
+End Antigravity-created commits with `Co-authored-by: Antigravity <model> <antigravity@google.com>`.
 Replace `<model>` with the model used to create the commit.
 Don't ever open the default editor for creating commit messages. Always do
 rebases non-interactively. If the command needs an editor always use `GIT_EDITOR=true`.
