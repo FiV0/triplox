@@ -85,7 +85,8 @@
   }
 }
 
-.hero .title {
+/* Include main so these rules override the Hero styles from starlight-theme-black. */
+main .hero .title {
   font-size: 3rem;
   line-height: 1.1;
   text-transform: uppercase;
@@ -94,7 +95,7 @@
 }
 
 @media (min-width: 768px) {
-  .hero .title {
+  main .hero .title {
     font-size: 4rem;
   }
 }
@@ -105,7 +106,7 @@
  * width: "TRIPLOX" is ~4.2em wide, so 22cqi keeps it just inside 100cqi,
  * capped at the 5rem design size once the column is wide enough. */
 @media (min-width: 1024px) {
-  .hero .title {
+  main .hero .title {
     font-size: 5rem;
   }
 
@@ -120,13 +121,13 @@
 }
 
 /* Splash hero tagline: enlarged. */
-.hero .tagline {
+main .hero .tagline {
   font-size: 1.5rem;
   line-height: 1.5;
 }
 
 @media (min-width: 768px) {
-  .hero .tagline {
+  main .hero .tagline {
     font-size: 1.75rem;
   }
 }
