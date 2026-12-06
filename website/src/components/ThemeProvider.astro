@@ -1,0 +1,18 @@
+---
+import Default from '@astrojs/starlight/components/ThemeProvider.astro';
+---
+
+<Default />
+{/* Restore StarlightThemeProvider for starlight-theme-black 0.6.0, because Starlight 0.43 removed it. */}
+<script is:inline>
+	window.StarlightThemeProvider = {
+		updatePickers(
+			theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme')) ||
+				'auto',
+		) {
+			document.querySelectorAll('starlight-theme-select select').forEach((picker) => {
+				picker.value = theme;
+			});
+		},
+	};
+</script>
