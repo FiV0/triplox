@@ -90,7 +90,7 @@ const initialSet = new Set(initial.active);
   data-events={JSON.stringify(events)}
   data-min-diag={minDiag}
   data-max-diag={maxDiag}
-  aria-label="Animation showing how Triplox updates only changed blocks while a full re-query scans all blocks"
+  aria-label="Animation showing how Triplox updates only changed facts while a full re-query scans all facts"
 >
   <!-- Top bar: current transaction and work ratio -->
   <div class="hx-topbar">
@@ -100,7 +100,7 @@ const initialSet = new Set(initial.active);
       <span class="hx-tx-sep" aria-hidden="true">·</span>
       <span class="hx-tx-label">{initial.label}</span>
     </button>
-    <span class="hx-ratio">{initial.active.length} vs {cells.length} blocks</span>
+    <span class="hx-ratio">{initial.active.length} vs {cells.length} facts</span>
   </div>
 
   <!-- Two clean tiled comparison cards -->
@@ -223,7 +223,7 @@ const initialSet = new Set(initial.active);
 
       if (txIdEl) txIdEl.textContent = ev.tx;
       if (txLabelEl) txLabelEl.textContent = ev.label;
-      if (ratioEl) ratioEl.textContent = `${ev.active.length} vs ${total} blocks`;
+      if (ratioEl) ratioEl.textContent = `${ev.active.length} vs ${total} facts`;
       if (incStatEl) incStatEl.textContent = `${ev.active.length} updated`;
 
       for (const poly of incCells) {
