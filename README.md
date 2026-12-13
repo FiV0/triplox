@@ -31,7 +31,7 @@ The ideas of Triplox are roughly the following (in no particular order):
 - Object storage centric. In it's final version Triplox should simply need a single (or likely two) S3 buckets for deployment. This is currently not the case. See [Architecture](###Architecture) below.
 - The Datomic data model and API as main inspiration.
 - A Client/Server architecture. I hope that this will open the door to ecosystems outside of the JVM.
-- Incremental Datalog queries. You should be able to dynamically subscribe and detach from incremental Datalog queries. This is the most experimental part of Triplox and will need quite a bit of engineering effort to get right, make fast, and fully support of all features of Datalog. See [this page](https://triplox.xyz/incremental-queries/overview/) for an introduction. Views can be built on top of
+- Incremental Datalog queries. You are able to dynamically subscribe and detach from incremental Datalog queries. See [this page](https://triplox.xyz/incremental-queries/overview/) for an introduction. Views can be built on top of
 them. We use [Feldera](https://github.com/feldera/feldera)'s [DBSP](https://crates.io/crates/dbsp) crate under the hood.
 
 ### Getting started
