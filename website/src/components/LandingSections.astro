@@ -1,0 +1,806 @@
+---
+// Frontpage sections focused on immutable history, incremental queries, and architecture.
+---
+
+<div class="lp-sections not-content">
+  <!-- Three-pillar navigation strip -->
+  <section class="lp-pillars" aria-label="Core capabilities">
+    <a class="lp-pillar lp-pillar--history" href="#history">
+      <div class="lp-pillar-top">
+        <span class="lp-pillar-dot lp-dot--history" aria-hidden="true"></span>
+        <span class="lp-pillar-label">Immutable history</span>
+      </div>
+      <p class="lp-pillar-desc">
+        Data changes. History stays. Query any past state of the database.
+      </p>
+    </a>
+
+    <a class="lp-pillar lp-pillar--incremental" href="#incremental">
+      <div class="lp-pillar-top">
+        <span class="lp-pillar-dot lp-dot--incremental" aria-hidden="true"></span>
+        <span class="lp-pillar-label">Incremental queries</span>
+      </div>
+      <p class="lp-pillar-desc">
+        Compute and stream changes to Datalog query results.
+      </p>
+    </a>
+
+    <a class="lp-pillar lp-pillar--arch" href="#architecture">
+      <div class="lp-pillar-top">
+        <span class="lp-pillar-dot lp-dot--arch" aria-hidden="true"></span>
+        <span class="lp-pillar-label">Built on object storage</span>
+      </div>
+      <p class="lp-pillar-desc">
+        Single writer and many readers backed by SlateDB and object storage.
+      </p>
+    </a>
+  </section>
+
+  <!-- Section 1: Immutable history and time travel -->
+  <section id="history" class="lp-section">
+    <div class="lp-section-head">
+      <h2 class="lp-heading">Immutable <span class="lp-accent-history">history</span></h2>
+      <p class="lp-lead">
+        Triplox stores atomic facts called Datoms instead of overwriting rows in place.
+        Every addition and retraction is tracked in the database. Any past transaction
+        can serve as the basis for a database value.
+      </p>
+    </div>
+
+    <!-- History feature cards -->
+    <div class="lp-bento">
+      <article class="lp-card lp-card--history">
+        <div>
+          <h3>The database as an immutable value</h3>
+          <p>
+            Any transaction creates a basis, an exact point in history. As Triplox does not
+            delete data, any past view of the database can be constructed from a transaction basis.
+          </p>
+          <ul class="lp-bullets">
+            <li>Reconstruct any past state without separate history change tracking.</li>
+            <li>Inspect past decisions and reproduce bugs against past database values.</li>
+            <li>
+              Every transaction is itself a queryable entity, which allows for adding traceability as
+              part of the inherent data model.
+            </li>
+          </ul>
+        </div>
+        <div class="lp-card-footer">
+          <span>AUDIT · COMPLIANCE · TIME TRAVEL</span>
+          <a href="/getting-started/concepts/#db-value">DB values →</a>
+        </div>
+      </article>
+
+      <article class="lp-card lp-card--history">
+        <div>
+          <h3>Append-only facts</h3>
+          <p>
+            Each fact is a 5-tuple <code>[entity attribute value tx added?]</code> called a Datom.
+            The first three fields state the fact, <code>tx</code> points to the transaction that
+            added this Datom, and <code>added?</code> shows whether it is an addition or a
+            retraction. Updates retract the old Datom and assert the new one inside one atomic ACID
+            transaction, keeping the full history intact.
+          </p>
+        </div>
+        <div class="lp-card-footer">
+          <span>DATOMS · ACID TRANSACTIONS</span>
+          <a href="/data-model/overview/">Data model →</a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Section 2: Live incremental queries -->
+  <section id="incremental" class="lp-section">
+    <div class="lp-section-head">
+      <h2 class="lp-heading">Incremental <span class="lp-accent-incremental">queries</span></h2>
+      <p class="lp-lead">
+        Subscribe to a Datalog query on a connection and receive the initial result set followed by a stream of changes.
+        SlateDB syncs new transactions periodically to object storage.
+        The new WAL files are applied as a batch of changes to registered incremental queries.
+      </p>
+    </div>
+
+    <div class="lp-iq-split">
+      <div class="lp-compare-card">
+        <div class="lp-compare-row">
+          <div class="lp-compare-label">
+            <span>Incremental query</span>
+            <span class="lp-compare-tag lp-compare-tag--fast">Only affected tuples</span>
+          </div>
+          <div class="lp-bar-track">
+            <div class="lp-bar-fill lp-bar-fill--fast"></div>
+          </div>
+        </div>
+        <div class="lp-compare-row">
+          <div class="lp-compare-label">
+            <span>Repeated full queries</span>
+            <span class="lp-compare-tag">Re-evaluates entire dataset</span>
+          </div>
+          <div class="lp-bar-track">
+            <div class="lp-bar-fill lp-bar-fill--slow"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lp-delta-walkthrough">
+        <div class="lp-mono-label">HOW CHANGES WORK</div>
+        <p class="lp-delta-step">
+          Ada Lovelace moves from <code>12 St. James's Square</code> to{' '}
+          <code>Buckingham Palace</code>. Instead of returning the full query result again, the
+          subscription sends only two changes:
+        </p>
+        <div class="lp-delta-lines">
+          <div class="lp-delta-line lp-delta-line--remove">
+            <span class="lp-weight lp-weight--minus">-1</span>
+            <code>["Ada Lovelace" "12 St. James's Square"]</code>
+          </div>
+          <div class="lp-delta-line lp-delta-line--add">
+            <span class="lp-weight lp-weight--plus">+1</span>
+            <code>["Ada Lovelace" "Buckingham Palace"]</code>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3-column incremental capabilities -->
+    <div class="lp-trio">
+      <article class="lp-card">
+        <h3>Built on DBSP</h3>
+        <p>
+          DBSP is an{' '}
+          <a
+            href="https://www.feldera.com/blog/best-research-paper-vldb-2023"
+            target="_blank"
+            rel="noreferrer"
+          >award-winning incremental computation framework</a>. Triplox compiles Datalog queries to
+          DBSP circuits using the <code>dbsp</code> Rust crate from{' '}
+          <a href="https://www.feldera.com" target="_blank" rel="noreferrer">Feldera</a>. Each
+          circuit processes only incoming changes so results stay current without full
+          re-evaluation.
+        </p>
+      </article>
+      <article class="lp-card">
+        <h3>Same Datalog syntax</h3>
+        <p>
+          Pass the same query syntax you use for standard queries. Incremental evaluation handles
+          joins, <code>or</code>, <code>or-join</code>, <code>not</code>, <code>not-join</code>,
+          predicates, functions, and aggregates.
+        </p>
+      </article>
+      <article class="lp-card">
+        <h3>HTTP/2 streams with backpressure</h3>
+        <p>
+          Changes stream as binary msgpack frames over HTTP/2 into bounded client queues. Closing or
+          dropping a subscription cleans up server state automatically.
+        </p>
+      </article>
+    </div>
+
+    <div class="lp-iq-links">
+      <a class="lp-btn-inline lp-btn-inline--primary" href="/incremental-queries/tutorial/">
+        Incremental query tutorial →
+      </a>
+      <a class="lp-btn-inline" href="/blog/triplox-log-2-incremental-queries-in-triplox/">
+        How it works (blog)
+      </a>
+    </div>
+  </section>
+
+  <!-- Section 3: Object-store native storage -->
+  <section id="architecture" class="lp-section lp-section--last">
+    <div class="lp-section-head">
+      <h2 class="lp-heading">Built on object storage</h2>
+    </div>
+
+    <div class="lp-arch-box">
+      <h3>Built on SlateDB and object storage.</h3>
+      <p>
+        A single writer commits totally ordered transactions to the log and indexes facts (also called Datoms) into{' '}
+        <a href="https://slatedb.io" target="_blank" rel="noreferrer">SlateDB</a> on object storage.
+        Stateless reader nodes serve historical queries and live incremental subscriptions directly
+        from shared storage.
+      </p>
+      <div class="lp-arch-links">
+        <a href="/getting-started/architecture/">Read the architecture →</a>
+      </div>
+    </div>
+
+    <div class="lp-cta">
+      <div>
+        <h3>Try Triplox locally</h3>
+        <p>Start a node, transact your first Datoms, write your first query, and subscribe to changes.</p>
+      </div>
+      <div class="lp-cta-actions">
+        <a class="lp-btn-inline lp-btn-inline--primary" href="/getting-started/quick-start/">
+          Get started →
+        </a>
+        <a class="lp-btn-inline" href="/blog/">Read the blog</a>
+        <a class="lp-btn-inline" href="https://github.com/FiV0/triplox/" target="_blank" rel="noreferrer">
+          GitHub
+        </a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .lp-sections {
+    --lp-history: #3b469c;
+    --lp-history-bg: color-mix(in oklab, #3b469c 7%, transparent);
+    --lp-history-border: color-mix(in oklab, #3b469c 26%, transparent);
+    --lp-orange: var(--color-orange);
+    --lp-orange-bg: color-mix(in oklab, var(--color-orange) 11%, transparent);
+    --lp-orange-border: color-mix(in oklab, var(--color-orange) 34%, transparent);
+    --lp-remove: #c2410c;
+    --lp-remove-bg: color-mix(in oklab, #dc2626 9%, transparent);
+    --lp-add: #15803d;
+    --lp-add-bg: color-mix(in oklab, #16a34a 11%, transparent);
+
+    display: flex;
+    flex-direction: column;
+    gap: 5rem;
+    padding-top: 2.5rem;
+    padding-bottom: 5rem;
+    color: var(--foreground);
+  }
+
+  :global([data-theme='dark']) .lp-sections {
+    --lp-history: #8fa0ff;
+    --lp-history-bg: color-mix(in oklab, #8fa0ff 9%, transparent);
+    --lp-history-border: color-mix(in oklab, #8fa0ff 28%, transparent);
+    --lp-remove: #f87171;
+    --lp-remove-bg: color-mix(in oklab, #f87171 14%, transparent);
+    --lp-add: #4ade80;
+    --lp-add-bg: color-mix(in oklab, #4ade80 14%, transparent);
+  }
+
+  /* Three-pillar strip */
+  .lp-pillars {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    .lp-pillars {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+  }
+
+  .lp-pillar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 1.25rem 1.375rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border);
+    background-color: var(--card);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+  }
+
+  .lp-pillar:hover {
+    transform: translateY(-1px);
+  }
+
+  .lp-pillar--history:hover {
+    border-color: var(--lp-history-border);
+    background-color: var(--lp-history-bg);
+  }
+
+  .lp-pillar--incremental:hover {
+    border-color: var(--lp-orange-border);
+    background-color: var(--lp-orange-bg);
+  }
+
+  .lp-pillar--arch:hover {
+    border-color: color-mix(in oklab, var(--foreground) 30%, transparent);
+    background-color: color-mix(in oklab, var(--muted) 60%, transparent);
+  }
+
+  .lp-pillar-top {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .lp-pillar-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    flex-shrink: 0;
+  }
+
+  .lp-dot--history {
+    background-color: var(--lp-history);
+  }
+
+  .lp-dot--incremental {
+    background-color: var(--lp-orange);
+  }
+
+  .lp-dot--arch {
+    background-color: var(--foreground);
+  }
+
+  .lp-pillar-label {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .lp-pillar-desc {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+
+  /* Shared section headings */
+  .lp-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    scroll-margin-top: 5.5rem;
+  }
+
+  .lp-section-head {
+    max-width: 44rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .lp-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .lp-eyebrow--history {
+    color: var(--lp-history);
+  }
+
+  .lp-eyebrow--incremental {
+    color: var(--lp-orange);
+  }
+
+  .lp-heading {
+    margin: 0;
+    font-size: 2rem;
+    line-height: 1.12;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+
+  @media (min-width: 768px) {
+    .lp-heading {
+      font-size: 2.5rem;
+    }
+  }
+
+  .lp-accent-history {
+    color: var(--lp-history);
+  }
+
+  .lp-accent-incremental {
+    color: var(--lp-orange);
+  }
+
+  .lp-lead {
+    margin: 0;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+
+  .lp-mono-label {
+    font-family: var(--sl-font-mono), monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  /* History feature cards grid */
+  .lp-bento {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  @media (min-width: 900px) {
+    .lp-bento {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .lp-card {
+    border: 1px solid var(--border);
+    background-color: var(--card);
+    border-radius: 0.875rem;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+
+  .lp-card--history {
+    border-color: var(--lp-history-border);
+  }
+
+  .lp-card h3 {
+    margin: 0 0 0.625rem 0;
+    font-size: 1.2rem;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .lp-card p {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+
+  .lp-card p a {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .lp-card code,
+  .lp-lead code,
+  .lp-delta-step code {
+    font-family: var(--sl-font-mono), monospace;
+    font-size: 0.84em;
+    background-color: var(--muted);
+    color: var(--foreground);
+    padding: 0.12rem 0.35rem;
+    border-radius: 0.25rem;
+  }
+
+  .lp-bullets {
+    margin: 1rem 0 0 0;
+    padding-left: 1.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--foreground);
+  }
+
+  .lp-card-footer {
+    padding-top: 0.875rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.72rem;
+    font-family: var(--sl-font-mono), monospace;
+    letter-spacing: 0.06em;
+    color: var(--muted-foreground);
+  }
+
+  .lp-card-footer a {
+    font-family: var(--sl-font), sans-serif;
+    font-size: 0.84rem;
+    letter-spacing: 0;
+    font-weight: 600;
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  .lp-card-footer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Incremental queries split showcase */
+  .lp-iq-split {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  @media (min-width: 900px) {
+    .lp-iq-split {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .lp-compare-card {
+    border: 1px solid var(--border);
+    background-color: var(--card);
+    border-radius: 0.875rem;
+    padding: 1.25rem 1.375rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1rem;
+  }
+
+  .lp-compare-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .lp-compare-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .lp-compare-tag {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  .lp-compare-tag--fast {
+    color: var(--lp-orange);
+  }
+
+  .lp-bar-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+    background-color: var(--muted);
+    overflow: hidden;
+  }
+
+  .lp-bar-fill {
+    height: 100%;
+    border-radius: 9999px;
+  }
+
+  .lp-bar-fill--fast {
+    width: 12%;
+    background-color: var(--lp-orange);
+  }
+
+  .lp-bar-fill--slow {
+    width: 100%;
+    background-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  }
+
+  .lp-delta-walkthrough {
+    border: 1px solid var(--lp-orange-border);
+    background-color: var(--lp-orange-bg);
+    border-radius: 0.875rem;
+    padding: 1.25rem 1.375rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .lp-delta-step {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--foreground);
+  }
+
+  .lp-delta-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .lp-delta-line {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.45rem;
+    font-family: var(--sl-font-mono), monospace;
+    font-size: 0.78rem;
+    overflow-x: auto;
+  }
+
+  .lp-delta-line code {
+    white-space: nowrap;
+    background: none;
+    padding: 0;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  .lp-delta-line--add {
+    background-color: var(--lp-add-bg);
+    color: var(--foreground);
+  }
+
+  .lp-delta-line--remove {
+    background-color: var(--lp-remove-bg);
+    color: var(--muted-foreground);
+  }
+
+  .lp-weight {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 0.3rem;
+    font-weight: 700;
+    font-size: 0.74rem;
+    flex-shrink: 0;
+  }
+
+  .lp-weight--plus {
+    background-color: var(--lp-add);
+    color: #ffffff;
+  }
+
+  .lp-weight--minus {
+    background-color: var(--lp-remove);
+    color: #ffffff;
+  }
+
+  :global([data-theme='dark']) .lp-weight--plus,
+  :global([data-theme='dark']) .lp-weight--minus {
+    color: #09090b;
+  }
+
+  .lp-iq-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+  }
+
+  .lp-btn-inline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.25rem;
+    padding-inline: 1rem;
+    border-radius: var(--radius);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    background-color: var(--secondary);
+    color: var(--secondary-foreground);
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .lp-btn-inline:hover {
+    background-color: color-mix(in oklab, var(--secondary) 75%, var(--border));
+  }
+
+  .lp-btn-inline--primary {
+    border-color: transparent;
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .lp-btn-inline--primary:hover {
+    background-color: color-mix(in oklab, var(--primary) 88%, transparent);
+  }
+
+  /* Trio row */
+  .lp-trio {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  @media (min-width: 768px) {
+    .lp-trio {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .lp-trio .lp-card {
+    justify-content: flex-start;
+    gap: 0;
+  }
+
+  /* Object-store native storage band */
+  .lp-arch-box {
+    border: 1px solid var(--border);
+    background-color: var(--card);
+    border-radius: 0.875rem;
+    padding: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  @media (min-width: 900px) {
+    .lp-arch-box {
+      width: 50%;
+    }
+  }
+
+  .lp-arch-box h3 {
+    margin: 0;
+    font-size: 1.35rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .lp-arch-box p {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+
+  .lp-arch-box p a {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .lp-arch-links {
+    margin-top: auto;
+    padding-top: 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+  }
+
+  .lp-arch-links a {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  .lp-arch-links a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Closing CTA */
+  .lp-cta {
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    padding: 1.75rem;
+    background-color: color-mix(in oklab, var(--muted) 35%, transparent);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+
+  .lp-cta h3 {
+    margin: 0 0 0.3rem 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .lp-cta p {
+    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--muted-foreground);
+  }
+
+  .lp-cta-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+  }
+</style>

@@ -191,31 +191,61 @@ main .hero .tagline {
   }
 }
 
-/* Splash page: vertically center the entire content within the viewport. */
-main.main:has(.hero) {
-  justify-content: center;
+/* Align splash page body content with the header container on small screens. */
+main:not(.main):has(.hero) > .markdown-wrapper {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 768px;
+  padding-inline: 1rem;
+  padding-top: 0;
 }
 
-/* Splash page: hero on the left, body content (code tabs) on the right at lg+. */
-/* Responsive max-widths mirror theme-black's `.container` so the grid aligns with the header. */
+@media (min-width: 640px) {
+  main:not(.main):has(.hero) > .markdown-wrapper {
+    max-width: 640px;
+  }
+}
+
+@media (min-width: 768px) {
+  main:not(.main):has(.hero) > .markdown-wrapper {
+    max-width: 768px;
+  }
+}
+
+/* Place the hero beside the live animation at lg+ and span landing sections across both columns. */
 @media (min-width: 1024px) {
   main:not(.main):has(.hero) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 3rem;
+    row-gap: 2.5rem;
     align-items: center;
     margin-inline: auto;
     width: 100%;
     max-width: 1024px;
     padding-inline: 1rem;
+    padding-top: 2rem;
   }
 
   main:not(.main):has(.hero) > .container-section {
     grid-column: 1;
+    grid-row: 1;
   }
 
-  main:not(.main):has(.hero) > .markdown-wrapper {
+  main:not(.main):has(.hero) > .markdown-wrapper,
+  main:not(.main):has(.hero) > .markdown-wrapper > .sl-markdown-content {
+    display: contents;
+  }
+
+  main:not(.main):has(.hero) .lp-hero-anim {
     grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  main:not(.main):has(.hero) .lp-sections {
+    grid-column: 1 / -1;
+    min-width: 0;
   }
 
   /* Strip the redundant centering layers inside ContainerSection when it's in the grid. */
