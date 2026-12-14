@@ -28,7 +28,7 @@
     <a class="lp-pillar lp-pillar--arch" href="#architecture">
       <div class="lp-pillar-top">
         <span class="lp-pillar-dot lp-dot--arch" aria-hidden="true"></span>
-        <span class="lp-pillar-label">Object-storage native</span>
+        <span class="lp-pillar-label">Built on object storage</span>
       </div>
       <p class="lp-pillar-desc">
         Single writer and many readers backed by SlateDB and object storage.
@@ -53,14 +53,14 @@
         <div>
           <h3>The database as an immutable value</h3>
           <p>
-            Any transaction creates a basis, an exact point in the history. As Triplox does not
+            Any transaction creates a basis, an exact point in history. As Triplox does not
             delete data, any past view of the database can be constructed from a transaction basis.
           </p>
           <ul class="lp-bullets">
             <li>Reconstruct any past state without separate history change tracking.</li>
             <li>Inspect past decisions and reproduce bugs against past database values.</li>
             <li>
-              Every transaction is itself a queryable entity which allows for adding traceability as
+              Every transaction is itself a queryable entity, which allows for adding traceability as
               part of the inherent data model.
             </li>
           </ul>
@@ -190,15 +190,16 @@
   <!-- Section 3: Object-store native storage -->
   <section id="architecture" class="lp-section lp-section--last">
     <div class="lp-section-head">
-      <h2 class="lp-heading">Object-store native</h2>
+      <h2 class="lp-heading">Built on object storage</h2>
     </div>
 
     <div class="lp-arch-box">
       <h3>Built on SlateDB and object storage.</h3>
       <p>
-        A single writer commits totally ordered transactions to the log and indexes facts (also called Datoms) into
-        SlateDB on object storage. Stateless reader nodes serve historical queries and live
-        incremental subscriptions directly from shared storage.
+        A single writer commits totally ordered transactions to the log and indexes facts (also called Datoms) into{' '}
+        <a href="https://slatedb.io" target="_blank" rel="noreferrer">SlateDB</a> on object storage.
+        Stateless reader nodes serve historical queries and live incremental subscriptions directly
+        from shared storage.
       </p>
       <div class="lp-arch-links">
         <a href="/getting-started/architecture/">Read the architecture →</a>
@@ -743,6 +744,12 @@
     font-size: 0.9375rem;
     line-height: 1.6;
     color: var(--muted-foreground);
+  }
+
+  .lp-arch-box p a {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .lp-arch-links {
