@@ -97,112 +97,47 @@
       <p class="lp-lead">
         Subscribe to a Datalog query on a connection and receive the initial result set followed by a stream of changes.
         SlateDB syncs new transactions periodically to object storage.
-        The new WAL files are applied as as a delta batch to registered incremental queries.
+        The new WAL files are applied as a batch of changes to registered incremental queries.
       </p>
     </div>
 
     <div class="lp-iq-split">
-      <!-- Left column: delta explanation and comparison -->
-      <div class="lp-iq-explain">
-        <div class="lp-compare-card">
-          <div class="lp-compare-row">
-            <div class="lp-compare-label">
-              <span>Incremental DBSP circuit</span>
-              <span class="lp-compare-tag lp-compare-tag--fast">Only affected tuples</span>
-            </div>
-            <div class="lp-bar-track">
-              <div class="lp-bar-fill lp-bar-fill--fast"></div>
-            </div>
+      <div class="lp-compare-card">
+        <div class="lp-compare-row">
+          <div class="lp-compare-label">
+            <span>Incremental query</span>
+            <span class="lp-compare-tag lp-compare-tag--fast">Only affected tuples</span>
           </div>
-          <div class="lp-compare-row">
-            <div class="lp-compare-label">
-              <span>Repeated full queries</span>
-              <span class="lp-compare-tag">Re-evaluates entire dataset</span>
-            </div>
-            <div class="lp-bar-track">
-              <div class="lp-bar-fill lp-bar-fill--slow"></div>
-            </div>
+          <div class="lp-bar-track">
+            <div class="lp-bar-fill lp-bar-fill--fast"></div>
           </div>
         </div>
-
-        <div class="lp-delta-walkthrough">
-          <div class="lp-mono-label">HOW A DELTA WORKS</div>
-          <p class="lp-delta-step">
-            Ada Lovelace moves from <code>12 St. James's Square</code> to{' '}
-            <code>Buckingham Palace</code>. Instead of sending every person again, the subscription
-            emits two weighted tuples:
-          </p>
-          <div class="lp-delta-lines">
-            <div class="lp-delta-line lp-delta-line--remove">
-              <span class="lp-weight lp-weight--minus">-1</span>
-              <code>["Ada Lovelace" "12 St. James's Square"]</code>
-            </div>
-            <div class="lp-delta-line lp-delta-line--add">
-              <span class="lp-weight lp-weight--plus">+1</span>
-              <code>["Ada Lovelace" "Buckingham Palace"]</code>
-            </div>
+        <div class="lp-compare-row">
+          <div class="lp-compare-label">
+            <span>Repeated full queries</span>
+            <span class="lp-compare-tag">Re-evaluates entire dataset</span>
+          </div>
+          <div class="lp-bar-track">
+            <div class="lp-bar-fill lp-bar-fill--slow"></div>
           </div>
         </div>
-
-        <div class="lp-iq-links">
-          <a class="lp-btn-inline lp-btn-inline--primary" href="/incremental-queries/tutorial/">
-            Incremental query tutorial →
-          </a>
-          <a class="lp-btn-inline" href="/blog/triplox-log-2-incremental-queries-in-triplox/">
-            How it works (blog)
-          </a>
-        </div>
-        <p class="lp-iq-note">
-          Incremental queries are under active development. Rules and fixed-point recursion are on
-          the <a href="/roadmap/roadmap/">roadmap</a>.
-        </p>
       </div>
 
-      <!-- Right column: live subscription pipeline visual (no code snippet) -->
-      <div class="lp-code-panel">
-        <div class="lp-code-panel-bar">
-          <span class="lp-code-panel-file">Low-stock warehouse monitor</span>
-          <span class="lp-code-panel-badge">LIVE SUBSCRIPTION</span>
-        </div>
-        <div class="lp-stream-panel">
-          <div class="lp-stream-header">
-            <span class="lp-mono-label">QUERY RULE</span>
-            <span class="lp-stream-sub">Alert when warehouse stock falls below reorder threshold (10)</span>
+      <div class="lp-delta-walkthrough">
+        <div class="lp-mono-label">HOW CHANGES WORK</div>
+        <p class="lp-delta-step">
+          Ada Lovelace moves from <code>12 St. James's Square</code> to{' '}
+          <code>Buckingham Palace</code>. Instead of returning the full query result again, the
+          subscription sends only two changes:
+        </p>
+        <div class="lp-delta-lines">
+          <div class="lp-delta-line lp-delta-line--remove">
+            <span class="lp-weight lp-weight--minus">-1</span>
+            <code>["Ada Lovelace" "12 St. James's Square"]</code>
           </div>
-          <div class="lp-flow-divider"></div>
-          <div class="lp-stream-header">
-            <span class="lp-mono-label">STREAMED DELTAS</span>
-            <span class="lp-stream-sub">Emitted per indexed WAL batch</span>
-          </div>
-          <div class="lp-stream-event">
-            <div class="lp-stream-meta">
-              <span>tx 408 · Sale in Berlin (12 → 4 units)</span>
-              <span>enters alert set</span>
-            </div>
-            <div class="lp-delta-line lp-delta-line--add">
-              <span class="lp-weight lp-weight--plus">+1</span>
-              <span>House Roast · Berlin · 4 available (reorder at 10)</span>
-            </div>
-          </div>
-          <div class="lp-stream-event">
-            <div class="lp-stream-meta">
-              <span>tx 412 · Restock in Berlin (4 → 24 units)</span>
-              <span>leaves alert set</span>
-            </div>
-            <div class="lp-delta-line lp-delta-line--remove">
-              <span class="lp-weight lp-weight--minus">-1</span>
-              <span>House Roast · Berlin · 4 available (reorder at 10)</span>
-            </div>
-          </div>
-          <div class="lp-stream-event">
-            <div class="lp-stream-meta">
-              <span>tx 415 · Sale in Munich (40 → 35 units)</span>
-              <span>unchanged</span>
-            </div>
-            <div class="lp-delta-line lp-delta-line--noop">
-              <span class="lp-weight lp-weight--zero">0</span>
-              <span>No delta emitted (still above reorder threshold)</span>
-            </div>
+          <div class="lp-delta-line lp-delta-line--add">
+            <span class="lp-weight lp-weight--plus">+1</span>
+            <code>["Ada Lovelace" "Buckingham Palace"]</code>
           </div>
         </div>
       </div>
@@ -211,27 +146,44 @@
     <!-- 3-column incremental capabilities -->
     <div class="lp-trio">
       <article class="lp-card">
+        <h3>Built on DBSP</h3>
+        <p>
+          DBSP is an{' '}
+          <a
+            href="https://www.feldera.com/blog/best-research-paper-vldb-2023"
+            target="_blank"
+            rel="noreferrer"
+          >award-winning incremental computation framework</a>. Triplox compiles Datalog queries to
+          DBSP circuits using the <code>dbsp</code> Rust crate from{' '}
+          <a href="https://www.feldera.com" target="_blank" rel="noreferrer">Feldera</a>. Each
+          circuit processes only incoming changes so results stay current without full
+          re-evaluation.
+        </p>
+      </article>
+      <article class="lp-card">
         <h3>Same Datalog syntax</h3>
         <p>
-          Pass the same query map you use for one-time queries. Incremental evaluation handles
-          joins, <code>or</code>/<code>or-join</code>, <code>not</code>/<code>not-join</code>,
+          Pass the same query syntax you use for standard queries. Incremental evaluation handles
+          joins, <code>or</code>, <code>or-join</code>, <code>not</code>, <code>not-join</code>,
           predicates, functions, and aggregates.
         </p>
       </article>
       <article class="lp-card">
         <h3>HTTP/2 streams with backpressure</h3>
         <p>
-          Deltas stream as binary msgpack frames over HTTP/2 into bounded client queues. Closing or
+          Changes stream as binary msgpack frames over HTTP/2 into bounded client queues. Closing or
           dropping a subscription cleans up server state automatically.
         </p>
       </article>
-      <article class="lp-card">
-        <h3>Build views on your terms</h3>
-        <p>
-          Triplox exposes deltas as a primitive so your application can maintain caches, fire
-          alerts, drive event pipelines, or update live user interfaces.
-        </p>
-      </article>
+    </div>
+
+    <div class="lp-iq-links">
+      <a class="lp-btn-inline lp-btn-inline--primary" href="/incremental-queries/tutorial/">
+        Incremental query tutorial →
+      </a>
+      <a class="lp-btn-inline" href="/blog/triplox-log-2-incremental-queries-in-triplox/">
+        How it works (blog)
+      </a>
     </div>
   </section>
 
@@ -501,6 +453,12 @@
     color: var(--muted-foreground);
   }
 
+  .lp-card p a {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
   .lp-card code,
   .lp-lead code,
   .lp-delta-step code {
@@ -555,21 +513,13 @@
   .lp-iq-split {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1.5rem;
-    align-items: start;
-  }
-
-  @media (min-width: 1024px) {
-    .lp-iq-split {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-      gap: 2rem;
-    }
-  }
-
-  .lp-iq-explain {
-    display: flex;
-    flex-direction: column;
     gap: 1.25rem;
+  }
+
+  @media (min-width: 900px) {
+    .lp-iq-split {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .lp-compare-card {
@@ -579,6 +529,7 @@
     padding: 1.25rem 1.375rem;
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 1rem;
   }
 
@@ -681,21 +632,6 @@
     color: var(--muted-foreground);
   }
 
-  .lp-delta-line--noop {
-    background-color: color-mix(in oklab, var(--muted) 65%, transparent);
-    color: var(--muted-foreground);
-  }
-
-  .lp-weight--zero {
-    background-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
-    color: var(--foreground);
-  }
-
-  .lp-flow-divider {
-    height: 1px;
-    background-color: var(--border);
-  }
-
   .lp-weight {
     display: inline-flex;
     align-items: center;
@@ -759,91 +695,6 @@
     background-color: color-mix(in oklab, var(--primary) 88%, transparent);
   }
 
-  .lp-iq-note {
-    margin: 0;
-    font-size: 0.84rem;
-    color: var(--muted-foreground);
-  }
-
-  .lp-iq-note a {
-    color: var(--foreground);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  /* Right code + live stream panel */
-  .lp-code-panel {
-    border: 1px solid var(--border);
-    border-radius: 0.875rem;
-    overflow: hidden;
-    background-color: var(--card);
-    display: flex;
-    flex-direction: column;
-  }
-
-  .lp-code-panel-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0.75rem 1.125rem;
-    border-bottom: 1px solid var(--border);
-    background-color: var(--muted);
-  }
-
-  .lp-code-panel-file {
-    font-family: var(--sl-font-mono), monospace;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--foreground);
-  }
-
-  .lp-code-panel-badge {
-    font-family: var(--sl-font-mono), monospace;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    padding: 0.18rem 0.5rem;
-    border-radius: 9999px;
-    background-color: var(--lp-orange-bg);
-    color: var(--lp-orange);
-    border: 1px solid var(--lp-orange-border);
-  }
-
-  .lp-stream-panel {
-    padding: 1rem 1.25rem 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.875rem;
-  }
-
-  .lp-stream-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.375rem;
-  }
-
-  .lp-stream-sub {
-    font-size: 0.78rem;
-    color: var(--muted-foreground);
-  }
-
-  .lp-stream-event {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .lp-stream-meta {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
-    font-size: 0.75rem;
-    color: var(--muted-foreground);
-    font-family: var(--sl-font-mono), monospace;
-  }
-
   /* Trio row */
   .lp-trio {
     display: grid;
@@ -855,6 +706,11 @@
     .lp-trio {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+  }
+
+  .lp-trio .lp-card {
+    justify-content: flex-start;
+    gap: 0;
   }
 
   /* Object-store native storage band */
