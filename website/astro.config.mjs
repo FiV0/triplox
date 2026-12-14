@@ -8,6 +8,19 @@ import starlightThemeBlack from 'starlight-theme-black';
 
 export default defineConfig({
   site: 'https://triplox.xyz',
+  vite: {
+    plugins: [
+      {
+        // Fix the missing comma in starlight-theme-black 0.6.0 base.css that breaks Vite 8 lightningcss minification.
+        name: 'fix-starlight-theme-black-css',
+        transform(code, id) {
+          if (id.includes('starlight-theme-black') && id.split('?')[0].endsWith('base.css')) {
+            return code.replace(':after :before', ':after, :before');
+          }
+        },
+      },
+    ],
+  },
   redirects: {
     '/apis/overview': '/clients/overview',
     '/apis/clojure': '/clients/clojure',
