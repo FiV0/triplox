@@ -49,18 +49,20 @@
 
     <!-- History feature cards -->
     <div class="lp-bento">
-      <article class="lp-card lp-card--tall lp-card--history">
+      <article class="lp-card lp-card--history">
         <div>
           <h3>The database as an immutable value</h3>
           <p>
-            Systems that handle ledgers, workflows, or compliance ask what was true at a past
-            moment, not only what is true now. Triplox pins each database value to a transaction
-            key, so point-in-time queries are normal database reads rather than forensic log work.
+            Any transaction creates a basis, an exact point in the history. As Triplox does not
+            delete data, any past view of the database can be constructed from a transaction basis.
           </p>
           <ul class="lp-bullets">
-            <li>Reconstruct any past state with <code>db_as_of</code> without separate audit tables</li>
-            <li>Every transaction records <code>:db/txId</code> and <code>:db/Instant</code> as queryable triples</li>
-            <li>Reproduce bugs and inspect past decisions against the exact database value</li>
+            <li>Reconstruct any past state without separate history change tracking.</li>
+            <li>Inspect past decisions and reproduce bugs against past database values.</li>
+            <li>
+              Every transaction is itself a queryable entity which allows for adding traceability as
+              part of the inherent data model.
+            </li>
           </ul>
         </div>
         <div class="lp-card-footer">
@@ -71,31 +73,18 @@
 
       <article class="lp-card lp-card--history">
         <div>
-          <h3>Facts, not overwritten rows</h3>
+          <h3>Append-only facts</h3>
           <p>
-            Each fact is a 5-tuple <code>[entity attribute value tx added?]</code>. Updates retract
-            the old value and assert the new one inside one atomic ACID transaction, keeping the
-            full record intact.
+            Each fact is a 5-tuple <code>[entity attribute value tx added?]</code> called a Datom.
+            The first three fields state the fact, <code>tx</code> points to the transaction that
+            added this Datom, and <code>added?</code> shows whether it is an addition or a
+            retraction. Updates retract the old Datom and assert the new one inside one atomic ACID
+            transaction, keeping the full history intact.
           </p>
         </div>
         <div class="lp-card-footer">
           <span>DATOMS · ACID TRANSACTIONS</span>
           <a href="/data-model/overview/">Data model →</a>
-        </div>
-      </article>
-
-      <article class="lp-card lp-card--history">
-        <div>
-          <h3>Flexible triples, four covering indexes</h3>
-          <p>
-            Store sparse entities, graph references, schema, and transaction metadata in one
-            model. Four covering indexes (<code>EAV</code>, <code>AEV</code>, <code>AVE</code>,
-            and <code>VAE</code>) serve point lookups, range scans, and reverse traversals.
-          </p>
-        </div>
-        <div class="lp-card-footer">
-          <span>SCHEMA-AS-DATA · COVERING INDEXES</span>
-          <a href="/transactions/schema/">Schema →</a>
         </div>
       </article>
     </div>
@@ -106,9 +95,9 @@
     <div class="lp-section-head">
       <h2 class="lp-heading">Incremental <span class="lp-accent-incremental">queries</span></h2>
       <p class="lp-lead">
-        Subscribe to a query on a connection to receive the initial result set followed by a live
-        stream of weighted deltas. Each row carries <code>+1</code> when it enters the result and{' '}
-        <code>-1</code> when it leaves.
+        Subscribe to a Datalog query on a connection and receive the initial result set followed by a stream of changes.
+        SlateDB syncs new transactions periodically to object storage.
+        The new WAL files are applied as as a delta batch to registered incremental queries.
       </p>
     </div>
 
@@ -478,12 +467,7 @@
 
   @media (min-width: 900px) {
     .lp-bento {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      grid-template-rows: auto auto;
-    }
-
-    .lp-card--tall {
-      grid-row: 1 / span 2;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
