@@ -68,9 +68,6 @@ the [incremental tutorial](https://github.com/FiV0/triplox-incremental-tutorial)
 - [Rust](https://triplox.xyz/clients/rust/)
 - [Clojure](https://triplox.xyz/clients/clojure/)
 - [Java](https://triplox.xyz/clients/java/)
-- Go (TODO)
-- Python (TODO)
-- TS/Cljs (TODO)
 
 If you would like to create another client there is a [PROTOCOL](design/PROTOCOL.md) design doc that should help. Currently the
 HTTP/2 server only supports a custom MessagePack encoding scheme. We plan to add support for `transit+json` and `transit+msgpack`
