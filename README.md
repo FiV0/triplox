@@ -152,40 +152,31 @@ as soon as the reader nodes receive new WALs (Write-Ahead Logs) from Object Stor
 
 There are some design decisions that still are up for grabs. In particular the external log has been a thorn in my side and I would like to get rid of it. See [Open Questions > Log](https://triplox.xyz/roadmap/open-questions/#log) on the website.
 
-```
+```mermaid
+flowchart TB
+    subgraph S3["Object Storage (S3)"]
+        SDBW["SlateDB<br/>(Writer)"]
+        SDBR1["SlateDB<br/>(Reader 1)"]
+        SDBR2["SlateDB<br/>(Reader 2)"]
+    end
 
-                   ┌─────────────────────────────────────────────────────────────┐
-                   │                   Object Storage (S3)                       │
-                   │                                                             │
-                   │  ┌─────────────┐      ┌─────────────┐      ┌─────────────┐  │
-                   │  │   SlateDB   │      │   SlateDB   │      │   SlateDB   │  │
-                   │  │  (Writer)   │      │  (Reader 1) │      │  (Reader 2) │  │
-                   │  └──────┬──────┘      └──────┬──────┘      └──────┬──────┘  │
-                   │         │                    │                    │         │
-                   └─────────┼────────────────────┼────────────────────┼─────────┘
-                             │                    │                    │
-     Queries/Indices         ▲ read/write         ▼ read               ▼ read
-                             │                    │                    │
-        ┌────────────────────┴────────┐  ┌────────┴────────┐  ┌────────┴───────┐
-        │         Writer Node         │  │  Reader Node 1  │  │  Reader Node 2 │
-        │                             │  │                 │  │                │
-        │      ┌──────────────┐       │  │                 │  │                │
-  ┌─────┼────▶│   Indexer    │       │  │                 │  │                │
-  │     │      └──────────────┘       │  │                 │  │                │
-  │     │                             │  │                 │  │                │
-  │     └─────────────┬───────────────┘  └─────────────────┘  └────────────────┘
-  │                   │
-  │  Transactions     │ write
-  │                   ▼
-  │     ┌──────────────────────────────────────────────────────────────────────┐
-  │     │                                                                      │
-  │     │                 Log (Kafka, S2, WAL3, etc.)                          │
-  │     │                                                                      │
-  │     │    ┌─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┐                 │
-  └─────┼────┤ tx0 │ tx1 │ tx2 │ tx3 │ tx4 │ tx5 │ tx6 │ ... │                 │
-   read │    └─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┘                 │
-        │                                                                      │
-        └──────────────────────────────────────────────────────────────────────┘
+    subgraph WN["Writer Node"]
+        Indexer["Indexer"]
+    end
+
+    R1["Reader Node 1"]
+    R2["Reader Node 2"]
+
+    subgraph Log["Log (Kafka, S2, WAL3, etc.)"]
+        Tx["tx0 │ tx1 │ tx2 │ tx3 │ tx4 │ tx5 │ tx6 │ ..."]
+    end
+
+    SDBW <-->|"read/write<br/>Queries/Indices"| WN
+    SDBR1 -->|"read<br/>Queries/Indices"| R1
+    SDBR2 -->|"read<br/>Queries/Indices"| R2
+
+    WN -->|"write<br/>Transactions"| Log
+    Tx -->|"read<br/>Transactions"| Indexer
 ```
 
 ### Getting involved
