@@ -435,7 +435,7 @@ impl IncrementalQueryServiceInner {
         let pool = self.pool.clone();
         let result = tokio::task::spawn_blocking(move || {
             pool.shutdown()
-                .map_err(|_| anyhow!("Incremental runtime pool shutdown panicked"))
+                .context("Incremental runtime pool shutdown failed")
         })
         .await
         .context("Incremental runtime pool shutdown task panicked")
@@ -518,7 +518,7 @@ impl IncrementalQueryServiceInner {
             tx_key,
             Box::new(move |storage_path| {
                 Ok(SnapshotCircuit {
-                    circuit: QueryCircuit::build(plan, storage_path, pool)?,
+                    circuit: QueryCircuit::build(plan, storage_path, &pool)?,
                     db,
                     scans,
                 })

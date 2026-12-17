@@ -10,8 +10,10 @@ use dbsp::circuit::{
     CircuitConfig, CircuitStorageConfig, StorageCacheConfig, StorageConfig, StorageOptions,
 };
 use dbsp::typed_batch::{IndexedZSetReader, SpineSnapshot};
-use dbsp::utils::Tup2;
-use dbsp::{DBSPHandle, OrdZSet, OutputHandle, RootCircuit, Runtime, Stream, ZSetHandle, ZWeight};
+use dbsp::utils::{DotEdgeAttributes, DotNodeAttributes, Tup2};
+use dbsp::{
+    DBSPAsyncHandle, OrdZSet, OutputHandle, RootCircuit, RuntimePool, Stream, ZSetHandle, ZWeight,
+};
 use edn::query::Variable;
 
 pub(super) use aggregates::AggregateError;
@@ -495,7 +497,8 @@ fn storage_circuit_config(storage_path: &Path) -> Result<CircuitConfig> {
             cache: StorageCacheConfig::default(),
         },
         StorageOptions {
-            min_storage_bytes: Some(0),
+            // Zero spills every persistent batch to storage.
+            min_spill_size: Some(Default::default()),
             // Disable Bloom filters for now to make circuit memory easier to bound.
             bloom_false_positive_rate: Some(0.0),
             ..StorageOptions::default()
@@ -507,7 +510,7 @@ fn storage_circuit_config(storage_path: &Path) -> Result<CircuitConfig> {
 }
 
 pub(super) struct QueryCircuit {
-    handle: DBSPHandle,
+    handle: DBSPAsyncHandle,
     input: ZSetHandle<EncodedTriple>,
     output: OutputHandle<SpineSnapshot<OutputZSet>>,
     attribute_ids: Vec<i64>,
@@ -518,7 +521,7 @@ impl QueryCircuit {
     pub(super) fn build(
         plan: IncrementalQueryPlan,
         storage_path: &Path,
-        pool: dbsp::RuntimePool,
+        pool: &RuntimePool,
     ) -> Result<Self> {
         let mut attribute_ids = plan
             .leaf_patterns()
@@ -527,21 +530,23 @@ impl QueryCircuit {
             .collect::<Vec<_>>();
         attribute_ids.sort_unstable();
         attribute_ids.dedup();
-        let config = storage_circuit_config(storage_path)?.with_runtime_pool(pool);
-        let (mut handle, (input, output)) = Runtime::init_circuit(config, move |circuit| {
-            let (input, handle) = circuit.add_input_zset::<EncodedTriple>();
-            let where_stream = query_where_stream(&input, &plan);
-            let stream = query_find_stream(where_stream, &plan.find_plan);
-            Ok((handle, stream.accumulate_output()))
-        })
-        .map_err(anyhow::Error::from)?;
-
-        if tracing::enabled!(tracing::Level::DEBUG) {
-            let profile = handle.graph_profile()?;
-            for graph in &profile.worker_graphs {
-                tracing::debug!("DBSP circuit:\n{graph}");
-            }
-        }
+        let config = storage_circuit_config(storage_path)?;
+        let (handle, (input, output)) = pool
+            .init_circuit(config, move |circuit| {
+                let (input, input_handle) = circuit.add_input_zset::<EncodedTriple>();
+                let where_stream = query_where_stream(&input, &plan);
+                let stream = query_find_stream(where_stream, &plan.find_plan);
+                let output = stream.accumulate_output();
+                if tracing::enabled!(tracing::Level::DEBUG) {
+                    let graph = circuit.to_dot(
+                        |node| Some(DotNodeAttributes::new().with_label(&node.name())),
+                        |_| Some(DotEdgeAttributes::new(None)),
+                    );
+                    tracing::debug!("DBSP circuit:\n{graph}");
+                }
+                Ok((input_handle, output))
+            })
+            .map_err(anyhow::Error::from)?;
 
         Ok(Self {
             handle,
@@ -558,7 +563,7 @@ impl QueryCircuit {
     ) -> Result<Vec<(Vec<DataType>, isize)>> {
         self.input.append(&mut triples);
         self.handle
-            .transaction_async()
+            .transaction()
             .await
             .map_err(anyhow::Error::from)?;
         decode_output_rows(&self.output.concat())
@@ -650,7 +655,7 @@ mod tests {
 
     fn build_query_circuit(plan: IncrementalQueryPlan, storage_path: &Path) -> QueryCircuit {
         let pool = RuntimePool::start(PoolConfig::with_threads(1).with_cache_mib(16)).unwrap();
-        QueryCircuit::build(plan, storage_path, pool).unwrap()
+        QueryCircuit::build(plan, storage_path, &pool).unwrap()
     }
 
     fn step(
