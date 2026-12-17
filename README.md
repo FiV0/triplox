@@ -101,19 +101,32 @@ flowchart TB
         Indexer["Indexer"]
     end
 
-    R1["Reader Node 1"]
-    R2["Reader Node 2"]
+    subgraph R1["Reader Node 1"]
+        R1Pad["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+    end
+
+    subgraph R2["Reader Node 2"]
+        R2Pad["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+    end
 
     subgraph Log["Log (Kafka, S2, WAL3, etc.)"]
-        Tx["tx0 │ tx1 │ tx2 │ tx3 │ tx4 │ tx5 │ tx6 │ ..."]
+        Tx["&nbsp;&nbsp;&nbsp;&nbsp;tx0&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;tx1&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;tx2&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;tx3&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;tx4&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;tx5&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;tx6&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;...&nbsp;&nbsp;&nbsp;&nbsp;"]
     end
 
     SDBW <-->|"read/write<br/>Queries/Indices"| WN
     SDBR1 -->|"read<br/>Queries/Indices"| R1
+    SDBR1 ~~~ R1Pad
     SDBR2 -->|"read<br/>Queries/Indices"| R2
+    SDBR2 ~~~ R2Pad
 
     WN -->|"write<br/>Transactions"| Log
+    Indexer ~~~ Tx
+    R1Pad ~~~ Tx
+    R2Pad ~~~ Tx
     Tx -->|"read<br/>Transactions"| Indexer
+
+    style R1Pad fill:none,stroke:none,opacity:0
+    style R2Pad fill:none,stroke:none,opacity:0
 ```
 
 ### Getting involved
