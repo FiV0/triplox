@@ -25,7 +25,8 @@
 
 # Triplox
 
-Triplox is a [Datomic](https://www.datomic.com/)-inspired general-purpose database on top of object storage. The backbone of the engine is [SlateDB](https://github.com/slatedb/slatedb/), a key-value store on top of object-storage. Datomic is the main inspiration and the data model, transaction semantics and query API closely follow Datomic.
+Triplox is a [Datomic](https://www.datomic.com/)-inspired general-purpose database on top of object storage. The backbone of the engine is [SlateDB](https://github.com/slatedb/slatedb/), a key-value store on top of object-storage.
+
 
 The ideas of Triplox are roughly the following (in no particular order):
 - Object storage centric. In it's final version Triplox should simply need a single (or likely two) S3 buckets for deployment. This is currently not the case. See [Architecture](###Architecture) below.
@@ -55,8 +56,24 @@ Please see [Operations](https://triplox.xyz/operations/overview/) to configure T
 
 ### Incremental Queries
 
-Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/) and all the query constructs available
-in the standard query engine, including `or`/`or-join`,`not`/`not-join`, predicates, functions and aggregates. (Recursive) rules are still on the TODO list as they require fix-point calculations via DBSP which I haven't touched yet. Also see
+Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/). A standard query delivers a result set at a given point in the transaction history. An incremental query first delivers this same result when it is registered and then subsequently delivers changes to this first result set while new transactions affecting the query result are getting indexed.
+
+Take a query for all stock that is below its reorder threshold, with rows of the form `[warehouse product available]`. The threshold is 10 units for coffee and 8 units for tea. Each transaction below changes the stock, and the query receives only the rows that enter (`+`) or leave (`-`) the result.
+```diff
+@@ subscribe: initial result @@
++ ["Hamburg" "Tea" 7]
+@@ sell 5 coffee in Berlin (12 -> 7) @@
++ ["Berlin" "Coffee" 7]
+@@ sell 2 coffee in Berlin (7 -> 5) @@
+- ["Berlin" "Coffee" 7]
++ ["Berlin" "Coffee" 5]
+@@ refill tea in Hamburg (7 -> 20) @@
+- ["Hamburg" "Tea" 7]
+@@ sell 1 tea in Hamburg (20 -> 19) @@
+  no change
+```
+
+Incremental queries use the same syntax as standard queries, meaning `or`, `or-join`, `not`, `not-join`, predicates, functions and aggregates are supported. (Recursive) rules are still on the TODO list as they require fix-point calculations via DBSP which I haven't touched yet. Also see
 [this post](https://triplox.xyz/blog/triplox-log-2-incremental-queries-in-triplox/) for an overview of how incremental queries work
 in Triplox.
 
@@ -129,7 +146,7 @@ flowchart TB
 
 ### Getting involved
 
-This project is very much WIP and any help is appreciated. Discussions and feedback happen on [Discord](https://discord.gg/JSaGCaVre).
+This project is very much WIP. Discussions and feedback happen on [Discord](https://discord.gg/JSaGCaVre).
 
 There is lots of things to work on. Feel free to open tickets for features, bugs or general ideas.
 If you are building something more involved it's likely better to discuss it first
