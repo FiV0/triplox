@@ -90,30 +90,44 @@ as soon as the reader nodes receive new WALs (Write-Ahead Logs) from Object Stor
 There are some design decisions that still are up for grabs. In particular the external log has been a thorn in my side and I would like to get rid of it. See [Open Questions > Log](https://triplox.xyz/roadmap/open-questions/#log) on the website.
 
 ```mermaid
+%%{init: {"layout": "dagre", "flowchart": {"nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart TB
     subgraph S3["Object Storage (S3)"]
-        SDBW["SlateDB<br/>(Writer)"]
-        SDBR1["SlateDB<br/>(Reader 1)"]
-        SDBR2["SlateDB<br/>(Reader 2)"]
+        SW["<span style='display:inline-block;min-width:220px'>SlateDB<br/>(Writer)</span>"]
+        SR1["<span style='display:inline-block;min-width:220px'>SlateDB<br/>(Reader 1)</span>"]
+        SR2["<span style='display:inline-block;min-width:220px'>SlateDB<br/>(Reader 2)</span>"]
     end
 
     subgraph WN["Writer Node"]
-        Indexer["Indexer"]
+        IDX["<span style='display:inline-block;min-width:220px'>Indexer</span>"]
+    end
+    subgraph RN1[" "]
+        R1["<span style='display:inline-block;min-width:220px'>Reader Node 1</span>"]
+    end
+    subgraph RN2[" "]
+        R2["<span style='display:inline-block;min-width:220px'>Reader Node 2</span>"]
     end
 
-    R1["Reader Node 1"]
-    R2["Reader Node 2"]
-
-    subgraph Log["Log (Kafka, S2, WAL3, etc.)"]
-        Tx["tx0 │ tx1 │ tx2 │ tx3 │ tx4 │ tx5 │ tx6 │ ..."]
+    subgraph LOG["Log (Kafka, S2, WAL3, etc.)"]
+        TX["<span style='display:inline-block;min-width:220px'>tx0&nbsp;│&nbsp;tx1&nbsp;│&nbsp;tx2&nbsp;│&nbsp;tx3&nbsp;│&nbsp;tx4&nbsp;│&nbsp;...</span>"]
     end
 
-    SDBW <-->|"read/write<br/>Queries/Indices"| WN
-    SDBR1 -->|"read<br/>Queries/Indices"| R1
-    SDBR2 -->|"read<br/>Queries/Indices"| R2
+    P1["<span style='display:inline-block;min-width:220px'>&nbsp;</span>"]
+    P2["<span style='display:inline-block;min-width:220px'>&nbsp;</span>"]
 
-    WN -->|"write<br/>Transactions"| Log
-    Tx -->|"read<br/>Transactions"| Indexer
+    SW <-->|read/write| WN
+    SR1 -->|read| RN1
+    SR2 -->|read| RN2
+    WN -->|write| LOG
+    TX -->|"read<br/>Transactions"| IDX
+    R1 ~~~ P1
+    R2 ~~~ P2
+
+    %% Borderless reader labels match the Writer Node size; P1/P2 are invisible spacers that keep the column order
+    classDef label fill:none,stroke:none
+    classDef ghost fill:none,stroke:none,color:transparent
+    class R1,R2 label
+    class P1,P2 ghost
 ```
 
 ### Getting involved
