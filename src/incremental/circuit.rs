@@ -533,7 +533,7 @@ impl QueryCircuit {
         let config = storage_circuit_config(storage_path)?;
         let (handle, (input, output)) = pool
             .init_circuit(config, move |circuit| {
-                let (input, handle) = circuit.add_input_zset::<EncodedTriple>();
+                let (input, input_handle) = circuit.add_input_zset::<EncodedTriple>();
                 let where_stream = query_where_stream(&input, &plan);
                 let stream = query_find_stream(where_stream, &plan.find_plan);
                 let output = stream.accumulate_output();
@@ -544,7 +544,7 @@ impl QueryCircuit {
                     );
                     tracing::debug!("DBSP circuit:\n{graph}");
                 }
-                Ok((handle, output))
+                Ok((input_handle, output))
             })
             .map_err(anyhow::Error::from)?;
 
