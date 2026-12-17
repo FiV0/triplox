@@ -45,83 +45,20 @@ This will start a Triplox server with an in-memory DB to which you can connect a
 ```bash
 docker run -p 5490:5490 -e TRIPLOX_STORAGE=local -v triplox-data:/var/lib/triplox  ghcr.io/fiv0/triplox:0.1.0-alpha.9
 ```
-In case you are already convinced (which you shouldn't) and want to deploy Triplox in a distributed setting
-I suggest you have a look at the [Operations](https://triplox.xyz/operations/overview/) section on the website.
-
-There is also the option to run Triplox in `dev` mode which is particular useful for testing.
+There is also the option to run Triplox in `dev` mode which creates a new in-memory DB on every connection and is particular useful for testing.
 ```bash
 docker run -p 5490:5490 -e TRIPLOX_STORAGE=dev ghcr.io/fiv0/triplox:0.1.0-alpha.9
 ```
-In this case a new in-memory DB is created on every connection.
+Afterwards you connect with your [favorite client](https://triplox.xyz/clients/overview/).
 
-Afterwards you connect with your favorite client.
-```clj
-(require '[xyz.triplox.api :as tc])
-
-(def conn (tc/connect "localhost" 5490))
-
-;; schema
-(tc/transact conn [{:db/ident :name
-                    :db/valueType :db.type/string
-                    :db/cardinality :db.cardinality/one}
-                   {:db/ident :age
-                    :db/valueType :db.type/long
-                    :db/cardinality :db.cardinality/one}])
-
-;; data
-(tc/transact conn [{:name "alice" :age 30}
-                   {:name "bob" :age 25}])
-
-;; query
-(def db (tc/db conn))
-(tc/q db '{:find [?e ?name ?age]
-           :where [[?e :name ?name]
-                   [?e :age ?age]]})
-;; => [[8796093022209 "alice" 30] [8796093022208 "bob" 25]]
-```
+Please see [Operations](https://triplox.xyz/operations/overview/) to configure Triplox in a distributed setting.
 
 ### Incremental Queries
 
-Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/) and all the constructs available
+Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/) and all the query constructs available
 in the standard query engine, including `or`/`or-join`,`not`/`not-join`, predicates, functions and aggregates. (Recursive) rules are still on the TODO list as they require fix-point calculations via DBSP which I haven't touched yet. Also see
 [this post](https://triplox.xyz/blog/triplox-log-2-incremental-queries-in-triplox/) for an overview of how incremental queries work
-Triplox.
-
-```clj
-(def conn (tc/connect "localhost" 5490))
-
-;; define a :name attribute
-(tc/transact conn [{:db/ident :name
-                    :db/valueType :db.type/string
-                    :db/cardinality :db.cardinality/one}])
-
-;; subscribe to name changes
-(def sub (tc/subscribe conn
-                       '{:find [?e ?name]
-                         :where [[?e :name ?name]]}))
-
-;; take empty initial tuples
-(tc/take! sub)
-;; => []
-
-;; transact a name
-(tc/transact conn [{:name "Ivan"}])
-;; => {:tx-id 2,
-;;     :system-time
-;;     #object[java.time.Instant 0x41c698cf "2026-11-22T13:23:22.647641Z"],
-;;     :committed? true}
-
-;; take the changes
-(tc/take! sub)
-;; => [[[8796093022208 "Ivan"] 1]]
-
-;; The 2-arity bounds the wait and returns ::timeout when nothing changed.
-(tc/take! sub 200)
-;; => :xyz.triplox.api/timeout
-
-;; close the subscription so server resources get released
-(.close sub)
-```
+in Triplox.
 
 If you want to understand or get a feeling for how Triplox deals with incremental queries you can have a look at
 the [incremental tutorial](https://github.com/FiV0/triplox-incremental-tutorial). There is also a [Clerk notebook](https://github.com/FiV0/triplox/tree/34bdd7ee46be6b2e8c9ed4857996e53871087815/examples/clojure#live-stock-notebook) which shows an updating frontend via a local node.
