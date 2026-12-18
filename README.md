@@ -25,8 +25,7 @@
 
 # Triplox
 
-Triplox is a [Datomic](https://www.datomic.com/)-inspired general-purpose database on top of object storage. The backbone of the engine is [SlateDB](https://github.com/slatedb/slatedb/), a key-value store on top of object-storage.
-
+Triplox is a [Datomic](https://www.datomic.com/)-inspired general-purpose database on top of object storage. The storage layer of the engine is [SlateDB](https://github.com/slatedb/slatedb/), a key-value store on top of object-storage. It offers ACID transactions and [Datalog](https://en.wikipedia.org/wiki/Datalog), a logical query language. Incremental Datalog queries stream changes to query results as new data arrives.
 
 The ideas of Triplox are roughly the following (in no particular order):
 - Object storage centric. In it's final version Triplox should simply need a single (or likely two) S3 buckets for deployment. This is currently not the case. See [Architecture](###Architecture) below.
