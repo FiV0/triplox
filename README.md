@@ -53,10 +53,6 @@ Afterwards you connect with your [favorite client](https://triplox.xyz/clients/o
 
 Please see [Operations](https://triplox.xyz/operations/overview/) to configure Triplox in a distributed setting.
 
-### When should you use Triplox?
-
-?
-
 ### Incremental Queries
 
 Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/). A standard query delivers a result set at a given point in the transaction history. An incremental query first delivers this same result when it is registered and then subsequently delivers changes to the query result while new data is ingested.
