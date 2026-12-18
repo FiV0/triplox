@@ -62,7 +62,21 @@ Please see [Operations](https://triplox.xyz/operations/overview/) to configure T
 Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/). A standard query delivers a result set at a given point in the transaction history. An incremental query first delivers this same result when it is registered and then subsequently delivers changes to the query result while new data is ingested.
 
 
-Take a query for all stock that is below its reorder threshold, with rows of the form `[warehouse product available]`. The threshold is 10 units for coffee and 8 units for tea. Each transaction below changes the stock, and the query receives only the rows that enter (`+`) or leave (`-`) the result.
+Consider the query that finds all stock below its reorder threshold at different warehouse locations.
+The locations are Berlin and Hamburg and respective low thresholds are 10 units for coffee and 8 units for tea.
+
+```clojure
+{:find [?warehouse ?product ?available]
+ :where [[?s :stock/product ?p]
+         [?s :stock/warehouse ?w]
+         [?s :stock/available ?available]
+         [?p :product/name ?product]
+         [?p :product/reorder-at ?threshold]
+         [?w :warehouse/name ?warehouse]
+         [(< ?available ?threshold)]]}
+```
+
+Each transaction below changes the stock, and the query receives only the tuples that enter (`+`) or leave (`-`) the result set.
 
 <p align="center">
   <picture>
