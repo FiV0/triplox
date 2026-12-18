@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="460" viewBox="0 0 880 460" fill="none" role="img" aria-label="Incremental low-stock query example">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 1 1 L 9 5 L 1 9 z" fill="#6E7681"/></marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 1 1 L 9 5 L 1 9 z" fill="#3B434B"/></marker>
+  </defs>
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  </style>
+  <rect x="1" y="1" width="878" height="458" rx="12" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
+
+  <!-- Column headers -->
+  <text x="58" y="32" class="sans" font-size="11" font-weight="600" letter-spacing="0.06em" fill="#7D8590">EVENT</text>
+  <text x="340" y="32" class="sans" font-size="11" font-weight="600" letter-spacing="0.06em" fill="#7D8590">DIFF DELIVERED</text>
+  <text x="620" y="32" class="sans" font-size="11" font-weight="600" letter-spacing="0.06em" fill="#7D8590">LIVE RESULT</text>
+
+  <!-- Timeline spine -->
+  <line x1="34" y1="78.0" x2="34" y2="406.0" stroke="#30363D" stroke-width="2"/>
+
+  <!-- Step 0: Subscribe -->
+  <circle cx="34" cy="78.0" r="11.5" fill="#F48528"/>
+  <text x="34" y="82.0" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#0D1117">0</text>
+  <rect x="58" y="46" width="248" height="64" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="72" y="74.0" class="sans" font-size="13" font-weight="600" fill="#E6EDF3">Subscribe</text>
+  <text x="72" y="92.0" class="mono" font-size="11.5" fill="#8B949E">Initial query result</text>
+  <line x1="310" y1="78.0" x2="334" y2="78.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="340" y="62.0" width="246" height="32" rx="7" fill="#12261E" stroke="#2EA043" stroke-width="1"/>
+  <text x="353" y="82.5" class="mono" font-size="13" font-weight="700" fill="#3FB950">+</text>
+  <text x="371" y="82.0" class="mono" font-size="12" fill="#3FB950">["Hamburg" "Tea" 7]</text>
+  <line x1="590" y1="78.0" x2="614" y2="78.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="620" y="46" width="240" height="64" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <circle cx="635" cy="78.0" r="3" fill="#3FB950"/>
+  <text x="646" y="82.0" class="mono" font-size="12" font-weight="600" fill="#E6EDF3">["Hamburg" "Tea" 7]</text>
+
+  <!-- Step 1: Sell 5 coffee in Berlin -->
+  <circle cx="34" cy="159.0" r="11.5" fill="#2B326B"/>
+  <text x="34" y="163.0" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#E6EDF3">1</text>
+  <rect x="58" y="122" width="248" height="74" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="72" y="155.0" class="sans" font-size="13" font-weight="600" fill="#E6EDF3">Sell 5 coffee in Berlin</text>
+  <text x="72" y="173.0" class="mono" font-size="11.5" fill="#8B949E">12 -&gt; 7  (coffee &lt; 10)</text>
+  <line x1="310" y1="159.0" x2="334" y2="159.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="340" y="143.0" width="246" height="32" rx="7" fill="#12261E" stroke="#2EA043" stroke-width="1"/>
+  <text x="353" y="163.5" class="mono" font-size="13" font-weight="700" fill="#3FB950">+</text>
+  <text x="371" y="163.0" class="mono" font-size="12" fill="#3FB950">["Berlin" "Coffee" 7]</text>
+  <line x1="590" y1="159.0" x2="614" y2="159.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="620" y="122" width="240" height="74" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <circle cx="635" cy="148.0" r="3" fill="#6E7681"/>
+  <text x="646" y="152.0" class="mono" font-size="12" font-weight="400" fill="#8B949E">["Hamburg" "Tea" 7]</text>
+  <circle cx="635" cy="170.0" r="3" fill="#3FB950"/>
+  <text x="646" y="174.0" class="mono" font-size="12" font-weight="600" fill="#E6EDF3">["Berlin" "Coffee" 7]</text>
+
+  <!-- Step 2: Sell 2 coffee in Berlin -->
+  <circle cx="34" cy="247.0" r="11.5" fill="#2B326B"/>
+  <text x="34" y="251.0" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#E6EDF3">2</text>
+  <rect x="58" y="208" width="248" height="78" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="72" y="243.0" class="sans" font-size="13" font-weight="600" fill="#E6EDF3">Sell 2 coffee in Berlin</text>
+  <text x="72" y="261.0" class="mono" font-size="11.5" fill="#8B949E">7 -&gt; 5  (coffee &lt; 10)</text>
+  <line x1="310" y1="247.0" x2="334" y2="247.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="340" y="216.0" width="246" height="28" rx="7" fill="#2D1619" stroke="#F85149" stroke-width="1"/>
+  <text x="353" y="234.5" class="mono" font-size="13" font-weight="700" fill="#FF7B72">-</text>
+  <text x="371" y="234.0" class="mono" font-size="12" fill="#FF7B72">["Berlin" "Coffee" 7]</text>
+  <rect x="340" y="250.0" width="246" height="28" rx="7" fill="#12261E" stroke="#2EA043" stroke-width="1"/>
+  <text x="353" y="268.5" class="mono" font-size="13" font-weight="700" fill="#3FB950">+</text>
+  <text x="371" y="268.0" class="mono" font-size="12" fill="#3FB950">["Berlin" "Coffee" 5]</text>
+  <line x1="590" y1="247.0" x2="614" y2="247.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="620" y="208" width="240" height="78" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <circle cx="635" cy="236.0" r="3" fill="#6E7681"/>
+  <text x="646" y="240.0" class="mono" font-size="12" font-weight="400" fill="#8B949E">["Hamburg" "Tea" 7]</text>
+  <circle cx="635" cy="258.0" r="3" fill="#3FB950"/>
+  <text x="646" y="262.0" class="mono" font-size="12" font-weight="600" fill="#E6EDF3">["Berlin" "Coffee" 5]</text>
+
+  <!-- Step 3: Refill tea in Hamburg -->
+  <circle cx="34" cy="330.0" r="11.5" fill="#2B326B"/>
+  <text x="34" y="334.0" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#E6EDF3">3</text>
+  <rect x="58" y="298" width="248" height="64" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="72" y="326.0" class="sans" font-size="13" font-weight="600" fill="#E6EDF3">Refill tea in Hamburg</text>
+  <text x="72" y="344.0" class="mono" font-size="11.5" fill="#8B949E">7 -&gt; 20  (tea &gt;= 8)</text>
+  <line x1="310" y1="330.0" x2="334" y2="330.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="340" y="314.0" width="246" height="32" rx="7" fill="#2D1619" stroke="#F85149" stroke-width="1"/>
+  <text x="353" y="334.5" class="mono" font-size="13" font-weight="700" fill="#FF7B72">-</text>
+  <text x="371" y="334.0" class="mono" font-size="12" fill="#FF7B72">["Hamburg" "Tea" 7]</text>
+  <line x1="590" y1="330.0" x2="614" y2="330.0" stroke="#6E7681" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="620" y="298" width="240" height="64" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <circle cx="635" cy="330.0" r="3" fill="#6E7681"/>
+  <text x="646" y="334.0" class="mono" font-size="12" font-weight="400" fill="#8B949E">["Berlin" "Coffee" 5]</text>
+
+  <!-- Step 4: Sell 1 tea in Hamburg -->
+  <circle cx="34" cy="406.0" r="11.5" fill="#21262D"/>
+  <text x="34" y="410.0" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#8B949E">4</text>
+  <rect x="58" y="374" width="248" height="64" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="72" y="402.0" class="sans" font-size="13" font-weight="600" fill="#E6EDF3">Sell 1 tea in Hamburg</text>
+  <text x="72" y="420.0" class="mono" font-size="11.5" fill="#8B949E">20 -&gt; 19  (tea &gt;= 8)</text>
+  <line x1="310" y1="406.0" x2="334" y2="406.0" stroke="#3B434B" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arrow-muted)"/>
+  <rect x="340" y="390.0" width="246" height="32" rx="7" fill="#161B22" stroke="#3B434B" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="463" y="410.0" text-anchor="middle" class="mono" font-size="12" fill="#8B949E">no change</text>
+  <line x1="590" y1="406.0" x2="614" y2="406.0" stroke="#3B434B" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arrow-muted)"/>
+  <rect x="620" y="374" width="240" height="64" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <circle cx="635" cy="406.0" r="3" fill="#6E7681"/>
+  <text x="646" y="410.0" class="mono" font-size="12" font-weight="400" fill="#8B949E">["Berlin" "Coffee" 5]</text>
+</svg>
