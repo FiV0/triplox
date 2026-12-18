@@ -63,19 +63,14 @@ Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/o
 
 
 Take a query for all stock that is below its reorder threshold, with rows of the form `[warehouse product available]`. The threshold is 10 units for coffee and 8 units for tea. Each transaction below changes the stock, and the query receives only the rows that enter (`+`) or leave (`-`) the result.
-```diff
-@@ subscribe: initial result @@
-+ ["Hamburg" "Tea" 7]
-@@ sell 5 coffee in Berlin (12 -> 7) @@
-+ ["Berlin" "Coffee" 7]
-@@ sell 2 coffee in Berlin (7 -> 5) @@
-- ["Berlin" "Coffee" 7]
-+ ["Berlin" "Coffee" 5]
-@@ refill tea in Hamburg (7 -> 20) @@
-- ["Hamburg" "Tea" 7]
-@@ sell 1 tea in Hamburg (20 -> 19) @@
-  no change
-```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/incremental_stock_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="img/incremental_stock_light.svg">
+    <img src="img/incremental_stock_light.svg" alt="Incremental low-stock query example">
+  </picture>
+</p>
 
 Incremental queries use the same syntax as standard queries, meaning `or`, `or-join`, `not`, `not-join`, predicates, functions and aggregates are supported. (Recursive) rules are still on the TODO list as they require fix-point calculations via DBSP which I haven't touched yet. Also see
 [this post](https://triplox.xyz/blog/triplox-log-2-incremental-queries-in-triplox/) for an overview of how incremental queries work
