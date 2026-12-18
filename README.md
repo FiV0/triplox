@@ -53,9 +53,14 @@ Afterwards you connect with your [favorite client](https://triplox.xyz/clients/o
 
 Please see [Operations](https://triplox.xyz/operations/overview/) to configure Triplox in a distributed setting.
 
+### When should you use Triplox?
+
+?
+
 ### Incremental Queries
 
-Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/). A standard query delivers a result set at a given point in the transaction history. An incremental query first delivers this same result when it is registered and then subsequently delivers changes to this first result set while new transactions affecting the query result are getting indexed.
+Triplox supports [incremental queries](https://triplox.xyz/incremental-queries/overview/). A standard query delivers a result set at a given point in the transaction history. An incremental query first delivers this same result when it is registered and then subsequently delivers changes to the query result while new data is ingested.
+
 
 Take a query for all stock that is below its reorder threshold, with rows of the form `[warehouse product available]`. The threshold is 10 units for coffee and 8 units for tea. Each transaction below changes the stock, and the query receives only the rows that enter (`+`) or leave (`-`) the result.
 ```diff
