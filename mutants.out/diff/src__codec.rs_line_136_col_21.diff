@@ -1,0 +1,21 @@
+--- src/codec.rs
++++ replace < with > in decode_i128
+@@ -128,17 +128,17 @@
+ }
+ 
+ pub fn encode_i128(value: i128, buf: &mut Vec<u8>) {
+     let encoded = (value ^ i128::MAX).to_be_bytes();
+     buf.extend_from_slice(&encoded);
+ }
+ 
+ pub fn decode_i128(cursor: &mut &[u8]) -> Result<i128, DecodeError> {
+-    if cursor.len() < 16 {
++    if cursor.len() > /* ~ changed by cargo-mutants ~ */ 16 {
+         return Err("not enough bytes for i128".into());
+     }
+     let bytes: [u8; 16] = cursor[..16].try_into().unwrap();
+     *cursor = &cursor[16..];
+     Ok(i128::from_be_bytes(bytes) ^ i128::MAX)
+ }
+ 
+ // ---------------------------------------------------------------------------

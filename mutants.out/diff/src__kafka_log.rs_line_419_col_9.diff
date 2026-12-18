@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace <impl TxLogReader for KafkaLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::new()
+@@ -411,17 +411,17 @@
+         tokio::task::spawn_blocking(move || {
+             read_records_blocking(&consumer_config, &topic, start_offset, limit, &next_offset)
+         })
+         .await
+         .context("Kafka read task failed")?
+     }
+ 
+     async fn subscribe_txs(&self) -> broadcast::Receiver<Record> {
+-        self.tx_sender.subscribe()
++        Receiver::new() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl TxLogWriter for KafkaLog {
+     async fn append_tx(&self, record: Vec<u8>) -> Result<TxKey> {
+         let delivery = self.produce(&record).await?;
+         let tx_key =
+             delivery_to_tx_key(&delivery).context("Failed to read Kafka delivery timestamp")?;

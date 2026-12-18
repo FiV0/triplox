@@ -1,0 +1,35 @@
+--- src/schema.rs
++++ replace <impl std::fmt::Display for ValueType>::fmt -> std::fmt::Result with Ok(Default::default())
+@@ -178,31 +178,17 @@
+     Bytes,
+     BigInt,
+     Vector,
+     Map,
+ }
+ 
+ impl std::fmt::Display for ValueType {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+-        match self {
+-            ValueType::Keyword => write!(f, "keyword"),
+-            ValueType::String => write!(f, "string"),
+-            ValueType::Long => write!(f, "long"),
+-            ValueType::Ref => write!(f, "ref"),
+-            ValueType::Boolean => write!(f, "boolean"),
+-            ValueType::Double => write!(f, "double"),
+-            ValueType::Float => write!(f, "float"),
+-            ValueType::Instant => write!(f, "instant"),
+-            ValueType::Uuid => write!(f, "uuid"),
+-            ValueType::Bytes => write!(f, "bytes"),
+-            ValueType::BigInt => write!(f, "bigint"),
+-            ValueType::Vector => write!(f, "vector"),
+-            ValueType::Map => write!(f, "map"),
+-        }
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl ValueType {
+     /// Map a value type entity ID to a ValueType.
+     pub fn from_entity_id(id: i64) -> Result<Self> {
+         match id {
+             DB_TYPE_KEYWORD => Ok(ValueType::Keyword),

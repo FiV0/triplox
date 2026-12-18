@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace match guard is_kafka_bootstrap_record(record) with true in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+@@ -457,17 +457,17 @@
+             .await
+             .context("Kafka bootstrap produce failed")?;
+         let offset = delivery.offset;
+         self.next_offset.fetch_max(offset + 1, Ordering::Release);
+         if offset != bootstrap_record.tx_key.tx_id {
+             // Lost a bootstrap race: another writer claimed offset 0 and our empty
+             // record is orphaned at `offset` (the indexer skips it with a warning).
+             return match self.read_txs_after(None, 1).await?.first() {
+-                Some(record) if is_kafka_bootstrap_record(record) => {
++                Some(record) if true /* ~ changed by cargo-mutants ~ */ => {
+                     warn!(
+                         "Kafka bootstrap raced another writer; orphan empty record at offset {}",
+                         offset
+                     );
+                     Ok(())
+                 }
+                 first => bail!(
+                     "Kafka bootstrap produced to offset {} and offset 0 holds no bootstrap record: {:?}",

@@ -1,0 +1,21 @@
+--- src/schema.rs
++++ replace == with != in Schema::prepare_schema_update
+@@ -599,17 +599,17 @@
+             }
+         }
+ 
+         let mut attribute_updates: Vec<(i64, Attribute)> = Vec::new();
+         for (entity_id, builder) in builders {
+             builder.validate_install_attribute().map_err(|e| {
+                 let ident = ident_updates
+                     .iter()
+-                    .find(|(eid, _)| *eid == entity_id)
++                    .find(|(eid, _)| *eid != /* ~ changed by cargo-mutants ~ */ entity_id)
+                     .map(|(_, kw)| kw.to_string())
+                     .unwrap_or_else(|| "<unknown>".to_string());
+                 anyhow::anyhow!("{} for '{}'", e, ident)
+             })?;
+             attribute_updates.push((entity_id, builder.build()));
+         }
+ 
+         Ok(SchemaUpdate {

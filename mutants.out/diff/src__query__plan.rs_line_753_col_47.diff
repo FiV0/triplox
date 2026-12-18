@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace + with - in plan_stages
+@@ -745,17 +745,17 @@
+     let incoming_variables = incoming_variables.map(|variables| {
+         variables
+             .iter()
+             .filter(|variable| relevant.contains(*variable))
+             .cloned()
+             .collect::<Vec<_>>()
+     });
+     let incoming_variables = incoming_variables.as_deref();
+-    let participant_count = descriptors.len() + usize::from(incoming_variables.is_some());
++    let participant_count = descriptors.len() - /* ~ changed by cargo-mutants ~ */ usize::from(incoming_variables.is_some());
+     let mut bound = Vec::new();
+     let mut completed = HashSet::new();
+     let mut stages = Vec::new();
+ 
+     loop {
+         add_validation_stage(
+             descriptors,
+             incoming_variables,

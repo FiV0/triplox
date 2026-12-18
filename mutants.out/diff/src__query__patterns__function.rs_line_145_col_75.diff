@@ -1,0 +1,21 @@
+--- src/query/patterns/function.rs
++++ replace == with != in <impl ExecPattern for FunctionPattern>::join
+@@ -137,17 +137,17 @@
+             for (row_index, row) in input.rows.iter().enumerate() {
+                 let output = DataType::decode(&row[output_column]).with_context(|| {
+                     format!(
+                         "Failed to decode function pattern {} output {}",
+                         self.id, self.output
+                     )
+                 })?;
+                 // TODO: This has slightly different semantics than the expression engine.
+-                if self.compute(row, &positions, &mut bindings)?.as_ref() == Some(&output) {
++                if self.compute(row, &positions, &mut bindings)?.as_ref() != /* ~ changed by cargo-mutants ~ */ Some(&output) {
+                     matches.push(row_index);
+                 }
+             }
+             input.select_rows(&matches)
+         } else {
+             let extensions = input
+                 .rows
+                 .iter()

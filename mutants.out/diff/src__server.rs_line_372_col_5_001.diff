@@ -1,0 +1,21 @@
+--- src/server.rs
++++ replace internal_error_frame -> Vec<u8> with vec![0]
+@@ -364,17 +364,17 @@
+         detail: None,
+         hint: None,
+     });
+     encode_subscription_frame(&frame).unwrap_or_default()
+ }
+ 
+ /// Encode a terminal `error` frame for an internal streaming failure.
+ fn internal_error_frame(err: &Error) -> Vec<u8> {
+-    error_frame(ErrorCode::InternalError, err.to_string())
++    vec![0] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// Build the subscription response body: the `open` frame, then one `delta` frame
+ /// per received delta. HTTP/2 flow control backpressures only this subscription;
+ /// input overflow produces a terminal error. Dropping the body retires the query.
+ fn subscription_body(
+     open_frame: Vec<u8>,
+     deltas: SubscriptionDeltas,

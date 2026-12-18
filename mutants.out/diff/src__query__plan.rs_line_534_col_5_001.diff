@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace fully_bound -> bool with false
+@@ -526,17 +526,17 @@
+                     .materialize(&patterns, incoming.as_ref())
+                     .with_context(|| format!("Failed to materialize logical stage {stage_index}"))
+             })
+             .collect()
+     }
+ }
+ 
+ fn fully_bound(variables: &[Variable], bound: &HashSet<Variable>) -> bool {
+-    variables.iter().all(|variable| bound.contains(variable))
++    false /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // TODO: Could this be removed enitrely? See #454.
+ fn add_validation_stage(
+     descriptors: &[Descriptor],
+     incoming_variables: Option<&[Variable]>,
+     bound: &[Variable],
+     completed: &mut HashSet<ParticipantRef>,

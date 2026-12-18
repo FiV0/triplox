@@ -1,0 +1,21 @@
+--- src/query/patterns/not.rs
++++ replace <impl ExecPattern for NotPattern<D, M>>::id -> PatternId with Default::default()
+@@ -80,17 +80,17 @@
+ }
+ 
+ impl<D, M> ExecPattern for NotPattern<D, M>
+ where
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {
+     fn id(&self) -> PatternId {
+-        self.id
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+         &self.variables
+     }
+ 
+     fn join(
+         &self,

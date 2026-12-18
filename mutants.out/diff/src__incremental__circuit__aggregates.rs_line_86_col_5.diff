@@ -1,0 +1,24 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace decode_aggregate_output -> Result<DataType> with Ok(Default::default())
+@@ -78,20 +78,17 @@
+ 
+ impl Default for AggregateOutput {
+     fn default() -> Self {
+         Self::Value(Vec::new())
+     }
+ }
+ 
+ pub(super) fn decode_aggregate_output(value: &AggregateOutput) -> Result<DataType> {
+-    match value {
+-        AggregateOutput::Value(value) => DataType::decode(value).map_err(anyhow::Error::from),
+-        AggregateOutput::Error(error) => Err(error.clone().into()),
+-    }
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[derive(
+     Clone,
+     Debug,
+     Default,
+     Eq,
+     PartialEq,

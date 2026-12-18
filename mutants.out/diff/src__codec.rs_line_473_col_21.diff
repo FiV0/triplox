@@ -1,0 +1,21 @@
+--- src/codec.rs
++++ replace < with == in skip_n
+@@ -465,17 +465,17 @@
+         TAG_UUID => skip_n(cursor, 16),
+         TAG_VECTOR => skip_composite(cursor),
+         TAG_MAP => skip_map(cursor),
+         _ => Err(format!("unknown type tag in skip: 0x{:02x}", tag).into()),
+     }
+ }
+ 
+ fn skip_n(cursor: &mut &[u8], n: usize) -> Result<(), DecodeError> {
+-    if cursor.len() < n {
++    if cursor.len() == /* ~ changed by cargo-mutants ~ */ n {
+         return Err("not enough bytes to skip".into());
+     }
+     *cursor = &cursor[n..];
+     Ok(())
+ }
+ 
+ fn skip_terminated(cursor: &mut &[u8]) -> Result<(), DecodeError> {
+     loop {

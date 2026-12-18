@@ -1,0 +1,21 @@
+--- src/query/patterns/or.rs
++++ replace <impl ExecPattern for OrPattern<D, M>>::variables -> &[Variable] with Vec::leak(Vec::new())
+@@ -112,17 +112,17 @@
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+-        &self.variables
++        Vec::leak(Vec::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // The engine bypasses `count` when OR is a stage's sole proposer.
+     // TODO: Propose for disjunctions using at least the summed branch-count upper bound.
+ 
+     fn join(
+         &self,
+         input: &BindingBag,

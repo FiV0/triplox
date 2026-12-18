@@ -1,0 +1,395 @@
+src/main.rs:27:5: replace run_server -> Result<()> with Ok(())
+src/main.rs:91:5: replace run -> Result<()> with Ok(())
+src/main.rs:105:5: replace main -> Result<()> with Ok(())
+src/bootstrap.rs:69:24: replace < with <= in scan_partition_counters
+src/clock.rs:20:9: replace <impl SystemTimeSource for SystemClock>::now -> Instant with Default::default()
+src/clock.rs:21:59: replace / with % in <impl SystemTimeSource for SystemClock>::now
+src/clock.rs:65:5: replace st_from_unix_epoch -> Instant with Default::default()
+src/clock.rs:65:26: replace / with % in st_from_unix_epoch
+src/clock.rs:65:26: replace / with * in st_from_unix_epoch
+src/clock.rs:66:31: replace % with / in st_from_unix_epoch
+src/clock.rs:72:5: replace st_micros_since_unix_epoch -> u128 with 0
+src/clock.rs:72:5: replace st_micros_since_unix_epoch -> u128 with 1
+src/codec.rs:52:29: replace + with -
+src/codec.rs:52:29: replace + with *
+src/codec.rs:136:21: replace < with > in decode_i128
+src/codec.rs:153:21: replace < with > in decode_u64
+src/codec.rs:171:14: replace ^ with | in encode_f64
+src/codec.rs:177:21: replace < with > in decode_f64
+src/codec.rs:198:14: replace ^ with | in encode_f32
+src/codec.rs:204:21: replace < with > in decode_f32
+src/codec.rs:317:21: replace < with > in decode_uuid
+src/codec.rs:473:21: replace < with == in skip_n
+src/codec.rs:473:21: replace < with <= in skip_n
+src/codec.rs:489:13: delete match arm 0x01 in skip_terminated
+src/file_log.rs:48:29: replace match guard record == &bootstrap_record with true in <impl TxLog for FileLog>::ensure_bootstrap_record
+src/inc_query.rs:51:5: replace reject_unsupported_or_join -> Result<()> with Ok(())
+src/inc_query.rs:58:5: replace reject_unsupported_or_branch -> Result<()> with Ok(())
+src/inc_query.rs:106:38: replace || with && in reject_unsupported_query_shape
+src/index.rs:13:5: replace remove_index_type -> bytes::Bytes with Default::default()
+src/index.rs:19:5: replace add_index_type -> bytes::Bytes with Default::default()
+src/indexer.rs:402:30: replace || with && in Indexer::finalize_datoms_for_commit
+src/indexer.rs:426:29: replace match guard iter.peek().is_none() with true in Indexer::finalize_datoms_for_commit
+src/indexer.rs:426:29: replace match guard iter.peek().is_none() with false in Indexer::finalize_datoms_for_commit
+src/indexer.rs:499:36: replace != with == in Indexer::validate_unique_constraints
+src/indexer.rs:705:18: replace < with == in strip_temporal_key
+src/indexer.rs:705:18: replace < with <= in strip_temporal_key
+src/indexer.rs:705:22: replace + with * in strip_temporal_key
+src/indexer.rs:709:74: replace - with / in strip_temporal_key
+src/indexer.rs:721:5: replace strip_atemporal_key -> Result<&'a[u8], Error> with Ok(Vec::leak(Vec::new()))
+src/indexer.rs:721:5: replace strip_atemporal_key -> Result<&'a[u8], Error> with Ok(Vec::leak(vec![0]))
+src/indexer.rs:721:5: replace strip_atemporal_key -> Result<&'a[u8], Error> with Ok(Vec::leak(vec![1]))
+src/indexer.rs:721:20: replace != with == in strip_atemporal_key
+src/indexer.rs:724:18: replace < with == in strip_atemporal_key
+src/indexer.rs:724:18: replace < with > in strip_atemporal_key
+src/indexer.rs:724:18: replace < with <= in strip_atemporal_key
+src/indexer_runtime.rs:56:9: replace IndexerRuntime::shutdown -> Result<()> with Ok(())
+src/kafka_log.rs:35:5: replace validate_log_append_time_config -> Result<()> with Ok(())
+src/kafka_log.rs:55:5: replace validate_infinite_retention_config -> Result<()> with Ok(())
+src/kafka_log.rs:72:5: replace ensure_tx_log_topic -> Result<()> with Ok(())
+src/kafka_log.rs:104:28: replace == with != in ensure_tx_log_topic
+src/kafka_log.rs:109:24: replace != with == in ensure_tx_log_topic
+src/kafka_log.rs:120:5: replace timestamp_to_system_time -> Result<DateTime<Utc>> with Ok(DateTime::new())
+src/kafka_log.rs:120:5: replace timestamp_to_system_time -> Result<DateTime<Utc>> with Ok(DateTime::from_iter([Default::default()]))
+src/kafka_log.rs:120:5: replace timestamp_to_system_time -> Result<DateTime<Utc>> with Ok(DateTime::new(Default::default()))
+src/kafka_log.rs:120:5: replace timestamp_to_system_time -> Result<DateTime<Utc>> with Ok(DateTime::from(Default::default()))
+src/kafka_log.rs:121:9: delete match arm Timestamp::LogAppendTime(ms) in timestamp_to_system_time
+src/kafka_log.rs:141:5: replace message_to_record -> Result<Record> with Ok(Default::default())
+src/kafka_log.rs:155:5: replace delivery_to_tx_key -> Result<TxKey> with Ok(Default::default())
+src/kafka_log.rs:162:5: replace is_kafka_bootstrap_record -> bool with true
+src/kafka_log.rs:162:5: replace is_kafka_bootstrap_record -> bool with false
+src/kafka_log.rs:162:58: replace && with || in is_kafka_bootstrap_record
+src/kafka_log.rs:162:25: replace == with != in is_kafka_bootstrap_record
+src/kafka_log.rs:162:75: replace == with != in is_kafka_bootstrap_record
+src/kafka_log.rs:172:9: replace <impl Drop for LiveConsumer>::drop with ()
+src/kafka_log.rs:188:5: replace spawn_live_consumer -> Result<LiveConsumer> with Ok(Default::default())
+src/kafka_log.rs:207:19: delete ! in spawn_live_consumer
+src/kafka_log.rs:211:71: replace + with - in spawn_live_consumer
+src/kafka_log.rs:211:71: replace + with * in spawn_live_consumer
+src/kafka_log.rs:212:59: replace > with == in spawn_live_consumer
+src/kafka_log.rs:212:59: replace > with < in spawn_live_consumer
+src/kafka_log.rs:212:59: replace > with >= in spawn_live_consumer
+src/kafka_log.rs:307:9: replace KafkaLog::produce -> Result<Delivery> with Ok(Default::default())
+src/kafka_log.rs:320:31: replace != with == in KafkaLog::produce
+src/kafka_log.rs:342:5: replace read_records_blocking -> Result<Vec<Record>> with Ok(vec![])
+src/kafka_log.rs:342:5: replace read_records_blocking -> Result<Vec<Record>> with Ok(vec![Default::default()])
+src/kafka_log.rs:352:21: replace >= with < in read_records_blocking
+src/kafka_log.rs:369:34: replace < with == in read_records_blocking
+src/kafka_log.rs:369:34: replace < with > in read_records_blocking
+src/kafka_log.rs:369:34: replace < with <= in read_records_blocking
+src/kafka_log.rs:369:48: replace - with + in read_records_blocking
+src/kafka_log.rs:369:48: replace - with / in read_records_blocking
+src/kafka_log.rs:370:44: replace + with - in read_records_blocking
+src/kafka_log.rs:370:44: replace + with * in read_records_blocking
+src/kafka_log.rs:373:33: replace != with == in read_records_blocking
+src/kafka_log.rs:401:9: replace <impl TxLogReader for KafkaLog>::read_txs_after -> Result<Vec<Record>> with Ok(vec![])
+src/kafka_log.rs:401:9: replace <impl TxLogReader for KafkaLog>::read_txs_after -> Result<Vec<Record>> with Ok(vec![Default::default()])
+src/kafka_log.rs:403:28: replace + with - in <impl TxLogReader for KafkaLog>::read_txs_after
+src/kafka_log.rs:403:28: replace + with * in <impl TxLogReader for KafkaLog>::read_txs_after
+src/kafka_log.rs:419:9: replace <impl TxLogReader for KafkaLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::new()
+src/kafka_log.rs:419:9: replace <impl TxLogReader for KafkaLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::from_iter([Default::default()])
+src/kafka_log.rs:419:9: replace <impl TxLogReader for KafkaLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::new(Default::default())
+src/kafka_log.rs:419:9: replace <impl TxLogReader for KafkaLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::from(Default::default())
+src/kafka_log.rs:425:9: replace <impl TxLogWriter for KafkaLog>::append_tx -> Result<TxKey> with Ok(Default::default())
+src/kafka_log.rs:429:37: replace + with - in <impl TxLogWriter for KafkaLog>::append_tx
+src/kafka_log.rs:429:37: replace + with * in <impl TxLogWriter for KafkaLog>::append_tx
+src/kafka_log.rs:437:9: replace <impl TxLog for KafkaLog>::ensure_bootstrap_record -> Result<()> with Ok(())
+src/kafka_log.rs:440:29: replace match guard is_kafka_bootstrap_record(record) with true in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/kafka_log.rs:440:29: replace match guard is_kafka_bootstrap_record(record) with false in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/kafka_log.rs:451:53: replace != with == in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/kafka_log.rs:460:43: replace + with - in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/kafka_log.rs:460:43: replace + with * in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/kafka_log.rs:461:19: replace != with == in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/kafka_log.rs:465:33: replace match guard is_kafka_bootstrap_record(record) with true in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/kafka_log.rs:465:33: replace match guard is_kafka_bootstrap_record(record) with false in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+src/log.rs:60:24: replace match guard txs.is_empty() with false in catch_up_transactions
+src/log.rs:74:31: replace < with > in catch_up_transactions
+src/log.rs:90:57: replace * with / in catch_up_transactions
+src/logging.rs:4:5: replace init with ()
+src/logging.rs:8:5: replace init_with_default_info with ()
+src/logging.rs:13:5: replace init_with_default_directive with ()
+src/logging.rs:24:5: replace env_filter -> EnvFilter with Default::default()
+src/memory_log.rs:43:29: replace match guard record == &bootstrap_record with true in <impl TxLog for MemoryLog>::ensure_bootstrap_record
+src/memory_log.rs:43:29: replace match guard record == &bootstrap_record with false in <impl TxLog for MemoryLog>::ensure_bootstrap_record
+src/memory_log.rs:43:36: replace == with != in <impl TxLog for MemoryLog>::ensure_bootstrap_record
+src/metadata.rs:52:36: replace < with <= in PartitionMap::contains_entid
+src/metadata.rs:96:9: replace Metadata::advance_generation with ()
+src/metadata.rs:96:25: replace += with *= in Metadata::advance_generation
+src/numeric.rs:56:62: replace - with + in NumericValue::checked_sub
+src/numeric.rs:56:62: replace - with / in NumericValue::checked_sub
+src/numeric.rs:63:62: replace * with + in NumericValue::checked_mul
+src/numeric.rs:63:62: replace * with / in NumericValue::checked_mul
+src/numeric.rs:72:67: replace / with % in NumericValue::checked_div
+src/numeric.rs:72:67: replace / with * in NumericValue::checked_div
+src/numeric.rs:82:24: replace != with == in NumericValue::checked_rem
+src/numeric.rs:82:67: replace % with / in NumericValue::checked_rem
+src/numeric.rs:82:67: replace % with + in NumericValue::checked_rem
+src/partition.rs:15:40: replace << with >>
+src/partition.rs:70:42: replace | with ^ in make_entity_id
+src/query.rs:59:9: replace <impl std::fmt::Display for AggregateFunc>::fmt -> std::fmt::Result with Ok(Default::default())
+src/query.rs:130:9: delete match arm PatternNonValuePlace::Entid(id) in resolve_attribute_from_pattern
+src/query.rs:139:9: delete match arm PatternNonValuePlace::Ident(ref kw) in non_value_place_to_datatype
+src/query.rs:180:9: delete match arm "not=" | "!=" in convert_binary_op
+src/query.rs:185:9: delete match arm "mod" in convert_binary_op
+src/query.rs:186:9: delete match arm "concat" in convert_binary_op
+src/query.rs:194:9: delete match arm "not" in convert_unary_op
+src/query.rs:195:9: delete match arm "abs" in convert_unary_op
+src/query.rs:196:9: delete match arm "upper" in convert_unary_op
+src/query.rs:197:9: delete match arm "lower" in convert_unary_op
+src/query.rs:198:9: delete match arm "strlen" in convert_unary_op
+src/query.rs:260:9: delete match arm edn::query::FnArg::IdentOrKeyword(ref kw) in convert_fn_arg
+src/query.rs:392:9: delete match arm WhereClause::NotJoin(_) | WhereClause::Pred(_) in clause_bound_variables
+src/query_validation.rs:40:9: delete match arm WhereClause::OrJoin(oj) in validate_where_clause_recursively
+src/schema.rs:186:9: replace <impl std::fmt::Display for ValueType>::fmt -> std::fmt::Result with Ok(Default::default())
+src/schema.rs:281:9: replace <impl std::fmt::Display for Cardinality>::fmt -> std::fmt::Result with Ok(Default::default())
+src/schema.rs:300:9: replace Cardinality::entity_id -> i64 with 0
+src/schema.rs:300:9: replace Cardinality::entity_id -> i64 with 1
+src/schema.rs:300:9: replace Cardinality::entity_id -> i64 with -1
+src/schema.rs:315:9: replace <impl std::fmt::Display for Unique>::fmt -> std::fmt::Result with Ok(Default::default())
+src/schema.rs:332:9: replace Unique::entity_id -> i64 with 0
+src/schema.rs:332:9: replace Unique::entity_id -> i64 with 1
+src/schema.rs:332:9: replace Unique::entity_id -> i64 with -1
+src/schema.rs:400:9: replace SchemaUpdate::is_empty -> bool with false
+src/schema.rs:400:32: replace && with || in SchemaUpdate::is_empty
+src/schema.rs:607:43: replace == with != in Schema::prepare_schema_update
+src/schema.rs:746:9: replace Schema::is_empty -> bool with true
+src/schema.rs:746:9: replace Schema::is_empty -> bool with false
+src/schema.rs:933:39: replace == with != in load_schema_from_indices
+src/schema.rs:186:9: replace <impl std::fmt::Display for ValueType>::fmt -> std::fmt::Result with Ok(Default::default())
+src/schema.rs:281:9: replace <impl std::fmt::Display for Cardinality>::fmt -> std::fmt::Result with Ok(Default::default())
+src/schema.rs:300:9: replace Cardinality::entity_id -> i64 with 0
+src/schema.rs:300:9: replace Cardinality::entity_id -> i64 with 1
+src/schema.rs:300:9: replace Cardinality::entity_id -> i64 with -1
+src/schema.rs:315:9: replace <impl std::fmt::Display for Unique>::fmt -> std::fmt::Result with Ok(Default::default())
+src/schema.rs:332:9: replace Unique::entity_id -> i64 with 0
+src/schema.rs:332:9: replace Unique::entity_id -> i64 with 1
+src/schema.rs:332:9: replace Unique::entity_id -> i64 with -1
+src/schema.rs:400:9: replace SchemaUpdate::is_empty -> bool with false
+src/schema.rs:400:32: replace && with || in SchemaUpdate::is_empty
+src/schema.rs:607:43: replace == with != in Schema::prepare_schema_update
+src/schema.rs:746:9: replace Schema::is_empty -> bool with true
+src/schema.rs:746:9: replace Schema::is_empty -> bool with false
+src/schema.rs:933:39: replace == with != in load_schema_from_indices
+src/slate/mod.rs:24:60: replace * with +
+src/slate/mod.rs:24:60: replace * with /
+src/slate/mod.rs:24:53: replace * with +
+src/slate/mod.rs:24:53: replace * with /
+src/slate/mod.rs:24:46: replace * with +
+src/slate/mod.rs:24:46: replace * with /
+src/slate/mod.rs:25:54: replace * with +
+src/slate/mod.rs:25:54: replace * with /
+src/slate/mod.rs:25:47: replace * with +
+src/slate/mod.rs:25:47: replace * with /
+src/slate/mod.rs:26:61: replace * with +
+src/slate/mod.rs:26:61: replace * with /
+src/slate/mod.rs:26:54: replace * with +
+src/slate/mod.rs:26:54: replace * with /
+src/slate/mod.rs:40:53: replace * with +
+src/slate/mod.rs:40:53: replace * with /
+src/slate/mod.rs:41:52: replace * with +
+src/slate/mod.rs:41:52: replace * with /
+src/slate/mod.rs:44:71: replace * with +
+src/slate/mod.rs:44:71: replace * with /
+src/slate/mod.rs:47:5: replace default_compactor_options -> CompactorOptions with Default::default()
+src/slate/mod.rs:48:9: delete field checkpoint_lifetime from struct CompactorOptions expression in default_compactor_options
+src/slate/mod.rs:54:5: replace default_garbage_collector_options -> GarbageCollectorOptions with Default::default()
+src/slate/mod.rs:61:9: delete field manifest_options from struct GarbageCollectorOptions expression in default_garbage_collector_options
+src/slate/mod.rs:62:9: delete field wal_options from struct GarbageCollectorOptions expression in default_garbage_collector_options
+src/slate/mod.rs:63:9: delete field compacted_options from struct GarbageCollectorOptions expression in default_garbage_collector_options
+src/slate/mod.rs:64:9: delete field compactions_options from struct GarbageCollectorOptions expression in default_garbage_collector_options
+src/slate/mod.rs:71:9: delete field max_capacity from struct FoyerCacheOptions expression in default_db_cache
+src/slate/mod.rs:75:9: delete field max_capacity from struct FoyerCacheOptions expression in default_db_cache
+src/slate/mod.rs:88:9: delete field max_capacity from struct FoyerCacheOptions expression in default_range_stats_cache
+src/slate/mod.rs:107:9: replace <impl std::fmt::Debug for SlateComponents>::fmt -> std::fmt::Result with Ok(Default::default())
+src/slate/mod.rs:118:13: delete field flush_interval from struct Settings expression in build_in_memory_slate
+src/slate/mod.rs:160:17: delete field flush_interval from struct Settings expression in local_slate
+src/slate/mod.rs:161:17: delete field compactor_options from struct Settings expression in local_slate
+src/slate/mod.rs:162:17: delete field garbage_collector_options from struct Settings expression in local_slate
+src/slate/mod.rs:207:9: delete field flush_interval from struct Settings expression in remote_slate
+src/slate/mod.rs:208:9: delete field max_unflushed_bytes from struct Settings expression in remote_slate
+src/slate/mod.rs:209:9: delete field l0_max_ssts from struct Settings expression in remote_slate
+src/slate/mod.rs:210:9: delete field wal_enabled from struct Settings expression in remote_slate
+src/slate/mod.rs:211:9: delete field compactor_options from struct Settings expression in remote_slate
+src/slate/mod.rs:212:9: delete field garbage_collector_options from struct Settings expression in remote_slate
+src/slate/mod.rs:213:9: delete field object_store_cache_options from struct Settings expression in remote_slate
+src/slate/mod.rs:208:46: replace * with + in remote_slate
+src/slate/mod.rs:208:46: replace * with / in remote_slate
+src/slate/mod.rs:208:39: replace * with + in remote_slate
+src/slate/mod.rs:208:39: replace * with / in remote_slate
+src/slate/mod.rs:208:32: replace * with + in remote_slate
+src/slate/mod.rs:208:32: replace * with / in remote_slate
+src/slate/mod.rs:214:13: delete field root_folder from struct ObjectStoreCacheOptions expression in remote_slate
+src/slate/mod.rs:215:13: delete field cache_on_flush from struct ObjectStoreCacheOptions expression in remote_slate
+src/slate/mod.rs:216:13: delete field cache_on_compaction from struct ObjectStoreCacheOptions expression in remote_slate
+src/tx.rs:132:32: replace match guard v.len() == 2 with true in resolve_db_id
+src/tx.rs:385:21: replace match guard iter.peek().is_none() with false in batch_lookup_unique_eids
+src/tx.rs:419:26: replace < with == in batch_lookup_active_entity_datoms
+src/tx.rs:419:26: replace < with <= in batch_lookup_active_entity_datoms
+src/upsert_resolution.rs:147:17: delete match arm (IdOrTempId::Id(entity), ValueWithTempIds::Data(value)) in Generation::from
+src/upsert_resolution.rs:141:24: replace match guard d.op == DatomOp::Assert && identity with true in Generation::from
+src/upsert_resolution.rs:141:48: replace && with || in Generation::from
+src/upsert_resolution.rs:211:13: delete field resolved from struct Generation expression in Generation::evolve_one_step
+src/util.rs:7:5: replace rss_budget -> Option<u64> with None
+src/util.rs:7:5: replace rss_budget -> Option<u64> with Some(0)
+src/util.rs:7:5: replace rss_budget -> Option<u64> with Some(1)
+src/util.rs:8:29: replace * with + in rss_budget
+src/util.rs:8:29: replace * with / in rss_budget
+src/util.rs:8:25: replace / with % in rss_budget
+src/util.rs:8:25: replace / with * in rss_budget
+src/util.rs:9:13: replace > with == in rss_budget
+src/util.rs:9:13: replace > with < in rss_budget
+src/util.rs:9:13: replace > with >= in rss_budget
+src/util.rs:38:9: replace <impl GetSlice for &[u8]>::get_slice -> Self with Default::default()
+src/util.rs:44:9: replace <impl GetSlice for Vec<u8>>::get_slice -> Self with Default::default()
+src/util.rs:78:47: replace - with + in <impl StripSuffix for T>::strip_suffix
+src/util.rs:78:47: replace - with / in <impl StripSuffix for T>::strip_suffix
+src/util.rs:87:5: replace check_position with ()
+src/util.rs:110:41: replace + with * in make_extractor
+src/util.rs:113:41: replace + with * in make_extractor
+src/util.rs:114:64: replace + with - in make_extractor
+src/util.rs:114:64: replace + with * in make_extractor
+src/util.rs:114:41: replace + with * in make_extractor
+src/util.rs:117:64: replace + with - in make_extractor
+src/util.rs:117:64: replace + with * in make_extractor
+src/util.rs:117:41: replace + with * in make_extractor
+src/util.rs:118:34: replace - with + in make_extractor
+src/util.rs:118:34: replace - with / in make_extractor
+src/util.rs:124:41: replace + with * in make_extractor
+src/util.rs:127:41: replace + with * in make_extractor
+src/util.rs:128:57: replace - with + in make_extractor
+src/util.rs:128:57: replace - with / in make_extractor
+src/util.rs:128:34: replace - with + in make_extractor
+src/util.rs:128:34: replace - with / in make_extractor
+src/util.rs:138:41: replace + with * in make_extractor
+src/util.rs:141:41: replace + with * in make_extractor
+src/util.rs:142:67: replace + with - in make_extractor
+src/util.rs:142:67: replace + with * in make_extractor
+src/util.rs:142:41: replace + with * in make_extractor
+src/util.rs:155:25: replace - with + in make_extractor
+src/util.rs:155:25: replace - with / in make_extractor
+src/util.rs:154:25: replace - with + in make_extractor
+src/util.rs:154:25: replace - with / in make_extractor
+src/util.rs:153:25: replace - with + in make_extractor
+src/util.rs:153:25: replace - with / in make_extractor
+src/util.rs:161:25: replace - with + in make_extractor
+src/util.rs:161:25: replace - with / in make_extractor
+src/util.rs:160:25: replace - with + in make_extractor
+src/util.rs:160:25: replace - with / in make_extractor
+src/util.rs:159:25: replace - with + in make_extractor
+src/util.rs:159:25: replace - with / in make_extractor
+src/util.rs:162:57: replace - with + in make_extractor
+src/util.rs:162:57: replace - with / in make_extractor
+src/util.rs:162:34: replace - with + in make_extractor
+src/util.rs:162:34: replace - with / in make_extractor
+src/util.rs:165:57: replace - with + in make_extractor
+src/util.rs:165:57: replace - with / in make_extractor
+src/util.rs:165:34: replace - with + in make_extractor
+src/util.rs:165:34: replace - with / in make_extractor
+src/util.rs:166:34: replace - with + in make_extractor
+src/util.rs:166:34: replace - with / in make_extractor
+src/util.rs:173:41: replace + with * in make_extractor
+src/util.rs:180:41: replace + with * in make_extractor
+src/util.rs:204:42: replace + with * in prefix_extractor
+src/util.rs:205:67: replace + with - in prefix_extractor
+src/util.rs:205:67: replace + with * in prefix_extractor
+src/util.rs:205:44: replace + with * in prefix_extractor
+src/util.rs:209:42: replace + with * in prefix_extractor
+src/util.rs:210:60: replace - with + in prefix_extractor
+src/util.rs:210:60: replace - with / in prefix_extractor
+src/util.rs:210:37: replace - with + in prefix_extractor
+src/util.rs:210:37: replace - with / in prefix_extractor
+src/util.rs:214:42: replace + with * in prefix_extractor
+src/util.rs:215:70: replace + with - in prefix_extractor
+src/util.rs:215:70: replace + with * in prefix_extractor
+src/util.rs:215:44: replace + with * in prefix_extractor
+src/util.rs:223:25: replace - with + in prefix_extractor
+src/util.rs:223:25: replace - with / in prefix_extractor
+src/util.rs:222:25: replace - with + in prefix_extractor
+src/util.rs:222:25: replace - with / in prefix_extractor
+src/util.rs:221:25: replace - with + in prefix_extractor
+src/util.rs:221:25: replace - with / in prefix_extractor
+src/util.rs:225:60: replace - with + in prefix_extractor
+src/util.rs:225:60: replace - with / in prefix_extractor
+src/util.rs:225:37: replace - with + in prefix_extractor
+src/util.rs:225:37: replace - with / in prefix_extractor
+src/util.rs:229:44: replace + with * in prefix_extractor
+src/util.rs:233:44: replace + with * in prefix_extractor
+src/config.rs:44:5: replace default_kafka_topic -> String with String::new()
+src/config.rs:44:5: replace default_kafka_topic -> String with "xyzzy".into()
+src/config.rs:93:9: replace <impl std::fmt::Debug for RemoteStorageConfig>::fmt -> std::fmt::Result with Ok(Default::default())
+src/config.rs:118:5: replace default_host -> String with String::new()
+src/config.rs:118:5: replace default_host -> String with "xyzzy".into()
+src/config.rs:122:5: replace default_port -> u16 with 0
+src/config.rs:122:5: replace default_port -> u16 with 1
+src/config.rs:167:9: replace NodeConfig::mode -> &'static str with ""
+src/config.rs:167:9: replace NodeConfig::mode -> &'static str with "xyzzy"
+src/config.rs:179:5: replace storage_kind -> &'static str with ""
+src/config.rs:179:5: replace storage_kind -> &'static str with "xyzzy"
+src/config.rs:188:5: replace log_kind -> &'static str with ""
+src/config.rs:188:5: replace log_kind -> &'static str with "xyzzy"
+src/node.rs:210:28: delete ! in Node<FileLog>::local_node_with_incremental
+src/node.rs:240:28: delete ! in Node<FileLog>::remote_node_with_incremental
+src/node.rs:264:9: replace Node<KafkaLog>::kafka_node -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:272:9: replace Node<KafkaLog>::kafka_node_with_incremental -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:308:13: delete match arm 1 in Node<L>::close
+src/node.rs:368:9: replace Node<L>::flush_db -> Result<(), Error> with Ok(())
+src/server.rs:100:9: delete match arm Some(TriploxError::TxIndexingTimeout{..}) in open_db_error
+src/server.rs:109:9: replace <impl IntoResponse for ApiError>::into_response -> Response with Default::default()
+src/server.rs:194:9: delete match arm edn::query::FindSpec::FindRel(elements) in query
+src/server.rs:281:5: replace flush_db -> Result<Response, ApiError> with Ok(Default::default())
+src/server.rs:372:5: replace internal_error_frame -> Vec<u8> with vec![]
+src/server.rs:372:5: replace internal_error_frame -> Vec<u8> with vec![0]
+src/server.rs:372:5: replace internal_error_frame -> Vec<u8> with vec![1]
+src/server.rs:466:9: replace Server<L>::listen -> Result<()> with Ok(())
+src/server.rs:516:9: replace DevServer::listen -> Result<()> with Ok(())
+src/incremental/circuit.rs:472:41: replace > with ==
+src/incremental/circuit.rs:472:41: replace > with <
+src/incremental/circuit.rs:472:41: replace > with >=
+src/incremental/circuit.rs:498:13: delete field min_storage_bytes from struct StorageOptions expression in storage_circuit_config
+src/incremental/circuit.rs:500:13: delete field bloom_false_positive_rate from struct StorageOptions expression in storage_circuit_config
+src/incremental/worker.rs:270:31: replace match guard error.kind() == ErrorKind::NotFound with false in Worker<C>::run
+src/iterator/temporal_filter_iterator.rs:112:77: replace - with / in TemporalFilterIterator<M>::advance_to_next_valid
+src/query/binding_bag.rs:225:28: replace < with == in BindingBag::natural_join
+src/query/binding_bag.rs:225:28: replace < with > in BindingBag::natural_join
+src/query/binding_bag.rs:225:28: replace < with <= in BindingBag::natural_join
+src/query/patterns/mod.rs:16:5: replace ensure_unique -> Result<()> with Ok(())
+src/query/plan.rs:70:5: replace branch_derives -> bool with true
+src/query/plan.rs:124:21: replace || with && in Descriptor::groundable
+src/query/plan.rs:623:21: replace || with && in proposing_stage_for
+src/query/plan.rs:660:49: replace || with && in proposing_stage_for
+src/query/plan.rs:675:21: replace && with || in proposing_stage_for
+src/query/plan.rs:777:45: replace && with || in plan_stages
+src/query/plan.rs:777:48: delete ! in plan_stages
+src/query/plan.rs:782:18: delete ! in plan_stages
+src/incremental/circuit/aggregates.rs:184:33: replace + with - in <impl Add<&'a DbspSum> for &'a DbspSum>::add
+src/incremental/circuit/aggregates.rs:185:37: replace + with - in <impl Add<&'a DbspSum> for &'a DbspSum>::add
+src/incremental/circuit/aggregates.rs:186:53: replace + with - in <impl Add<&'a DbspSum> for &'a DbspSum>::add
+src/incremental/circuit/aggregates.rs:209:9: replace <impl HasZero for DbspSum>::zero -> Self with Default::default()
+src/incremental/circuit/aggregates.rs:223:38: replace * with / in <impl MulByRef<ZWeight> for DbspSum>::mul_by_ref
+src/incremental/circuit/aggregates.rs:224:54: replace * with / in <impl MulByRef<ZWeight> for DbspSum>::mul_by_ref
+src/incremental/circuit/aggregates.rs:311:35: replace + with - in <impl Add<&'a DbspAverage> for &'a DbspAverage>::add
+src/incremental/circuit/aggregates.rs:312:39: replace + with - in <impl Add<&'a DbspAverage> for &'a DbspAverage>::add
+src/incremental/circuit/aggregates.rs:338:9: replace <impl HasZero for DbspAverage>::zero -> Self with Default::default()
+src/incremental/circuit/aggregates.rs:399:13: delete match arm DataType::String(_) in ComparableValue::from_encoded
+src/incremental/circuit/aggregates.rs:400:13: delete match arm DataType::Boolean(_) in ComparableValue::from_encoded
+src/incremental/circuit/aggregates.rs:401:13: delete match arm DataType::Instant(_) in ComparableValue::from_encoded
+src/incremental/circuit/aggregates.rs:436:9: delete match arm Ok(DataType::String(_)) in comparable_family
+src/incremental/circuit/aggregates.rs:437:9: delete match arm Ok(DataType::Boolean(_)) in comparable_family
+src/incremental/circuit/aggregates.rs:438:9: delete match arm Ok(DataType::Instant(_)) in comparable_family
+src/incremental/circuit/aggregates.rs:434:40: replace match guard !value.is_nan() with true in comparable_family
+src/incremental/circuit/aggregates.rs:435:39: replace match guard !value.is_nan() with true in comparable_family
+src/incremental/circuit/aggregates.rs:435:39: replace match guard !value.is_nan() with false in comparable_family
+src/incremental/circuit/aggregates.rs:435:39: delete ! in comparable_family
+src/query/patterns/function.rs:81:9: replace <impl ExecPattern for FunctionPattern>::id -> PatternId with Default::default()
+src/query/patterns/function.rs:85:9: replace <impl ExecPattern for FunctionPattern>::variables -> &[Variable] with Vec::leak(Vec::new())
+src/query/patterns/not.rs:92:9: replace <impl ExecPattern for NotPattern<D, M>>::variables -> &[Variable] with Vec::leak(Vec::new())
+src/query/patterns/or.rs:76:9: replace OrPattern<D, M>::validate_invocation -> Result<()> with Ok(())
+src/query/patterns/or.rs:120:9: replace <impl ExecPattern for OrPattern<D, M>>::variables -> &[Variable] with Vec::leak(Vec::new())
+src/query/patterns/predicate.rs:47:9: replace <impl ExecPattern for PredicatePattern>::variables -> &[Variable] with Vec::leak(Vec::new())
+src/query/patterns/relation.rs:47:28: replace match guard saw_unbound with false in RelationPattern::prefix_indexes
+src/query/patterns/relation.rs:111:9: replace <impl ExecPattern for RelationPattern>::id -> PatternId with Default::default()
+src/query/patterns/triple.rs:292:20: replace match guard is_bound(entity_var) with true in TriplePattern<D, M>::validate
+src/query/patterns/triple.rs:326:20: replace match guard is_bound(value_var) with true in TriplePattern<D, M>::validate
+src/query/patterns/triple.rs:423:20: replace match guard is_bound(entity_var) && is_bound(value_var) with true in TriplePattern<D, M>::validate
+src/query/patterns/triple.rs:423:41: replace && with || in TriplePattern<D, M>::validate
+src/query/patterns/triple.rs:506:9: replace <impl ExecPattern for TriplePattern<D, M>>::variables -> &[Variable] with Vec::leak(Vec::new())

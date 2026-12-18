@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in plan_stages
+@@ -762,17 +762,17 @@
+             &bound,
+             &mut completed,
+             &mut stages,
+         );
+ 
+         let bound_set: HashSet<&Variable> = bound.iter().collect();
+         let remaining: Vec<&Variable> = order
+             .iter()
+-            .filter(|variable| !bound_set.contains(*variable))
++            .filter(|variable|  /* ~ changed by cargo-mutants ~ */bound_set.contains(*variable))
+             .collect();
+         if remaining.is_empty() {
+             if completed.len() == participant_count {
+                 return Ok(stages);
+             }
+             let mut unplaced = Vec::new();
+             if incoming_variables.is_some() && !completed.contains(&ParticipantRef::Incoming) {
+                 unplaced.push(ParticipantRef::Incoming);

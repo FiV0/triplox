@@ -1,0 +1,21 @@
+--- src/memory_log.rs
++++ replace + with - in <impl TxLogReader for MemoryLog>::read_txs_after
+@@ -53,17 +53,17 @@
+     }
+ }
+ 
+ impl TxLogReader for MemoryLog {
+     async fn read_txs_after(&self, after_tx_id: Option<TxId>, limit: u16) -> Result<Vec<Record>> {
+         let state = self.state.read().await;
+         let start = match after_tx_id {
+             None => 0,
+-            Some(id) => id as usize + 1,
++            Some(id) => id as usize - /* ~ changed by cargo-mutants ~ */ 1,
+         };
+         let end = min(start + limit as usize, state.txs.len());
+         if start >= state.txs.len() {
+             return Ok(vec![]);
+         }
+         Ok(state.txs[start..end].to_vec())
+     }
+ 

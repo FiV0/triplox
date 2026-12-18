@@ -1,0 +1,21 @@
+--- src/query/patterns/predicate.rs
++++ replace <impl ExecPattern for PredicatePattern>::id -> PatternId with Default::default()
+@@ -35,17 +35,17 @@
+             &self.expression,
+             &EvalContext::new(bindings),
+         ))
+     }
+ }
+ 
+ impl ExecPattern for PredicatePattern {
+     fn id(&self) -> PatternId {
+-        self.id
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+         &self.variables
+     }
+ 
+     fn join(
+         &self,

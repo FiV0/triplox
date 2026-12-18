@@ -1,0 +1,24 @@
+--- src/incremental/circuit.rs
++++ replace select_row_positions -> EncodedRow with Default::default()
+@@ -81,20 +81,17 @@
+                 .position(|var| var == selected_var)
+                 .expect("selected var must be present")
+         })
+         .collect()
+ }
+ 
+ // Selects row values at the requested positions.
+ fn select_row_positions(row: &EncodedRow, positions: &[usize]) -> EncodedRow {
+-    positions
+-        .iter()
+-        .map(|position| row[*position].clone())
+-        .collect()
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[derive(Clone)]
+ enum RowSource {
+     Left(usize),
+     Right(usize),
+ }
+ 

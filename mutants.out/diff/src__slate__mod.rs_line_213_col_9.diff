@@ -1,0 +1,26 @@
+--- src/slate/mod.rs
++++ delete field object_store_cache_options from struct Settings expression in remote_slate
+@@ -205,22 +205,17 @@
+     std::fs::create_dir_all(&cache_path)?;
+     let settings = Settings {
+         flush_interval: Some(Duration::from_micros(storage.wal_flush_interval_us.get())),
+         max_unflushed_bytes: 2 * 1024 * 1024 * 1024,
+         l0_max_ssts: 16,
+         wal_enabled: true,
+         compactor_options: Some(default_compactor_options()),
+         garbage_collector_options: Some(default_garbage_collector_options()),
+-        object_store_cache_options: ObjectStoreCacheOptions {
+-            root_folder: Some(cache_path),
+-            cache_on_flush: true,
+-            cache_on_compaction: true,
+-            ..ObjectStoreCacheOptions::default()
+-        },
++         /* ~ changed by cargo-mutants ~ */
+         ..Settings::default()
+     };
+     // TODO: hardcoded path — reconsider when adding database creation functions
+     let db = Arc::new(
+         Db::builder("triplox", object_store.clone())
+             .with_settings(settings)
+             .with_db_cache(default_db_cache(), 0)
+             .with_write_runtime(write_runtime.clone())

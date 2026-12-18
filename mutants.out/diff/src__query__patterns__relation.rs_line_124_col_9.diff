@@ -1,0 +1,43 @@
+--- src/query/patterns/relation.rs
++++ replace <impl ExecPattern for RelationPattern>::count -> Result<()> with Ok(())
+@@ -116,39 +116,17 @@
+     }
+ 
+     fn count(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         proposals: &mut [Proposal],
+     ) -> Result<()> {
+-        ensure!(
+-            proposals.len() == input.rows.len(),
+-            "Proposal sidecar has {} rows, expected {}",
+-            proposals.len(),
+-            input.rows.len()
+-        );
+-        ensure!(
+-            !added.is_empty(),
+-            "Relation pattern {} cannot count an empty proposal",
+-            self.id
+-        );
+-        let prefix_indexes = self.prefix_indexes(input, added).ok_or_else(|| {
+-            anyhow::anyhow!("Relation cannot propose the requested variables: {added:?}")
+-        })?;
+-
+-        for (input_row, proposal) in input.rows.iter().zip(proposals) {
+-            let count = self
+-                .trie_node_for(input_row, &prefix_indexes)
+-                .map(|node| Self::count_extensions(node, added.len()))
+-                .unwrap_or(0);
+-            proposal.consider(self.id, count);
+-        }
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {

@@ -1,0 +1,21 @@
+--- src/slate/cdc.rs
++++ replace != with == in datoms_from_cdc_batch
+@@ -108,17 +108,17 @@
+ /// Each datom is paired with the tx entity id stored in its key.
+ /// Skips non-EAV keys and tombstone entries.
+ pub fn datoms_from_cdc_batch(
+     entries: &[RowEntry],
+     schema: &Schema,
+ ) -> Result<Vec<(i64, Datom)>, anyhow::Error> {
+     let mut datoms = Vec::new();
+     for entry in entries {
+-        if entry.key.first() != Some(&codec::EAV) {
++        if entry.key.first() == /* ~ changed by cargo-mutants ~ */ Some(&codec::EAV) {
+             continue;
+         }
+         if matches!(entry.value, ValueDeletable::Tombstone) {
+             continue;
+         }
+ 
+         let (entity_dt, attribute_id, value, tx_eid, op_byte) =
+             eav_key_to_parts(entry.key.clone())?;

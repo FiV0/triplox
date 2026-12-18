@@ -1,0 +1,22 @@
+--- src/query/patterns/relation.rs
++++ replace RelationPattern::trie_node_for -> Option<&TrieNode<Bytes>> with Some(Box::leak(Box::new(TrieNode::new(Default::default()))))
+@@ -55,18 +55,17 @@
+             .then_some(indexes)
+     }
+ 
+     fn trie_node_for(
+         &self,
+         input_row: &BindingRow,
+         prefix_indexes: &[usize],
+     ) -> Option<&TrieNode<Bytes>> {
+-        self.trie
+-            .node(prefix_indexes.iter().map(|&index| &input_row[index]))
++        Some(Box::leak(Box::new(TrieNode::new(Default::default())))) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn count_extensions(node: &TrieNode<Bytes>, depth: usize) -> usize {
+         if depth == 0 {
+             return 1;
+         }
+         node.children()
+             .map(|(_, child)| Self::count_extensions(child, depth - 1))

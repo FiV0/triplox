@@ -1,0 +1,29 @@
+--- src/query/patterns/relation.rs
++++ replace RelationPattern::add_extensions with ()
+@@ -74,25 +74,17 @@
+     }
+ 
+     fn add_extensions(
+         node: &TrieNode<Bytes>,
+         depth: usize,
+         values: &mut BindingRow,
+         extensions: &mut Vec<BindingRow>,
+     ) {
+-        if depth == 0 {
+-            extensions.push(values.clone());
+-            return;
+-        }
+-        for (value, child) in node.children() {
+-            values.push(value.clone());
+-            Self::add_extensions(child, depth - 1, values, extensions);
+-            values.pop().expect("extension value was just pushed");
+-        }
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn candidate_extensions(
+         &self,
+         input_row: &BindingRow,
+         prefix_indexes: &[usize],
+         depth: usize,
+     ) -> Vec<BindingRow> {

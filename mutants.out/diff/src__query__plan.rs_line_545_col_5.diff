@@ -1,0 +1,46 @@
+--- src/query/plan.rs
++++ replace add_validation_stage with ()
+@@ -537,42 +537,17 @@
+ // TODO: Could this be removed enitrely? See #454.
+ fn add_validation_stage(
+     descriptors: &[Descriptor],
+     incoming_variables: Option<&[Variable]>,
+     bound: &[Variable],
+     completed: &mut HashSet<ParticipantRef>,
+     stages: &mut Vec<LogicalStage>,
+ ) {
+-    let bound_set: HashSet<Variable> = bound.iter().cloned().collect();
+-    let mut participants = Vec::new();
+-
+-    if let Some(incoming_variables) = incoming_variables {
+-        if !completed.contains(&ParticipantRef::Incoming)
+-            && fully_bound(incoming_variables, &bound_set)
+-        {
+-            participants.push(ParticipantRef::Incoming);
+-        }
+-    }
+-
+-    participants.extend(descriptors.iter().filter_map(|descriptor| {
+-        let participant = ParticipantRef::Pattern(descriptor.id);
+-        (!completed.contains(&participant) && fully_bound(&descriptor.variables, &bound_set))
+-            .then_some(participant)
+-    }));
+-
+-    if !participants.is_empty() {
+-        completed.extend(participants.iter().copied());
+-        stages.push(LogicalStage {
+-            added: Vec::new(),
+-            proposers: Vec::new(),
+-            participants,
+-            target_variables: bound.to_vec(),
+-        });
+-    }
++    () /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn can_validate_grouped_or_addition(groundable: &[Variable], added: &[Variable]) -> bool {
+     !groundable.is_empty() && groundable.iter().any(|variable| added.contains(variable))
+ }
+ 
+ fn relation_can_validate_grouped_or_addition(
+     variables: &[Variable],

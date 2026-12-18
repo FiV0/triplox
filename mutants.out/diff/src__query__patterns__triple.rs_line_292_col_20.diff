@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace match guard is_bound(entity_var) with true in TriplePattern<D, M>::validate
+@@ -284,17 +284,17 @@
+                 } else {
+                     false
+                 };
+                 vec![has_match; input.rows.len()]
+             }
+ 
+             // Bound entity variable, constant value.
+             (TripleTerm::Variable(entity_var), TripleTerm::Constant(value))
+-                if is_bound(entity_var) =>
++                if true /* ~ changed by cargo-mutants ~ */ =>
+             {
+                 let mut groups = BTreeMap::new();
+                 let entity_index = input.column_index(entity_var)?;
+                 for (row_index, row) in input.rows.iter().enumerate() {
+                     groups
+                         .entry(&row[entity_index])
+                         .or_insert_with(Vec::new)
+                         .push(row_index);

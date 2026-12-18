@@ -1,0 +1,24 @@
+--- src/schema.rs
++++ replace <impl std::fmt::Display for Cardinality>::fmt -> std::fmt::Result with Ok(Default::default())
+@@ -273,20 +273,17 @@
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum Cardinality {
+     One,
+     Many,
+ }
+ 
+ impl std::fmt::Display for Cardinality {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+-        match self {
+-            Cardinality::One => write!(f, "db.cardinality/one"),
+-            Cardinality::Many => write!(f, "db.cardinality/many"),
+-        }
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl Cardinality {
+     /// Map a cardinality entity ID to a Cardinality.
+     pub fn from_entity_id(id: i64) -> Result<Self> {
+         match id {
+             DB_CARDINALITY_ONE => Ok(Cardinality::One),

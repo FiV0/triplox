@@ -1,0 +1,77 @@
+--- src/query/engine.rs
++++ replace GenericJoinEngine::execute_proposing_stage -> Result<BindingBag> with Ok(Default::default())
+@@ -44,73 +44,17 @@
+             "Pattern {proposer} proposed layout {:?}, expected {:?}",
+             proposed.variables,
+             stage.target_variables()
+         );
+         Ok(())
+     }
+ 
+     fn execute_proposing_stage(stage: &Stage, input: &BindingBag) -> Result<BindingBag> {
+-        if stage.proposers().len() == 1 {
+-            let proposer = stage
+-                .proposers()
+-                .next()
+-                .expect("proposing stages have at least one proposer");
+-            let proposed = proposer
+-                .join(input, stage.added(), stage.target_variables())
+-                .with_context(|| format!("Pattern {} failed during proposal", proposer.id()))?;
+-            Self::verify_proposed_layout(proposer.id(), &proposed, stage)?;
+-            let validators = stage
+-                .participants()
+-                .iter()
+-                .filter(|participant| participant.id() != proposer.id())
+-                .map(|participant| participant.as_ref());
+-            return Self::validate_all(proposed, validators);
+-        }
+-
+-        let mut proposals = vec![Proposal::default(); input.rows.len()];
+-        for proposer in stage.proposers() {
+-            proposer
+-                .count(input, stage.added(), &mut proposals)
+-                .with_context(|| {
+-                    format!("Pattern {} failed while counting proposals", proposer.id())
+-                })?;
+-        }
+-        let mut shards: HashMap<PatternId, Vec<usize>> = HashMap::new();
+-        for (row_index, proposal) in proposals.iter().enumerate() {
+-            let Some(proposer) = proposal.proposer() else {
+-                continue;
+-            };
+-            shards.entry(proposer).or_default().push(row_index);
+-        }
+-        let mut ordered_shards: Vec<_> = shards.into_iter().collect();
+-        // Multi-proposer output is grouped by proposer in first-occurrence order.
+-        ordered_shards.sort_unstable_by_key(|(_, row_indexes)| row_indexes[0]);
+-
+-        let mut result = BindingBag::empty(stage.target_variables().to_vec())?;
+-        for (proposer_id, row_indexes) in ordered_shards {
+-            let proposer = stage
+-                .proposers()
+-                .find(|proposer| proposer.id() == proposer_id)
+-                .ok_or_else(|| anyhow::anyhow!("Unknown proposer id {proposer_id}"))?;
+-            let shard = input.select_rows(&row_indexes)?;
+-            let proposed = proposer
+-                .join(&shard, stage.added(), stage.target_variables())
+-                .with_context(|| format!("Pattern {proposer_id} failed during proposal"))?;
+-            Self::verify_proposed_layout(proposer_id, &proposed, stage)?;
+-
+-            let validators = stage
+-                .participants()
+-                .iter()
+-                .filter(|participant| participant.id() != proposer_id)
+-                .map(|participant| participant.as_ref());
+-            let validated = Self::validate_all(proposed, validators)?;
+-            result = result.union(&validated)?;
+-        }
+-        Ok(result)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn execute_stage(stage: &Stage, input: BindingBag) -> Result<BindingBag> {
+         stage.validate_input(&input)?;
+         let result = if stage.added().is_empty() {
+             Self::validate_all(
+                 input,
+                 stage

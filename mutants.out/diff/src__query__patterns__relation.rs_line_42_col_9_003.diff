@@ -1,0 +1,34 @@
+--- src/query/patterns/relation.rs
++++ replace RelationPattern::prefix_indexes -> Option<Vec<usize>> with Some(vec![1])
+@@ -34,30 +34,17 @@
+             id,
+             variables,
+             has_rows,
+             trie,
+         }
+     }
+ 
+     fn prefix_indexes(&self, input: &BindingBag, added: &[Variable]) -> Option<Vec<usize>> {
+-        let mut indexes = Vec::new();
+-        let mut saw_unbound = false;
+-
+-        for variable in &self.variables {
+-            match input.column_indexes.get(variable).copied() {
+-                Some(_) if saw_unbound => return None,
+-                Some(index) => indexes.push(index),
+-                None => saw_unbound = true,
+-            }
+-        }
+-
+-        self.variables[indexes.len()..]
+-            .starts_with(added)
+-            .then_some(indexes)
++        Some(vec![1]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn trie_node_for(
+         &self,
+         input_row: &BindingRow,
+         prefix_indexes: &[usize],
+     ) -> Option<&TrieNode<Bytes>> {
+         self.trie

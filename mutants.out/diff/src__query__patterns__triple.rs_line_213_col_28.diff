@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ delete ! in TriplePattern<D, M>::candidate_extensions
+@@ -205,17 +205,17 @@
+                 for (first, row_indexes) in groups {
+                     if !iterator.has_next() {
+                         break;
+                     }
+                     iterator.seek(first.clone())?;
+ 
+                     let mut group_extensions = Vec::new();
+                     while let Some(var_pair) = iterator.get_value()? {
+-                        if !var_pair.starts_with(first) {
++                        if  /* ~ changed by cargo-mutants ~ */var_pair.starts_with(first) {
+                             break;
+                         }
+                         group_extensions.push(vec![var_pair.slice(first.len()..)]);
+                         iterator.next()?;
+                     }
+ 
+                     for row_index in row_indexes {
+                         extensions[row_index] = group_extensions.clone();

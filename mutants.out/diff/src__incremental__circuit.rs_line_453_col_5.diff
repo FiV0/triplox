@@ -1,0 +1,32 @@
+--- src/incremental/circuit.rs
++++ replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![])
+@@ -445,28 +445,17 @@
+         project_find_stream(where_stream, plan)
+     }
+ }
+ 
+ // Decodes a DBSP output batch into user-facing values and signed weights.
+ fn decode_output_rows(
+     batch: &impl IndexedZSetReader<Key = OutputRow, Val = ()>,
+ ) -> Result<Vec<(Vec<DataType>, isize)>> {
+-    batch
+-        .iter()
+-        .map(|(row, (), weight)| {
+-            let decoded = row
+-                .iter()
+-                .map(decode_aggregate_output)
+-                .collect::<Result<Vec<_>>>()?;
+-            let weight = isize::try_from(weight)
+-                .map_err(|_| anyhow!("DBSP weight {} does not fit in isize", weight))?;
+-            Ok((decoded, weight))
+-        })
+-        .collect()
++    Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // The runtime pool's process RSS budget, based on capacity rather than free memory.
+ pub(super) static MAX_RSS_BYTES: LazyLock<Option<u64>> = LazyLock::new(|| {
+     let mut system = sysinfo::System::new();
+     system.refresh_memory();
+     let total_memory = system.total_memory();
+     let cgroup_memory = if total_memory > 0 {

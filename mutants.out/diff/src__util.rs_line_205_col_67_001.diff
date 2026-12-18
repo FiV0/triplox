@@ -1,0 +1,21 @@
+--- src/util.rs
++++ replace + with * in prefix_extractor
+@@ -197,17 +197,17 @@
+     move |bytes: T| {
+         check_position(position, index);
+         let total_length = bytes.as_ref().len();
+ 
+         let end = match index {
+             IndexType::EAV => match position {
+                 0 => codec::CODEC_LENGTH,
+                 1 => codec::CODEC_LENGTH + codec::ENTITY_LENGTH,
+-                2.. => codec::CODEC_LENGTH + codec::ENTITY_LENGTH + codec::ATTRIBUTE_LENGTH,
++                2.. => codec::CODEC_LENGTH + codec::ENTITY_LENGTH * /* ~ changed by cargo-mutants ~ */ codec::ATTRIBUTE_LENGTH,
+             },
+             IndexType::AVE => match position {
+                 0 => codec::CODEC_LENGTH,
+                 1 => codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
+                 2.. => total_length - codec::ENTITY_LENGTH - codec::TX_EID_OP_SUFFIX,
+             },
+             IndexType::AEV => match position {
+                 0 => codec::CODEC_LENGTH,

@@ -1,0 +1,25 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::with_rows -> Self with Default::default()
+@@ -34,21 +34,17 @@
+         Ok(Self {
+             variables,
+             rows,
+             column_indexes,
+         })
+     }
+ 
+     fn with_rows(&self, rows: Vec<BindingRow>) -> Self {
+-        Self {
+-            variables: self.variables.clone(),
+-            rows,
+-            column_indexes: self.column_indexes.clone(),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn unit() -> Self {
+         Self {
+             variables: Vec::new(),
+             rows: vec![Vec::new()],
+             column_indexes: HashMap::new(),
+         }

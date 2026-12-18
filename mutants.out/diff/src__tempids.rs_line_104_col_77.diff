@@ -1,0 +1,21 @@
+--- src/tempids.rs
++++ replace + with - in allocation_partitions
+@@ -96,17 +96,17 @@
+     }
+     out
+ }
+ 
+ fn allocation_partitions(
+     inferred: &TempIdPartitions,
+     tempid_labels: &BTreeMap<String, usize>,
+ ) -> Vec<u32> {
+-    let label_count = tempid_labels.values().copied().max().map_or(0, |n| n + 1);
++    let label_count = tempid_labels.values().copied().max().map_or(0, |n| n - /* ~ changed by cargo-mutants ~ */ 1);
+     let mut partitions = vec![DEFAULT_PARTITION; label_count];
+     for (tempid, &label) in tempid_labels {
+         if let Some(&p) = inferred.get(tempid) {
+             partitions[label] = dominant_partition(partitions[label], p);
+         }
+     }
+     partitions
+ }

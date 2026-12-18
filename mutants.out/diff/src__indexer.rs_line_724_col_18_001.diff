@@ -1,0 +1,21 @@
+--- src/indexer.rs
++++ replace < with > in strip_atemporal_key
+@@ -716,17 +716,17 @@
+ fn strip_atemporal_key<'a>(
+     key: &'a [u8],
+     expected_prefix: u8,
+     name: &str,
+ ) -> Result<&'a [u8], Error> {
+     if key.first() != Some(&expected_prefix) {
+         return Err(anyhow::anyhow!("Not a {} key", name));
+     }
+-    if key.len() < 2 {
++    if key.len() > /* ~ changed by cargo-mutants ~ */ 2 {
+         return Err(anyhow::anyhow!("Key too short"));
+     }
+     Ok(&key[1..])
+ }
+ 
+ pub fn eav_key_to_parts(key: Bytes) -> Result<(DataType, i64, DataType, i64, u8), Error> {
+     let (data, tx_eid, op) = strip_temporal_key(key.as_ref(), codec::EAV, "EAV")?;
+     let mut cursor = data;

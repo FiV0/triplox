@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace != with == in ensure_tx_log_topic
+@@ -101,17 +101,17 @@
+     let partition_count = metadata
+         .topics()
+         .iter()
+         .find(|t| t.name() == topic)
+         .with_context(|| format!("Kafka metadata missing topic {}", topic))?
+         .partitions()
+         .len();
+     // tx_ids are offsets of partition 0; extra partitions would break total ordering.
+-    if partition_count != 1 {
++    if partition_count == /* ~ changed by cargo-mutants ~ */ 1 {
+         bail!(
+             "Kafka topic {} must have exactly 1 partition, got {}",
+             topic,
+             partition_count
+         );
+     }
+     Ok(())
+ }

@@ -1,0 +1,68 @@
+--- src/query/plan.rs
++++ replace LogicalDescriptor::materialize -> Result<Arc<dyn ExecPattern>> with Ok(Arc::new(Default::default()))
+@@ -363,64 +363,17 @@
+ }
+ 
+ impl LogicalDescriptor {
+     fn materialize<D, M>(&self, db: Arc<DB<D, M>>) -> Result<Arc<dyn ExecPattern>>
+     where
+         D: DbReadOps + Send + Sync + 'static,
+         M: DbMetadataOps + Send + Sync + 'static,
+     {
+-        match &self.kind {
+-            LogicalDescriptorKind::Triple(pattern) => {
+-                let attribute = resolve_attribute_from_pattern(&pattern.attribute, db.ident_map())
+-                    .with_context(|| format!("Failed to resolve triple pattern {}", self.id))?;
+-                Ok(Arc::new(TriplePattern::new(
+-                    self.id,
+-                    entity_term(&pattern.entity)?,
+-                    attribute,
+-                    value_term(&pattern.value)?,
+-                    db,
+-                )?))
+-            }
+-            LogicalDescriptorKind::Relation { rows } => {
+-                let encoded_rows = rows
+-                    .iter()
+-                    .map(|row| {
+-                        row.iter()
+-                            .map(|value| Bytes::from(value.encode()))
+-                            .collect()
+-                    })
+-                    .collect();
+-                let relation = BindingBag::new(self.variables.clone(), encoded_rows)
+-                    .with_context(|| format!("Invalid relation descriptor {}", self.id))?;
+-                Ok(Arc::new(RelationPattern::new(self.id, relation)))
+-            }
+-            LogicalDescriptorKind::Predicate { expression } => {
+-                Ok(Arc::new(PredicatePattern::new(self.id, expression.clone())))
+-            }
+-            LogicalDescriptorKind::Function {
+-                expression, output, ..
+-            } => Ok(Arc::new(FunctionPattern::new(
+-                self.id,
+-                expression.clone(),
+-                output.clone(),
+-            )?)),
+-            LogicalDescriptorKind::Or { branches } => Ok(Arc::new(OrPattern::new(
+-                self.id,
+-                self.variables.clone(),
+-                branches.clone(),
+-                db,
+-            )?)),
+-            LogicalDescriptorKind::Not { children } => Ok(Arc::new(NotPattern::new(
+-                self.id,
+-                self.variables.clone(),
+-                children.clone(),
+-                db,
+-            )?)),
+-        }
++        Ok(Arc::new(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl LogicalStage {
+     pub(crate) fn target_variables(&self) -> &[Variable] {
+         &self.target_variables
+     }
+ 

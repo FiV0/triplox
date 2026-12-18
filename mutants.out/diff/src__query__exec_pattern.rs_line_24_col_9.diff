@@ -1,0 +1,24 @@
+--- src/query/exec_pattern.rs
++++ replace Proposal::consider with ()
+@@ -16,20 +16,17 @@
+         self.proposer
+     }
+ 
+     pub(crate) fn count(&self) -> usize {
+         self.count
+     }
+ 
+     pub(crate) fn consider(&mut self, proposer: PatternId, count: usize) {
+-        if self.proposer.is_none() || count < self.count {
+-            self.proposer = Some(proposer);
+-            self.count = count;
+-        }
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl Default for Proposal {
+     fn default() -> Self {
+         Self {
+             proposer: None,
+             count: usize::MAX,

@@ -1,0 +1,42 @@
+--- src/slate/cdc.rs
++++ replace CdcStream::next_batch -> Result<Option<CdcBatch>, slatedb::Error> with Ok(Some(Default::default()))
+@@ -74,38 +74,17 @@
+             }
+         }
+         Ok(entries)
+     }
+ 
+     /// Return the next non-empty WAL file as a batch. Blocks until one is available.
+     /// Returns `Ok(None)` only when the cancel token is triggered.
+     pub async fn next_batch(&mut self) -> Result<Option<CdcBatch>, slatedb::Error> {
+-        loop {
+-            let Some(file) = self.wal_files.pop_front() else {
+-                let files = self.wal_reader.list(self.cursor.wal_id..).await?;
+-                if files.is_empty() {
+-                    // Wait for a newly visible immutable WAL file or cancellation.
+-                    tokio::select! {
+-                        _ = tokio::time::sleep(self.poll_interval) => {}
+-                        _ = self.cancel.cancelled() => return Ok(None),
+-                    }
+-                }
+-                self.wal_files = files.into();
+-                continue;
+-            };
+-
+-            let entries = self.read_entries(&file).await?;
+-            self.cursor.wal_id = file.id + 1;
+-            // Empty files are fencing markers or fully behind the cursor.
+-            if let Some(last) = entries.last() {
+-                self.cursor.last_seq = last.seq;
+-                return Ok(Some(CdcBatch { entries }));
+-            }
+-        }
++        Ok(Some(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// Extract Datoms from a CDC batch by decoding EAV-prefix index keys.
+ /// Each datom is paired with the tx entity id stored in its key.
+ /// Skips non-EAV keys and tombstone entries.
+ pub fn datoms_from_cdc_batch(
+     entries: &[RowEntry],

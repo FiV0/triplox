@@ -1,0 +1,52 @@
+--- src/query/plan.rs
++++ replace LogicalPlan::materialize -> Result<Vec<Stage>> with Ok(vec![Default::default()])
+@@ -490,48 +490,17 @@
+         &self,
+         db: Arc<DB<D, M>>,
+         incoming: Option<Arc<dyn ExecPattern>>,
+     ) -> Result<Vec<Stage>>
+     where
+         D: DbReadOps + Send + Sync + 'static,
+         M: DbMetadataOps + Send + Sync + 'static,
+     {
+-        match (&self.incoming_variables, incoming.as_ref()) {
+-            (None, None) => {}
+-            (None, Some(_)) => bail!("Root logical plan cannot accept Incoming"),
+-            (Some(_), None) => bail!("Nested logical plan requires Incoming"),
+-            (Some(expected), Some(incoming)) => ensure!(
+-                incoming.variables() == expected,
+-                "Incoming pattern variables {:?} do not match planned layout {expected:?}",
+-                incoming.variables()
+-            ),
+-        }
+-
+-        let mut patterns = HashMap::with_capacity(self.descriptors.len());
+-        for descriptor in &self.descriptors {
+-            let pattern = descriptor
+-                .materialize(Arc::clone(&db))
+-                .with_context(|| format!("Failed to materialize descriptor {}", descriptor.id))?;
+-            ensure!(
+-                patterns.insert(descriptor.id, pattern).is_none(),
+-                "Duplicate descriptor id {} in one scope",
+-                descriptor.id
+-            );
+-        }
+-
+-        self.stages
+-            .iter()
+-            .enumerate()
+-            .map(|(stage_index, stage)| {
+-                stage
+-                    .materialize(&patterns, incoming.as_ref())
+-                    .with_context(|| format!("Failed to materialize logical stage {stage_index}"))
+-            })
+-            .collect()
++        Ok(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ fn fully_bound(variables: &[Variable], bound: &HashSet<Variable>) -> bool {
+     variables.iter().all(|variable| bound.contains(variable))
+ }
+ 
+ // TODO: Could this be removed enitrely? See #454.

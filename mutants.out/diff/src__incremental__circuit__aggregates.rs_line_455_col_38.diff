@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace == with != in validate_comparable_aggregate
+@@ -447,17 +447,17 @@
+     grouped: &GroupedRows,
+     aggregate: AggregateStream,
+     input_position: usize,
+ ) -> AggregateStream {
+     let family_count = grouped
+         .map_index(move |(group, row)| (group.clone(), comparable_family(&row[input_position])))
+         .distinct_count();
+     aggregate.join_index(&family_count, |group, value, family_count| {
+-        let value = if *family_count == 1 {
++        let value = if *family_count != /* ~ changed by cargo-mutants ~ */ 1 {
+             value.clone()
+         } else {
+             AggregateOutput::Error(AggregateError::MixedComparison)
+         };
+         Some((group.clone(), value))
+     })
+ }
+ 

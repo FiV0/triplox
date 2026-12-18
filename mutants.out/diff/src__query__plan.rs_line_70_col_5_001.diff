@@ -1,0 +1,33 @@
+--- src/query/plan.rs
++++ replace branch_derives -> bool with false
+@@ -62,29 +62,17 @@
+         .collect()
+ }
+ 
+ fn branch_derives(
+     descriptors: &[Descriptor],
+     initial_bound: &HashSet<Variable>,
+     required: &[Variable],
+ ) -> bool {
+-    let mut bound = initial_bound.clone();
+-    loop {
+-        let mut changed = false;
+-        for descriptor in descriptors {
+-            for variable in descriptor.groundable(&bound) {
+-                changed |= bound.insert(variable);
+-            }
+-        }
+-        if !changed {
+-            break;
+-        }
+-    }
+-    required.iter().all(|variable| bound.contains(variable))
++    false /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ impl Descriptor {
+     fn groundable(&self, bound: &HashSet<Variable>) -> Vec<Variable> {
+         match &self.kind {
+             DescriptorKind::Triple(_) => self
+                 .variables
+                 .iter()

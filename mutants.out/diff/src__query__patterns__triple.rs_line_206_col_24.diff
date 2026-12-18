@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ delete ! in TriplePattern<D, M>::candidate_extensions
+@@ -198,17 +198,17 @@
+                 let mut extensions = vec![Vec::new(); input.rows.len()];
+                 if groups.is_empty() {
+                     return Ok(extensions);
+                 }
+ 
+                 let mut iterator = self.attr_var_pair_iterator(index_type)?;
+                 // A bound E or V constrains the scan, which still advances only once.
+                 for (first, row_indexes) in groups {
+-                    if !iterator.has_next() {
++                    if  /* ~ changed by cargo-mutants ~ */iterator.has_next() {
+                         break;
+                     }
+                     iterator.seek(first.clone())?;
+ 
+                     let mut group_extensions = Vec::new();
+                     while let Some(var_pair) = iterator.get_value()? {
+                         if !var_pair.starts_with(first) {
+                             break;

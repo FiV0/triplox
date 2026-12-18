@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in Descriptor::groundable
+@@ -116,17 +116,17 @@
+                     .cloned()
+                     .collect();
+                 let incoming = bound
+                     .iter()
+                     .filter(|variable| self.variables.contains(variable))
+                     .cloned()
+                     .collect();
+                 if missing.is_empty()
+-                    || !branches
++                    ||  /* ~ changed by cargo-mutants ~ */branches
+                         .iter()
+                         .all(|branch| branch_derives(branch, &incoming, &missing))
+                 {
+                     Vec::new()
+                 } else {
+                     missing
+                 }
+             }

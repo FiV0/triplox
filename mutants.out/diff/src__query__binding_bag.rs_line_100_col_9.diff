@@ -1,0 +1,53 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::extend_rows -> Result<Self> with Ok(Default::default())
+@@ -92,49 +92,17 @@
+         Ok(self.with_rows(rows))
+     }
+ 
+     pub(crate) fn extend_rows(
+         &self,
+         added_variables: Vec<Variable>,
+         extensions: Vec<Vec<BindingRow>>,
+     ) -> Result<Self> {
+-        ensure!(
+-            extensions.len() == self.rows.len(),
+-            "BindingBag extensions have {} input rows, expected {}",
+-            extensions.len(),
+-            self.rows.len()
+-        );
+-
+-        let mut seen: HashSet<Variable> = self.variables.iter().cloned().collect();
+-        for variable in &added_variables {
+-            ensure!(
+-                seen.insert(variable.clone()),
+-                "Extended BindingBag variables must be unique: {variable}"
+-            );
+-        }
+-
+-        let mut rows = Vec::new();
+-        for (input, input_extensions) in self.rows.iter().zip(extensions) {
+-            for mut extension in input_extensions {
+-                ensure!(
+-                    extension.len() == added_variables.len(),
+-                    "BindingBag extension has arity {}, expected {}",
+-                    extension.len(),
+-                    added_variables.len()
+-                );
+-                let mut row = input.clone();
+-                row.append(&mut extension);
+-                rows.push(row);
+-            }
+-        }
+-
+-        let mut variables = self.variables.clone();
+-        variables.extend(added_variables);
+-        Self::new(variables, rows)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn project(&self, variables: &[Variable]) -> Result<Self> {
+         if variables == self.variables {
+             Ok(self.clone())
+         } else {
+             let indexes = self.projection_indexes(variables)?;
+             let rows = self

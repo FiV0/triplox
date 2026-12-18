@@ -1,0 +1,24 @@
+--- src/schema.rs
++++ replace Unique::entity_id -> i64 with -1
+@@ -324,20 +324,17 @@
+         match id {
+             DB_UNIQUE_VALUE => Ok(Unique::Value),
+             DB_UNIQUE_IDENTITY => Ok(Unique::Identity),
+             _ => Err(anyhow::anyhow!("Unknown unique entity ID: {}", id)),
+         }
+     }
+ 
+     pub fn entity_id(&self) -> i64 {
+-        match self {
+-            Unique::Value => DB_UNIQUE_VALUE,
+-            Unique::Identity => DB_UNIQUE_IDENTITY,
+-        }
++        -1 /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// ident → entity_id (ALL named entities: enums + schema attrs)
+ pub type IdentMap = HashMap<Keyword, Entid>;
+ /// entity_id → ident (ALL named entities: enums + schema attrs)
+ pub type EntidMap = HashMap<Entid, Keyword>;
+ /// entity_id → Attribute (only schema attributes with db/valueType)

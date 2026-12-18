@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace && with || in proposing_stage_for
+@@ -623,17 +623,17 @@
+                     || fully_bound(incoming_variables, &target_set))
+             {
+                 participants.push(participant);
+             }
+         }
+         participants.extend(descriptors.iter().filter_map(|descriptor| {
+             let participant = ParticipantRef::Pattern(descriptor.id);
+             (!completed.contains(&participant)
+-                && (proposers.contains(&participant)
++                || /* ~ changed by cargo-mutants ~ */ (proposers.contains(&participant)
+                     || fully_bound(&descriptor.variables, &target_set)))
+             .then_some(participant)
+         }));
+         let newly_completed = participants
+             .iter()
+             .copied()
+             .filter(|participant| match participant {
+                 ParticipantRef::Incoming => {

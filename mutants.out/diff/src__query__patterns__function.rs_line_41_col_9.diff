@@ -1,0 +1,28 @@
+--- src/query/patterns/function.rs
++++ replace FunctionPattern::ensure_inputs_bound -> Result<()> with Ok(())
+@@ -33,24 +33,17 @@
+             variables,
+             input_variables,
+             output,
+             expression,
+         })
+     }
+ 
+     fn ensure_inputs_bound(&self, input: &BindingBag) -> Result<()> {
+-        for variable in &self.input_variables {
+-            ensure!(
+-                input.variables.contains(variable),
+-                "Function pattern {} requires bound input {variable}",
+-                self.id
+-            );
+-        }
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn ensure_can_propose(&self, input: &BindingBag, added: &[Variable]) -> Result<()> {
+         self.ensure_inputs_bound(input)?;
+         ensure!(
+             added == std::slice::from_ref(&self.output),
+             "Function pattern {} can only propose output {}",
+             self.id,

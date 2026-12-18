@@ -1,0 +1,19 @@
+--- src/util.rs
++++ replace += with -= in next_prefix
+@@ -245,15 +245,15 @@
+ /// Returns None if all bytes are 0xFF (no successor exists).
+ ///
+ /// Note: this duplicates `BytesRange::increment_prefix` in SlateDB
+ /// (`slatedb/src/bytes_range.rs`), which is not publicly exposed.
+ pub fn next_prefix(prefix: &[u8]) -> Option<Vec<u8>> {
+     let mut next = prefix.to_vec();
+     for i in (0..next.len()).rev() {
+         if next[i] < 0xFF {
+-            next[i] += 1;
++            next[i] -= /* ~ changed by cargo-mutants ~ */ 1;
+             next.truncate(i + 1);
+             return Some(next);
+         }
+     }
+     None
+ }

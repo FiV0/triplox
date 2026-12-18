@@ -1,0 +1,26 @@
+--- src/config.rs
++++ replace log_kind -> &'static str with ""
+@@ -180,22 +180,17 @@
+         StorageConfig::Dev => "dev",
+         StorageConfig::Memory => "memory",
+         StorageConfig::Local { .. } => "local",
+         StorageConfig::Remote(_) => "remote",
+     }
+ }
+ 
+ fn log_kind(log: &LogConfig) -> &'static str {
+-    match log {
+-        LogConfig::Memory => "memory",
+-        LogConfig::File { .. } => "file",
+-        #[cfg(feature = "kafka")]
+-        LogConfig::Kafka(_) => "kafka",
+-    }
++    "" /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ impl Config {
+     /// Validate the configured (log, storage) pair and resolve it to a [`NodeConfig`].
+     pub fn resolve(self) -> Result<NodeConfig> {
+         if matches!(self.storage, StorageConfig::Dev) {
+             return Ok(NodeConfig::Dev);
+         }

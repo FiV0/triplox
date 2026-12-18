@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace <impl ExecPattern for TriplePattern<D, M>>::id -> PatternId with Default::default()
+@@ -494,17 +494,17 @@
+ }
+ 
+ impl<D, M> ExecPattern for TriplePattern<D, M>
+ where
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {
+     fn id(&self) -> PatternId {
+-        self.id
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+         &self.variables
+     }
+ 
+     // NOTE: planning never introduces more than one variable for a TriplePattern.
+     fn count(

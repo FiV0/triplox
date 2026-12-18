@@ -1,0 +1,28 @@
+--- src/slate/cdc.rs
++++ replace CdcStream::read_entries -> Result<Vec<RowEntry>, slatedb::Error> with Ok(vec![Default::default()])
+@@ -61,24 +61,17 @@
+             cursor,
+             poll_interval,
+             cancel,
+         }
+     }
+ 
+     /// Read the entries of `file` that come after the cursor.
+     async fn read_entries(&self, file: &WalFile) -> Result<Vec<RowEntry>, slatedb::Error> {
+-        let mut iter = file.iterator().await?;
+-        let mut entries = Vec::new();
+-        while let Some(entry) = iter.next().await? {
+-            if entry.seq > self.cursor.last_seq {
+-                entries.push(entry);
+-            }
+-        }
+-        Ok(entries)
++        Ok(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Return the next non-empty WAL file as a batch. Blocks until one is available.
+     /// Returns `Ok(None)` only when the cancel token is triggered.
+     pub async fn next_batch(&mut self) -> Result<Option<CdcBatch>, slatedb::Error> {
+         loop {
+             let Some(file) = self.wal_files.pop_front() else {
+                 let files = self.wal_reader.list(self.cursor.wal_id..).await?;

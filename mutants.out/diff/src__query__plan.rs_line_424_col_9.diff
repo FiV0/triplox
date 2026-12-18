@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace LogicalStage::target_variables -> &[Variable] with Vec::leak(Vec::new())
+@@ -416,17 +416,17 @@
+                 db,
+             )?)),
+         }
+     }
+ }
+ 
+ impl LogicalStage {
+     pub(crate) fn target_variables(&self) -> &[Variable] {
+-        &self.target_variables
++        Vec::leak(Vec::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn proposer_positions(&self) -> Result<Vec<usize>> {
+         let mut proposers = HashSet::with_capacity(self.proposers.len());
+         for proposer in &self.proposers {
+             ensure!(
+                 proposers.insert(*proposer),
+                 "Logical stage contains duplicate proposer {proposer:?}"

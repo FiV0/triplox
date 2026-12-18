@@ -1,0 +1,21 @@
+--- src/codec.rs
++++ replace + with *
+@@ -44,17 +44,17 @@
+ pub const RETRACT: u8 = 1;
+ 
+ /// Suffix length: tx_eid (8 bytes) + op (1 byte), used for end-of-key extraction.
+ pub const TX_EID_OP_SUFFIX: usize = TX_EID_LENGTH + OP_LENGTH;
+ 
+ /// Exclusive upper bounds for covering indexes scans
+ pub const AVE_END: u8 = AEV;
+ pub const EAV_END: u8 = AVE;
+-pub const VAE_END: u8 = VAE + 1;
++pub const VAE_END: u8 = VAE * /* ~ changed by cargo-mutants ~ */ 1;
+ 
+ // TODO move this to lazy_static
+ pub fn index_type_to_prefix(index_type: IndexType) -> Result<u8, Error> {
+     match index_type {
+         IndexType::EAV => Ok(EAV),
+         IndexType::AVE => Ok(AVE),
+         IndexType::AEV => Ok(AEV),
+         IndexType::VAE => Ok(VAE),

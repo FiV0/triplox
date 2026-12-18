@@ -1,0 +1,77 @@
+--- src/query/plan.rs
++++ replace DescriptorBuilder::where_clause -> Result<Descriptor> with Ok(Default::default())
+@@ -204,73 +204,17 @@
+     fn branch(&mut self, branch: &edn::query::OrWhereClause) -> Result<Vec<Descriptor>> {
+         match branch {
+             edn::query::OrWhereClause::Clause(clause) => Ok(vec![self.where_clause(clause)?]),
+             edn::query::OrWhereClause::And(children) => self.where_clauses(children),
+         }
+     }
+ 
+     fn where_clause(&mut self, clause: &WhereClause) -> Result<Descriptor> {
+-        match clause {
+-            WhereClause::Pattern(pattern) => Ok(self.triple(pattern)),
+-            WhereClause::Pred(predicate) => {
+-                let expression = convert_predicate(predicate)?;
+-                Ok(Descriptor {
+-                    id: self.allocate_id(),
+-                    variables: expr_variables(&expression),
+-                    kind: DescriptorKind::Predicate { expression },
+-                })
+-            }
+-            WhereClause::WhereFn(function) => {
+-                let function = convert_where_fn(function)?;
+-                let input_variables = function.input_variables();
+-                let variables = input_variables
+-                    .iter()
+-                    .cloned()
+-                    .chain(std::iter::once(function.output.clone()))
+-                    .unique()
+-                    .collect();
+-                Ok(Descriptor {
+-                    id: self.allocate_id(),
+-                    variables,
+-                    kind: DescriptorKind::Function {
+-                        expression: function.expr,
+-                        input_variables,
+-                        output: function.output,
+-                    },
+-                })
+-            }
+-            WhereClause::OrJoin(or) => {
+-                let id = self.allocate_id();
+-                let branches = or
+-                    .clauses
+-                    .iter()
+-                    .map(|branch| self.branch(branch))
+-                    .collect::<Result<Vec<_>>>()?;
+-                let variables = clause_mentioned_variables(clause);
+-                Ok(Descriptor {
+-                    id,
+-                    variables,
+-                    kind: DescriptorKind::Or { branches },
+-                })
+-            }
+-            WhereClause::NotJoin(not) => {
+-                let id = self.allocate_id();
+-                let children = self.where_clauses(&not.clauses)?;
+-                let variables = clause_mentioned_variables(clause);
+-                Ok(Descriptor {
+-                    id,
+-                    variables,
+-                    kind: DescriptorKind::Not { children },
+-                })
+-            }
+-            WhereClause::RuleExpr => {
+-                unreachable!("query validation rejects unsupported where clauses")
+-            }
+-        }
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn where_clauses(&mut self, clauses: &[WhereClause]) -> Result<Vec<Descriptor>> {
+         clauses
+             .iter()
+             .map(|clause| self.where_clause(clause))
+             .collect()
+     }

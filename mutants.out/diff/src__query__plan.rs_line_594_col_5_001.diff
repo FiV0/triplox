@@ -1,0 +1,151 @@
+--- src/query/plan.rs
++++ replace proposing_stage_for -> Option<(LogicalStage, Vec<ParticipantRef>)> with Some((Default::default(), vec![]))
+@@ -586,147 +586,17 @@
+ 
+ fn proposing_stage_for(
+     variable: &Variable,
+     descriptors: &[Descriptor],
+     incoming_variables: Option<&[Variable]>,
+     bound: &[Variable],
+     completed: &HashSet<ParticipantRef>,
+ ) -> Option<(LogicalStage, Vec<ParticipantRef>)> {
+-    let bound_set: HashSet<Variable> = bound.iter().cloned().collect();
+-    let mut proposers = Vec::new();
+-
+-    if let Some(incoming_variables) = incoming_variables {
+-        if !completed.contains(&ParticipantRef::Incoming)
+-            && relation_groundable(incoming_variables, &bound_set).contains(variable)
+-        {
+-            proposers.push(ParticipantRef::Incoming);
+-        }
+-    }
+-    proposers.extend(descriptors.iter().filter_map(|descriptor| {
+-        let participant = ParticipantRef::Pattern(descriptor.id);
+-        (!completed.contains(&participant)
+-            && !descriptor.is_or()
+-            && descriptor.groundable(&bound_set).contains(variable))
+-        .then_some(participant)
+-    }));
+-
+-    if !proposers.is_empty() {
+-        let added = vec![variable.clone()];
+-        let target_variables: Vec<Variable> = bound.iter().chain(&added).cloned().collect();
+-        let target_set: HashSet<Variable> = target_variables.iter().cloned().collect();
+-        let mut participants = Vec::new();
+-
+-        // TODO: Could these fully bound checks become partially ground checks?
+-        if let Some(incoming_variables) = incoming_variables {
+-            let participant = ParticipantRef::Incoming;
+-            if !completed.contains(&participant)
+-                && (proposers.contains(&participant)
+-                    || fully_bound(incoming_variables, &target_set))
+-            {
+-                participants.push(participant);
+-            }
+-        }
+-        participants.extend(descriptors.iter().filter_map(|descriptor| {
+-            let participant = ParticipantRef::Pattern(descriptor.id);
+-            (!completed.contains(&participant)
+-                && (proposers.contains(&participant)
+-                    || fully_bound(&descriptor.variables, &target_set)))
+-            .then_some(participant)
+-        }));
+-        let newly_completed = participants
+-            .iter()
+-            .copied()
+-            .filter(|participant| match participant {
+-                ParticipantRef::Incoming => {
+-                    incoming_variables.is_some_and(|variables| fully_bound(variables, &target_set))
+-                }
+-                ParticipantRef::Pattern(id) => descriptors
+-                    .iter()
+-                    .find(|descriptor| descriptor.id == *id)
+-                    .is_some_and(|descriptor| fully_bound(&descriptor.variables, &target_set)),
+-            })
+-            .collect();
+-        Some((
+-            LogicalStage {
+-                added,
+-                proposers,
+-                participants,
+-                target_variables,
+-            },
+-            newly_completed,
+-        ))
+-    } else {
+-        descriptors.iter().find_map(|descriptor| {
+-            let participant = ParticipantRef::Pattern(descriptor.id);
+-            if completed.contains(&participant) || !descriptor.is_or() {
+-                return None;
+-            }
+-            let added = descriptor.groundable(&bound_set);
+-            if !added.contains(variable) {
+-                return None;
+-            }
+-            let target_variables: Vec<Variable> = bound.iter().chain(&added).cloned().collect();
+-            let target_set: HashSet<Variable> = target_variables.iter().cloned().collect();
+-            let mut participants = vec![participant];
+-            let mut newly_completed = vec![participant];
+-
+-            if let Some(incoming_variables) = incoming_variables {
+-                let incoming = ParticipantRef::Incoming;
+-                if !completed.contains(&incoming)
+-                    && relation_can_validate_grouped_or_addition(
+-                        incoming_variables,
+-                        &bound_set,
+-                        &added,
+-                        &target_set,
+-                    )
+-                {
+-                    participants.push(incoming);
+-                    if fully_bound(incoming_variables, &target_set) {
+-                        newly_completed.push(incoming);
+-                    }
+-                }
+-            }
+-            for validator in descriptors {
+-                let validator_participant = ParticipantRef::Pattern(validator.id);
+-                if !(completed.contains(&validator_participant) || validator.is_or()) {
+-                    let can_validate = match &validator.kind {
+-                        DescriptorKind::Relation { .. } => {
+-                            relation_can_validate_grouped_or_addition(
+-                                &validator.variables,
+-                                &bound_set,
+-                                &added,
+-                                &target_set,
+-                            )
+-                        }
+-                        _ => can_validate_grouped_or_addition(
+-                            &validator.groundable(&bound_set),
+-                            &added,
+-                        ),
+-                    };
+-                    if can_validate {
+-                        participants.push(validator_participant);
+-                        if fully_bound(&validator.variables, &target_set) {
+-                            newly_completed.push(validator_participant);
+-                        }
+-                    }
+-                }
+-            }
+-
+-            Some((
+-                LogicalStage {
+-                    target_variables,
+-                    added,
+-                    proposers: vec![participant],
+-                    participants,
+-                },
+-                newly_completed,
+-            ))
+-        })
+-    }
++    Some((Default::default(), vec![])) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn plan_stages(
+     descriptors: &[Descriptor],
+     variable_order: &[Variable],
+     incoming_variables: Option<&[Variable]>,
+ ) -> Result<Vec<LogicalStage>> {
+     let relevant: HashSet<&Variable> = descriptors

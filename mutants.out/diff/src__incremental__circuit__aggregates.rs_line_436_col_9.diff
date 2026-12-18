@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ delete match arm Ok(DataType::String(_)) in comparable_family
+@@ -428,17 +428,17 @@
+     }
+ }
+ 
+ fn comparable_family(encoded: &[u8]) -> u8 {
+     match DataType::decode(encoded) {
+         Ok(DataType::Long(_) | DataType::BigInt(_)) => 1,
+         Ok(DataType::Double(value)) if !value.is_nan() => 1,
+         Ok(DataType::Float(value)) if !value.is_nan() => 1,
+-        Ok(DataType::String(_)) => 2,
++         /* ~ changed by cargo-mutants ~ */
+         Ok(DataType::Boolean(_)) => 3,
+         Ok(DataType::Instant(_)) => 4,
+         _ => u8::MAX,
+     }
+ }
+ 
+ // TODO: The DBSP min/max implementations can only produce values from the left or right side, not an error.
+ // This is the reason we need the family and actual comparison above. We find different families in a

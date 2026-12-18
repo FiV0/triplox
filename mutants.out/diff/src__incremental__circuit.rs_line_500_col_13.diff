@@ -1,0 +1,21 @@
+--- src/incremental/circuit.rs
++++ delete field bloom_false_positive_rate from struct StorageOptions expression in storage_circuit_config
+@@ -492,17 +492,17 @@
+     let storage = CircuitStorageConfig::for_config(
+         StorageConfig {
+             path: storage_path.to_string_lossy().into_owned(),
+             cache: StorageCacheConfig::default(),
+         },
+         StorageOptions {
+             min_storage_bytes: Some(0),
+             // Disable Bloom filters for now to make circuit memory easier to bound.
+-            bloom_false_positive_rate: Some(0.0),
++             /* ~ changed by cargo-mutants ~ */
+             ..StorageOptions::default()
+         },
+     )
+     .map_err(anyhow::Error::from)?;
+ 
+     Ok(CircuitConfig::with_workers(1).with_storage(Some(storage)))
+ }
+ 

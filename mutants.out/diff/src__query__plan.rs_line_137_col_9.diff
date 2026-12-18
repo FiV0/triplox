@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace Descriptor::is_or -> bool with true
+@@ -129,17 +129,17 @@
+                 } else {
+                     missing
+                 }
+             }
+         }
+     }
+ 
+     fn is_or(&self) -> bool {
+-        matches!(self.kind, DescriptorKind::Or { .. })
++        true /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[derive(Clone, Debug, PartialEq)]
+ enum DescriptorKind {
+     Triple(Pattern),
+     Relation {
+         rows: Vec<Vec<DataType>>,

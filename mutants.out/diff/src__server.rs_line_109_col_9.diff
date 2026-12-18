@@ -1,0 +1,34 @@
+--- src/server.rs
++++ replace <impl IntoResponse for ApiError>::into_response -> Response with Default::default()
+@@ -101,30 +101,17 @@
+             ApiError::new(StatusCode::CONFLICT, ErrorCode::TxNotIndexed, message)
+         }
+         _ => ApiError::internal(ErrorCode::InternalError, message),
+     }
+ }
+ 
+ impl IntoResponse for ApiError {
+     fn into_response(self) -> Response {
+-        let body = encode_error_body(&ErrorResponseBody {
+-            severity: SEVERITY_ERROR,
+-            code: self.code.as_u16(),
+-            message: self.message,
+-            detail: None,
+-            hint: None,
+-        })
+-        .expect("ErrorResponseBody encoding is infallible for fixed inputs");
+-        (
+-            self.status,
+-            [(axum::http::header::CONTENT_TYPE, CONTENT_TYPE)],
+-            body,
+-        )
+-            .into_response()
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ // ---------------------------------------------------------------------------
+ // Route handlers
+ // ---------------------------------------------------------------------------
+ 
+ async fn open_db<L: TxLog + 'static>(

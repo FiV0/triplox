@@ -1,0 +1,31 @@
+--- src/query/plan.rs
++++ replace value_term -> Result<TripleTerm> with Ok(Default::default())
+@@ -344,27 +344,17 @@
+             non_value_place_to_datatype(place)
+                 .map(encoded_term)
+                 .ok_or_else(|| anyhow::anyhow!("Unsupported triple entity term: {place:?}"))
+         }
+     }
+ }
+ 
+ fn value_term(place: &PatternValuePlace) -> Result<TripleTerm> {
+-    match place {
+-        PatternValuePlace::Variable(variable) => Ok(TripleTerm::Variable(variable.clone())),
+-        PatternValuePlace::Placeholder => {
+-            bail!("Triple value placeholders are not executable")
+-        }
+-        PatternValuePlace::EntidOrInteger(_)
+-        | PatternValuePlace::IdentOrKeyword(_)
+-        | PatternValuePlace::Constant(_) => value_place_to_datatype(place)
+-            .map(encoded_term)
+-            .ok_or_else(|| anyhow::anyhow!("Unsupported triple value term: {place:?}")),
+-    }
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ impl LogicalDescriptor {
+     fn materialize<D, M>(&self, db: Arc<DB<D, M>>) -> Result<Arc<dyn ExecPattern>>
+     where
+         D: DbReadOps + Send + Sync + 'static,
+         M: DbMetadataOps + Send + Sync + 'static,
+     {

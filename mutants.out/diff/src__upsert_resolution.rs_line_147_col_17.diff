@@ -1,0 +1,28 @@
+--- src/upsert_resolution.rs
++++ delete match arm (IdOrTempId::Id(entity), ValueWithTempIds::Data(value)) in Generation::from
+@@ -139,24 +139,17 @@
+                 }
+                 (IdOrTempId::TempId(t1), ValueWithTempIds::TempRef(t2))
+                     if d.op == DatomOp::Assert && identity =>
+                 {
+                     generation
+                         .upserts_ev
+                         .push(UpsertEV(t1.clone(), attr_eid, t2.clone()));
+                 }
+-                (IdOrTempId::Id(entity), ValueWithTempIds::Data(value)) => {
+-                    inert.push(Datom {
+-                        entity: *entity,
+-                        attribute: d.attribute,
+-                        value: value.clone(),
+-                        op: d.op,
+-                    });
+-                }
++                 /* ~ changed by cargo-mutants ~ */
+                 // Retracts, non-identity tempid asserts, and `(Id, TempRef)` — all still
+                 // reference a tempid that needs later allocation or substitution.
+                 _ => generation.allocations.push(d),
+             }
+         }
+ 
+         Ok((generation, inert))
+     }

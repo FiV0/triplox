@@ -1,0 +1,83 @@
+--- src/query/patterns/triple.rs
++++ replace <impl ExecPattern for TriplePattern<D, M>>::count -> Result<()> with Ok(())
+@@ -508,79 +508,17 @@
+ 
+     // NOTE: planning never introduces more than one variable for a TriplePattern.
+     fn count(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         proposals: &mut [Proposal],
+     ) -> Result<()> {
+-        ensure!(
+-            proposals.len() == input.rows.len(),
+-            "Triple pattern {} received {} proposals for {} input rows",
+-            self.id,
+-            proposals.len(),
+-            input.rows.len()
+-        );
+-        ensure!(
+-            added.len() == 1,
+-            "Triple pattern {} can count exactly one variable, got {added:?}",
+-            self.id
+-        );
+-        let Some(position) = self.position_for_variable(&added[0]) else {
+-            let added = &added[0];
+-            let vars = &self.variables;
+-            bail!("Triple pattern can only count variables it can propose. Received {added}, variables {vars:?}")
+-        };
+-        if input.rows.is_empty() {
+-            return Ok(());
+-        }
+-
+-        let other = match position {
+-            TriplePosition::Entity => &self.value,
+-            TriplePosition::Value => &self.entity,
+-        };
+-        let other_resolved = match other {
+-            TripleTerm::Variable(variable) => input.column_indexes.contains_key(variable),
+-            TripleTerm::Constant(_) => true,
+-        };
+-        let index_type = Self::index_type(position, other_resolved);
+-        let base_prefix = self.base_prefix(index_type)?;
+-
+-        if let Some(other_var) = other.variable() {
+-            // 1 variable already bound
+-            if input.variables.contains(other_var) {
+-                let index = input.column_index(other_var)?;
+-                for (row_index, row) in input.rows.iter().enumerate() {
+-                    let mut prefix = base_prefix.clone();
+-                    prefix.extend_from_slice(&row[index]);
+-                    let count = self.estimate_count(&prefix)?;
+-                    proposals[row_index].consider(self.id, count);
+-                }
+-            // nothing bound
+-            } else {
+-                let count = self.estimate_count(&base_prefix)?;
+-                for proposal in proposals {
+-                    proposal.consider(self.id, count);
+-                }
+-            }
+-        // other is a constant
+-        } else {
+-            let mut prefix = base_prefix.clone();
+-            let constant = match other {
+-                TripleTerm::Constant(bytes) => bytes,
+-                TripleTerm::Variable(_) => unreachable!(),
+-            };
+-            prefix.extend_from_slice(constant);
+-            let count = self.estimate_count(&prefix)?;
+-            for proposal in proposals {
+-                proposal.consider(self.id, count);
+-            }
+-        }
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {

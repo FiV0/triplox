@@ -1,0 +1,21 @@
+--- src/node.rs
++++ delete ! in Node<FileLog>::remote_node_with_incremental
+@@ -232,17 +232,17 @@
+     pub async fn remote_node_with_incremental(
+         storage: &RemoteStorageConfig,
+         log_path: &Path,
+         incremental_config: IncrementalConfig,
+     ) -> Result<Self, Error> {
+         let indexer_runtime = IndexerRuntime::start().await?;
+         if let Some(parent) = log_path
+             .parent()
+-            .filter(|path| !path.as_os_str().is_empty())
++            .filter(|path|  /* ~ changed by cargo-mutants ~ */path.as_os_str().is_empty())
+         {
+             std::fs::create_dir_all(parent)?;
+         }
+         std::fs::create_dir_all(&storage.cache_path)?;
+         let slate = remote_slate(storage, &indexer_runtime.handle).await?;
+         Self::from_slate_and_log(
+             slate,
+             log_path,

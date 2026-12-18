@@ -1,0 +1,23 @@
+--- src/query.rs
++++ delete match arm edn::query::FnArg::IdentOrKeyword(ref kw) in convert_fn_arg
+@@ -252,19 +252,17 @@
+         op_name,
+         args.len()
+     ))
+ }
+ fn convert_fn_arg(arg: &edn::query::FnArg) -> Result<Expr, Error> {
+     match arg {
+         edn::query::FnArg::Variable(v) => Ok(Expr::Variable(v.clone())),
+         edn::query::FnArg::EntidOrInteger(i) => Ok(Expr::Literal(DataType::Long(*i))),
+-        edn::query::FnArg::IdentOrKeyword(ref kw) => {
+-            Ok(Expr::Literal(DataType::Keyword((*kw).clone())))
+-        }
++         /* ~ changed by cargo-mutants ~ */
+         edn::query::FnArg::Constant(ref c) => non_integer_constant_to_datatype(c)
+             .map(Expr::Literal)
+             .ok_or_else(|| anyhow::anyhow!("Cannot convert constant to DataType")),
+         edn::query::FnArg::SExpr(ref func, ref args) => convert_sexpr(func.0.as_str(), args),
+         _ => Err(anyhow::anyhow!("Unsupported fn arg type")),
+     }
+ }
+ 

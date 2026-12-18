@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace - with + in TriplePattern<D, M>::attr_var_pair_iterator
+@@ -158,17 +158,17 @@
+     fn attr_var_pair_iterator(&self, index_type: IndexType) -> Result<Box<dyn Index>> {
+         ensure!(
+             matches!(index_type, IndexType::AEV | IndexType::AVE),
+             "Pair iterator requires an AEV or AVE index"
+         );
+         let prefix = Bytes::from(self.base_prefix(index_type)?);
+         let prefix_len = prefix.len();
+         let extractor: Extractor =
+-            Box::new(move |key| key.slice(prefix_len..key.len() - codec::TX_EID_OP_SUFFIX));
++            Box::new(move |key| key.slice(prefix_len..key.len() + /* ~ changed by cargo-mutants ~ */ codec::TX_EID_OP_SUFFIX));
+         self.create_iterator(prefix, index_type, extractor)
+     }
+ 
+     fn candidate_extensions(
+         &self,
+         input: &BindingBag,
+         position: TriplePosition,
+     ) -> Result<Vec<Vec<BindingRow>>> {

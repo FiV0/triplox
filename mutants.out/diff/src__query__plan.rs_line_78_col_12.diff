@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in branch_derives
+@@ -70,17 +70,17 @@
+     let mut bound = initial_bound.clone();
+     loop {
+         let mut changed = false;
+         for descriptor in descriptors {
+             for variable in descriptor.groundable(&bound) {
+                 changed |= bound.insert(variable);
+             }
+         }
+-        if !changed {
++        if  /* ~ changed by cargo-mutants ~ */changed {
+             break;
+         }
+     }
+     required.iter().all(|variable| bound.contains(variable))
+ }
+ 
+ impl Descriptor {
+     fn groundable(&self, bound: &HashSet<Variable>) -> Vec<Variable> {

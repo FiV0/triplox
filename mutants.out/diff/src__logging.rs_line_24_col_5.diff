@@ -1,0 +1,24 @@
+--- src/logging.rs
++++ replace env_filter -> EnvFilter with Default::default()
+@@ -16,20 +16,17 @@
+         .with_thread_names(true) // Show thread names
+         .with_file(true) // Show file names
+         .with_line_number(true) // Show line numbers
+         .with_target(false) // Hide target
+         .try_init();
+ }
+ 
+ fn env_filter(default_directive: Option<&str>) -> EnvFilter {
+-    env_filter_from_directives(
+-        &std::env::var(EnvFilter::DEFAULT_ENV).unwrap_or_default(),
+-        default_directive,
+-    )
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn env_filter_from_directives(directives: &str, default_directive: Option<&str>) -> EnvFilter {
+     let mut builder = EnvFilter::builder();
+     if let Some(default_directive) = default_directive {
+         builder = builder.with_default_directive(
+             default_directive
+                 .parse()

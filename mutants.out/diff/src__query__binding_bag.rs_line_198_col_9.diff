@@ -1,0 +1,27 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::joined_row -> BindingRow with Default::default()
+@@ -190,23 +190,17 @@
+         indexes.iter().map(|index| row[*index].clone()).collect()
+     }
+ 
+     fn joined_row(
+         left_row: &BindingRow,
+         right_row: &BindingRow,
+         right_only_indexes: &[usize],
+     ) -> BindingRow {
+-        let mut row = left_row.clone();
+-        row.extend(
+-            right_only_indexes
+-                .iter()
+-                .map(|index| right_row[*index].clone()),
+-        );
+-        row
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn natural_join(&self, other: &Self) -> Result<Self> {
+         let shared_variables = self.shared_variables(other);
+         let right_only_indexes: Vec<usize> = other
+             .variables
+             .iter()
+             .enumerate()

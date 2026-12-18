@@ -1,0 +1,67 @@
+--- src/query/plan.rs
++++ replace Descriptor::groundable -> Vec<Variable> with vec![]
+@@ -79,63 +79,17 @@
+             break;
+         }
+     }
+     required.iter().all(|variable| bound.contains(variable))
+ }
+ 
+ impl Descriptor {
+     fn groundable(&self, bound: &HashSet<Variable>) -> Vec<Variable> {
+-        match &self.kind {
+-            DescriptorKind::Triple(_) => self
+-                .variables
+-                .iter()
+-                .filter(|variable| !bound.contains(*variable))
+-                .cloned()
+-                .collect(),
+-            DescriptorKind::Relation { .. } => relation_groundable(&self.variables, bound),
+-            DescriptorKind::Predicate { .. } | DescriptorKind::Not { .. } => Vec::new(),
+-            DescriptorKind::Function {
+-                input_variables,
+-                output,
+-                ..
+-            } => {
+-                if !bound.contains(output)
+-                    && input_variables
+-                        .iter()
+-                        .all(|variable| bound.contains(variable))
+-                {
+-                    vec![output.clone()]
+-                } else {
+-                    Vec::new()
+-                }
+-            }
+-            DescriptorKind::Or { branches } => {
+-                let missing: Vec<Variable> = self
+-                    .variables
+-                    .iter()
+-                    .filter(|variable| !bound.contains(*variable))
+-                    .cloned()
+-                    .collect();
+-                let incoming = bound
+-                    .iter()
+-                    .filter(|variable| self.variables.contains(variable))
+-                    .cloned()
+-                    .collect();
+-                if missing.is_empty()
+-                    || !branches
+-                        .iter()
+-                        .all(|branch| branch_derives(branch, &incoming, &missing))
+-                {
+-                    Vec::new()
+-                } else {
+-                    missing
+-                }
+-            }
+-        }
++        vec![] /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn is_or(&self) -> bool {
+         matches!(self.kind, DescriptorKind::Or { .. })
+     }
+ }
+ 
+ #[derive(Clone, Debug, PartialEq)]

@@ -1,0 +1,33 @@
+--- src/memory_log.rs
++++ replace <impl TxLog for MemoryLog>::ensure_bootstrap_record -> Result<()> with Ok(())
+@@ -32,29 +32,17 @@
+             state: RwLock::new(MemoryLogState { txs: vec![], clock }),
+             tx_sender: broadcast::channel(capacity).0,
+         }
+     }
+ }
+ 
+ impl TxLog for MemoryLog {
+     async fn ensure_bootstrap_record(&self) -> Result<()> {
+-        let bootstrap_record = BOOTSTRAP_RECORD.clone();
+-        let mut state = self.state.write().await;
+-        match state.txs.first() {
+-            Some(record) if record == &bootstrap_record => Ok(()),
+-            Some(record) => Err(anyhow::anyhow!(
+-                "memory log starts with non-bootstrap record {:?}",
+-                record.tx_key
+-            )),
+-            None => {
+-                state.txs.push(bootstrap_record);
+-                Ok(())
+-            }
+-        }
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl TxLogReader for MemoryLog {
+     async fn read_txs_after(&self, after_tx_id: Option<TxId>, limit: u16) -> Result<Vec<Record>> {
+         let state = self.state.read().await;
+         let start = match after_tx_id {
+             None => 0,

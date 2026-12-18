@@ -1,0 +1,21 @@
+--- src/bootstrap.rs
++++ replace + with - in scan_partition_counters
+@@ -55,17 +55,17 @@
+                 &kv.key[codec::CODEC_LENGTH..codec::CODEC_LENGTH + codec::ENTITY_LENGTH];
+             let eid = match codec::decode_datatype(&mut cursor)
+                 .context("Failed to decode entity ID from EAV key")?
+             {
+                 crate::ops::DataType::Long(id) => id,
+                 other => bail!("Expected Long entity ID in EAV key, got {:?}", other),
+             };
+             let counter = extract_counter(eid);
+-            pm.insert(partition, counter + 1);
++            pm.insert(partition, counter - /* ~ changed by cargo-mutants ~ */ 1);
+         }
+     }
+ 
+     // Reserve space for future bootstrap entities
+     if let Some(db_counter) = pm.get_mut(&crate::partition::DB_PARTITION) {
+         if *db_counter < DB_PARTITION_COUNTER_FLOOR {
+             *db_counter = DB_PARTITION_COUNTER_FLOOR;
+         }

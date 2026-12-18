@@ -1,0 +1,25 @@
+--- src/incremental/worker.rs
++++ replace StopSignal::terminate with ()
+@@ -124,21 +124,17 @@
+         Self {
+             token,
+             terminal: Mutex::new(Some(terminal)),
+         }
+     }
+ 
+     // Sends the reason before it cancels, so a worker that sees the stop can read the reason.
+     pub fn terminate(&self, reason: Option<Termination>) {
+-        let mut terminal = self.terminal.lock().unwrap();
+-        if let (Some(sender), Some(reason)) = (terminal.take(), reason) {
+-            let _ = sender.send(reason);
+-        }
+-        self.token.cancel();
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ pub(super) struct Completion {
+     pub handle: IncrementalQueryHandle,
+     pub cleanup: Result<()>,
+ }
+ 

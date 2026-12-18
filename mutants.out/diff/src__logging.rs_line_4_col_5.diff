@@ -1,0 +1,16 @@
+--- src/logging.rs
++++ replace init with ()
+@@ -1,12 +1,12 @@
+ use tracing_subscriber::EnvFilter;
+ 
+ pub fn init() {
+-    init_with_default_directive(None);
++    () /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ pub fn init_with_default_info() {
+     init_with_default_directive(Some("info"));
+ }
+ 
+ fn init_with_default_directive(default_directive: Option<&str>) {
+     // Initialize tracing subscriber only once

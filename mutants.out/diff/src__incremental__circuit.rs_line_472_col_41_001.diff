@@ -1,0 +1,21 @@
+--- src/incremental/circuit.rs
++++ replace > with <
+@@ -464,17 +464,17 @@
+         .collect()
+ }
+ 
+ // The runtime pool's process RSS budget, based on capacity rather than free memory.
+ pub(super) static MAX_RSS_BYTES: LazyLock<Option<u64>> = LazyLock::new(|| {
+     let mut system = sysinfo::System::new();
+     system.refresh_memory();
+     let total_memory = system.total_memory();
+-    let cgroup_memory = if total_memory > 0 {
++    let cgroup_memory = if total_memory < /* ~ changed by cargo-mutants ~ */ 0 {
+         system.cgroup_limits().map(|limits| limits.total_memory)
+     } else {
+         None
+     };
+     let budget = rss_budget(total_memory, cgroup_memory);
+     if let Some(bytes) = budget {
+         tracing::info!(bytes, "DBSP process RSS budget");
+     } else {

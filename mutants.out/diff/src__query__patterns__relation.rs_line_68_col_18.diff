@@ -1,0 +1,21 @@
+--- src/query/patterns/relation.rs
++++ replace == with != in RelationPattern::count_extensions
+@@ -60,17 +60,17 @@
+         input_row: &BindingRow,
+         prefix_indexes: &[usize],
+     ) -> Option<&TrieNode<Bytes>> {
+         self.trie
+             .node(prefix_indexes.iter().map(|&index| &input_row[index]))
+     }
+ 
+     fn count_extensions(node: &TrieNode<Bytes>, depth: usize) -> usize {
+-        if depth == 0 {
++        if depth != /* ~ changed by cargo-mutants ~ */ 0 {
+             return 1;
+         }
+         node.children()
+             .map(|(_, child)| Self::count_extensions(child, depth - 1))
+             .sum()
+     }
+ 
+     fn add_extensions(

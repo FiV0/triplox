@@ -1,0 +1,26 @@
+--- src/query/patterns/triple.rs
++++ replace TriplePattern<D, M>::index_type -> IndexType with Default::default()
+@@ -95,22 +95,17 @@
+         } else if self.value.variable() == Some(variable) {
+             Some(TriplePosition::Value)
+         } else {
+             None
+         }
+     }
+ 
+     fn index_type(position: TriplePosition, other_resolved: bool) -> IndexType {
+-        match (position, other_resolved) {
+-            (TriplePosition::Entity, false) => IndexType::AE,
+-            (TriplePosition::Entity, true) => IndexType::AVE,
+-            (TriplePosition::Value, false) => IndexType::AV,
+-            (TriplePosition::Value, true) => IndexType::AEV,
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn estimate_count(&self, prefix: &[u8]) -> Result<usize> {
+         let count = self
+             .db
+             .handle()
+             .block_on(self.db.range_stats().estimate_key_count_with_prefix(prefix))?;
+         Ok(usize::try_from(count)?)

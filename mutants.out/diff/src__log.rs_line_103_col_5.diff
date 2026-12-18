@@ -1,0 +1,77 @@
+--- src/log.rs
++++ replace subscribe_on -> CancellationToken with Default::default()
+@@ -95,73 +95,17 @@
+ 
+ // Runs the subscriber loop as a task on `runtime`.
+ pub(crate) async fn subscribe_on<L: TxLogReader, S: Subscriber + 'static>(
+     runtime: &Handle,
+     log: Arc<L>,
+     after_tx_id: Option<TxId>,
+     subscriber: Arc<tokio::sync::RwLock<S>>,
+ ) -> CancellationToken {
+-    let mut tx_receiver = log.subscribe_txs().await;
+-
+-    let token = CancellationToken::new();
+-    let task_token = token.clone();
+-
+-    runtime.spawn(async move {
+-        let mut last_tx_id = after_tx_id;
+-        info!("Starting subscriber, after tx id: {:?}", last_tx_id);
+-
+-        // Catch-up phase: read historical transactions after last_tx_id
+-        catch_up_transactions(
+-            log.as_ref(),
+-            &mut last_tx_id,
+-            &subscriber,
+-            None,
+-            &task_token,
+-        )
+-        .await;
+-
+-        // Live updates phase
+-        loop {
+-            tokio::select! {
+-                _ = task_token.cancelled() => break,
+-                result = tx_receiver.recv() => {
+-                    match result {
+-                        Ok(record) => {
+-                            let already_seen = last_tx_id.is_some_and(|id| record.tx_key.tx_id <= id);
+-                            if !already_seen {
+-                                trace!("Processed live tx {}", record.tx_key.tx_id);
+-                                last_tx_id = Some(record.tx_key.tx_id);
+-                                subscriber.write().await.accept(record).await;
+-                            }
+-                        },
+-                        Err(broadcast::error::RecvError::Lagged(missed)) => {
+-                            info!("Subscriber lagged by {} records; catching up from log", missed);
+-                            catch_up_transactions(
+-                                log.as_ref(),
+-                                &mut last_tx_id,
+-                                &subscriber,
+-                                Some(missed),
+-                                &task_token,
+-                            )
+-                            .await;
+-                        },
+-                        Err(broadcast::error::RecvError::Closed) => {
+-                            warn!("Log closed, subscriber was running");
+-                            break;
+-                        },
+-                    }
+-                }
+-            }
+-        }
+-
+-        info!("Stopping subscriber thread");
+-    });
+-
+-    token
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[cfg(test)]
+ pub(crate) async fn subscribe<L: TxLogReader, S: Subscriber + 'static>(
+     log: Arc<L>,
+     after_tx_id: Option<TxId>,
+     subscriber: Arc<tokio::sync::RwLock<S>>,
+ ) -> CancellationToken {

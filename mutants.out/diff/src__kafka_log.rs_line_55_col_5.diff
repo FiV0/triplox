@@ -1,0 +1,34 @@
+--- src/kafka_log.rs
++++ replace validate_infinite_retention_config -> Result<()> with Ok(())
+@@ -47,30 +47,17 @@
+             MESSAGE_TIMESTAMP_TYPE_CONFIG,
+             LOG_APPEND_TIME
+         ),
+     }
+ }
+ 
+ // Kafka's default 7-day retention would silently delete tx log history.
+ fn validate_infinite_retention_config(topic: &str, key: &str, value: Option<&str>) -> Result<()> {
+-    match value {
+-        Some("-1") => Ok(()),
+-        Some(other) => bail!(
+-            "Kafka topic {} must set {}=-1 to retain the full tx log, got {}",
+-            topic,
+-            key,
+-            other
+-        ),
+-        None => bail!(
+-            "Kafka topic {} must expose {}=-1 to retain the full tx log",
+-            topic,
+-            key
+-        ),
+-    }
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ async fn ensure_tx_log_topic(bootstrap_servers: &str, topic: &str) -> Result<()> {
+     let admin_client: AdminClient<DefaultClientContext> = ClientConfig::new()
+         .set("bootstrap.servers", bootstrap_servers)
+         .create()
+         .context("Failed to create Kafka admin client")?;
+ 

@@ -1,0 +1,39 @@
+--- src/query/plan.rs
++++ replace LogicalStage::materialize -> Result<Stage> with Ok(Default::default())
+@@ -446,35 +446,17 @@
+             .collect())
+     }
+ 
+     fn materialize(
+         &self,
+         patterns: &HashMap<PatternId, Arc<dyn ExecPattern>>,
+         incoming: Option<&Arc<dyn ExecPattern>>,
+     ) -> Result<Stage> {
+-        let participants = self
+-            .participants
+-            .iter()
+-            .map(|participant| match participant {
+-                ParticipantRef::Pattern(id) => patterns
+-                    .get(id)
+-                    .cloned()
+-                    .ok_or_else(|| anyhow::anyhow!("Unknown logical stage pattern id {id}")),
+-                ParticipantRef::Incoming => incoming
+-                    .cloned()
+-                    .ok_or_else(|| anyhow::anyhow!("Root logical stage cannot contain Incoming")),
+-            })
+-            .collect::<Result<Vec<_>>>()?;
+-        Stage::new(
+-            self.added.clone(),
+-            participants,
+-            self.proposer_positions()?,
+-            self.target_variables.clone(),
+-        )
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl LogicalPlan {
+     pub(crate) fn incoming_variables(&self) -> Option<&[Variable]> {
+         self.incoming_variables.as_deref()
+     }
+ 

@@ -1,0 +1,24 @@
+--- src/schema.rs
++++ replace Cardinality::entity_id -> i64 with 0
+@@ -292,20 +292,17 @@
+             DB_CARDINALITY_ONE => Ok(Cardinality::One),
+             DB_CARDINALITY_MANY => Ok(Cardinality::Many),
+             _ => Err(anyhow::anyhow!("Unknown cardinality entity ID: {}", id)),
+         }
+     }
+ 
+     /// Map a Cardinality to its entity ID.
+     pub fn entity_id(&self) -> i64 {
+-        match self {
+-            Cardinality::One => DB_CARDINALITY_ONE,
+-            Cardinality::Many => DB_CARDINALITY_MANY,
+-        }
++        0 /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+ pub enum Unique {
+     Value,
+     Identity,
+ }

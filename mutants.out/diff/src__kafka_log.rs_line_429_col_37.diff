@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace + with - in <impl TxLogWriter for KafkaLog>::append_tx
+@@ -421,17 +421,17 @@
+ }
+ 
+ impl TxLogWriter for KafkaLog {
+     async fn append_tx(&self, record: Vec<u8>) -> Result<TxKey> {
+         let delivery = self.produce(&record).await?;
+         let tx_key =
+             delivery_to_tx_key(&delivery).context("Failed to read Kafka delivery timestamp")?;
+         self.next_offset
+-            .fetch_max(tx_key.tx_id + 1, Ordering::Release);
++            .fetch_max(tx_key.tx_id - /* ~ changed by cargo-mutants ~ */ 1, Ordering::Release);
+ 
+         Ok(tx_key)
+     }
+ }
+ 
+ impl TxLog for KafkaLog {
+     async fn ensure_bootstrap_record(&self) -> Result<()> {
+         let bootstrap_record = BOOTSTRAP_RECORD.clone();

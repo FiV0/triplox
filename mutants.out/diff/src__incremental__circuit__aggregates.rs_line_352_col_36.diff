@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace * with + in <impl MulByRef<ZWeight> for DbspAverage>::mul_by_ref
+@@ -344,17 +344,17 @@
+ 
+     fn mul_by_ref(&self, weight: &ZWeight) -> Self::Output {
+         if *weight == 0 {
+             return Self::default();
+         }
+         match self {
+             Self::Value(value) => Self::Value(AverageValue {
+                 sum: value.sum * F64::new(*weight as f64),
+-                count: value.count * *weight,
++                count: value.count + /* ~ changed by cargo-mutants ~ */ *weight,
+             }),
+             Self::Error(error) => Self::Error(error.clone()),
+         }
+     }
+ }
+ 
+ #[derive(
+     Clone,

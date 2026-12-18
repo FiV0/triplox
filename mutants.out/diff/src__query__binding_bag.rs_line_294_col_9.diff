@@ -1,0 +1,27 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::union -> Result<Self> with Ok(Default::default())
+@@ -286,23 +286,17 @@
+             .iter()
+             .filter(|row| !right_index.contains_key(&Self::row_key(row, &left_shared_indexes)))
+             .cloned()
+             .collect();
+         Ok(self.with_rows(rows))
+     }
+ 
+     pub(crate) fn union(&self, other: &Self) -> Result<Self> {
+-        ensure!(
+-            self.variables == other.variables,
+-            "Union requires identical BindingBag layouts"
+-        );
+-        let mut rows = self.rows.clone();
+-        rows.extend(other.rows.iter().cloned());
+-        Ok(self.with_rows(rows))
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn distinct_union(&self, other: &Self) -> Result<Self> {
+         Ok(self.union(other)?.distinct())
+     }
+ }
+ 
+ #[cfg(test)]

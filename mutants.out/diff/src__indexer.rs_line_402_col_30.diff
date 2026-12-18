@@ -1,0 +1,21 @@
+--- src/indexer.rs
++++ replace || with && in Indexer::finalize_datoms_for_commit
+@@ -394,17 +394,17 @@
+ 
+             // TODO: this attribute lookup is done twice. Here and in the final loop. Refactor
+             let (attribute_id, attr) = self
+                 .metadata
+                 .schema
+                 .get_attribute(&datom.attribute)
+                 .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+ 
+-            if attr.multival || !self.metadata.partition_map.contains_entid(datom.entity) {
++            if attr.multival && /* ~ changed by cargo-mutants ~ */ !self.metadata.partition_map.contains_entid(datom.entity) {
+                 continue;
+             }
+ 
+             let entity_id_bytes = DataType::Long(datom.entity).encode();
+             let attr_id_bytes = encode_i64_bytes(attribute_id);
+             let eav_prefix = concat_bytes(&[&[codec::EAV], &entity_id_bytes, &attr_id_bytes]);
+             eav_prefixes.insert(eav_prefix, (datom.entity, attribute_id));
+         }

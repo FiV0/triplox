@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ delete field double from struct SumValue expression in DbspSum::from_encoded
+@@ -145,17 +145,17 @@
+             return Self::Error(AggregateError::SumNonNumeric);
+         };
+         match NumericValue::from_aggregate(&value) {
+             Ok(NumericValue::Long(value)) => Self::Value(SumValue {
+                 long: value as i128,
+                 ..SumValue::default()
+             }),
+             Ok(NumericValue::Double(value)) => Self::Value(SumValue {
+-                double: F64::new(value),
++                 /* ~ changed by cargo-mutants ~ */
+                 non_long_count: 1,
+                 ..SumValue::default()
+             }),
+             Err(_) => Self::Error(AggregateError::SumNonNumeric),
+         }
+     }
+ 
+     fn encode_result(&self) -> AggregateOutput {

@@ -1,0 +1,81 @@
+--- src/main.rs
++++ replace run_server -> Result<()> with Ok(())
+@@ -19,77 +19,17 @@
+     Ok(config)
+ }
+ 
+ async fn run_server(
+     bind_addr: String,
+     resolved: NodeConfig,
+     incremental: IncrementalConfig,
+ ) -> Result<()> {
+-    let token = CancellationToken::new();
+-    let shutdown_token = token.clone();
+-
+-    tokio::spawn(async move {
+-        let ctrl_c = tokio::signal::ctrl_c();
+-
+-        #[cfg(unix)]
+-        {
+-            use tokio::signal::unix::{signal, SignalKind};
+-            let mut sigterm =
+-                signal(SignalKind::terminate()).expect("failed to install SIGTERM handler");
+-            tokio::select! {
+-                _ = ctrl_c => info!("SIGINT received, shutting down..."),
+-                _ = sigterm.recv() => info!("SIGTERM received, shutting down..."),
+-            }
+-        }
+-
+-        #[cfg(not(unix))]
+-        {
+-            ctrl_c.await.ok();
+-            info!("Ctrl+C received, shutting down...");
+-        }
+-
+-        shutdown_token.cancel();
+-    });
+-
+-    match resolved {
+-        NodeConfig::Dev => {
+-            let server = DevServer::with_incremental(incremental);
+-            server.listen(&bind_addr, token).await
+-        }
+-        NodeConfig::Memory => {
+-            let node = Arc::new(Node::memory_node_with_incremental(incremental).await);
+-            let server = Server::new(node);
+-            server.listen(&bind_addr, token).await
+-        }
+-        NodeConfig::Local {
+-            storage_path,
+-            log_path,
+-        } => {
+-            let node = Arc::new(
+-                Node::local_node_with_incremental(&storage_path, &log_path, incremental).await?,
+-            );
+-            let server = Server::new(node);
+-            server.listen(&bind_addr, token).await
+-        }
+-        NodeConfig::Remote { storage, log_path } => {
+-            let node = Arc::new(
+-                Node::remote_node_with_incremental(&storage, &log_path, incremental).await?,
+-            );
+-            let server = Server::new(node);
+-            server.listen(&bind_addr, token).await
+-        }
+-        #[cfg(feature = "kafka")]
+-        NodeConfig::Kafka { storage, log } => {
+-            let node =
+-                Arc::new(Node::kafka_node_with_incremental(&storage, &log, incremental).await?);
+-            let server = Server::new(node);
+-            server.listen(&bind_addr, token).await
+-        }
+-    }
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ async fn run() -> Result<()> {
+     triplox::logging::init_with_default_info();
+ 
+     let config = load_config()?;
+     let bind_addr = format!("{}:{}", config.server.host, config.server.port);
+     let incremental = config.incremental;

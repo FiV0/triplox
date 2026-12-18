@@ -1,0 +1,35 @@
+--- src/query/patterns/triple.rs
++++ delete match arm (TripleTerm::Constant(entity), TripleTerm::Constant(value)) in TriplePattern<D, M>::validate
+@@ -266,31 +266,17 @@
+             self.id
+         );
+         if input.rows.is_empty() {
+             return input.select_rows(&Vec::new());
+         }
+ 
+         let matches = match (&self.entity, &self.value) {
+             // Constant entity, constant value.
+-            (TripleTerm::Constant(entity), TripleTerm::Constant(value)) => {
+-                let mut prefix = self.base_prefix(IndexType::AEV)?;
+-                prefix.extend_from_slice(entity);
+-                let extractor: Extractor =
+-                    Box::new(move |key| make_extractor(2, IndexType::AEV)(key));
+-                let mut iterator =
+-                    self.create_iterator(Bytes::from(prefix), IndexType::AEV, extractor)?;
+-                let has_match = if iterator.has_next() {
+-                    iterator.seek(value.clone())?;
+-                    iterator.get_value()?.as_ref() == Some(value)
+-                } else {
+-                    false
+-                };
+-                vec![has_match; input.rows.len()]
+-            }
++             /* ~ changed by cargo-mutants ~ */
+ 
+             // Bound entity variable, constant value.
+             (TripleTerm::Variable(entity_var), TripleTerm::Constant(value))
+                 if is_bound(entity_var) =>
+             {
+                 let mut groups = BTreeMap::new();
+                 let entity_index = input.column_index(entity_var)?;
+                 for (row_index, row) in input.rows.iter().enumerate() {

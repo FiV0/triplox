@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace && with || in proposing_stage_for
+@@ -591,17 +591,17 @@
+     bound: &[Variable],
+     completed: &HashSet<ParticipantRef>,
+ ) -> Option<(LogicalStage, Vec<ParticipantRef>)> {
+     let bound_set: HashSet<Variable> = bound.iter().cloned().collect();
+     let mut proposers = Vec::new();
+ 
+     if let Some(incoming_variables) = incoming_variables {
+         if !completed.contains(&ParticipantRef::Incoming)
+-            && relation_groundable(incoming_variables, &bound_set).contains(variable)
++            || /* ~ changed by cargo-mutants ~ */ relation_groundable(incoming_variables, &bound_set).contains(variable)
+         {
+             proposers.push(ParticipantRef::Incoming);
+         }
+     }
+     proposers.extend(descriptors.iter().filter_map(|descriptor| {
+         let participant = ParticipantRef::Pattern(descriptor.id);
+         (!completed.contains(&participant)
+             && !descriptor.is_or()

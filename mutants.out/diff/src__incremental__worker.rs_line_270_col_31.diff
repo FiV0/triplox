@@ -1,0 +1,21 @@
+--- src/incremental/worker.rs
++++ replace match guard error.kind() == ErrorKind::NotFound with false in Worker<C>::run
+@@ -262,17 +262,17 @@
+         stop.terminate(None);
+         drop(inbox);
+         drop(sender);
+         // Circuit destruction waits on the pool, so it runs on a blocking thread before storage removal.
+         let cleanup = tokio::task::spawn_blocking(move || {
+             drop(circuit);
+             match std::fs::remove_dir_all(&storage_path) {
+                 Ok(()) => Ok(()),
+-                Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
++                Err(error) if false /* ~ changed by cargo-mutants ~ */ => Ok(()),
+                 Err(error) => Err(error).with_context(|| {
+                     format!(
+                         "Failed to remove incremental query storage {}",
+                         storage_path.display()
+                     )
+                 }),
+             }
+         })

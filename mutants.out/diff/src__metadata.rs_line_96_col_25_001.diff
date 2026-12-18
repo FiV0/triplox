@@ -1,0 +1,21 @@
+--- src/metadata.rs
++++ replace += with *= in Metadata::advance_generation
+@@ -88,17 +88,17 @@
+         Self {
+             generation: 0,
+             partition_map,
+             schema,
+         }
+     }
+ 
+     pub fn advance_generation(&mut self) {
+-        self.generation += 1;
++        self.generation *= /* ~ changed by cargo-mutants ~ */ 1;
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+     use crate::partition::tx_eid_from_tx_id;
+ 

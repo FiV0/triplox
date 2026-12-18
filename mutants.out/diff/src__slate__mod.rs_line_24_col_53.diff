@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ replace * with +
+@@ -16,17 +16,17 @@
+ use std::path::Path;
+ use std::sync::{Arc, LazyLock};
+ use std::time::Duration;
+ use tokio::runtime::{Handle, Runtime};
+ 
+ use crate::config::RemoteStorageConfig;
+ use crate::util::random_string;
+ 
+-pub const DEFAULT_BLOCK_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
++pub const DEFAULT_BLOCK_CACHE_BYTES: u64 = 2 * 1024 + /* ~ changed by cargo-mutants ~ */ 1024 * 1024;
+ pub const DEFAULT_META_CACHE_BYTES: u64 = 512 * 1024 * 1024;
+ pub const DEFAULT_RANGE_STATS_CACHE_BYTES: u64 = 512 * 1024 * 1024;
+ const DEFAULT_LOCAL_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(10);
+ const OBJECT_STORE_IO_THREADS: usize = 2;
+ 
+ // Drives all S3 HTTP I/O, so a pooled connection doesn't depend on the runtime that opened it.
+ static OBJECT_STORE_IO_RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
+     tokio::runtime::Builder::new_multi_thread()

@@ -1,0 +1,21 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::distinct_union -> Result<Self> with Ok(Default::default())
+@@ -296,17 +296,17 @@
+             "Union requires identical BindingBag layouts"
+         );
+         let mut rows = self.rows.clone();
+         rows.extend(other.rows.iter().cloned());
+         Ok(self.with_rows(rows))
+     }
+ 
+     pub(crate) fn distinct_union(&self, other: &Self) -> Result<Self> {
+-        Ok(self.union(other)?.distinct())
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use bytes::Bytes;
+     use edn::query::ToVariable;
+ 

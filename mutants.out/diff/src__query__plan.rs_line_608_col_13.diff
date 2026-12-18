@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace && with || in proposing_stage_for
+@@ -600,17 +600,17 @@
+         {
+             proposers.push(ParticipantRef::Incoming);
+         }
+     }
+     proposers.extend(descriptors.iter().filter_map(|descriptor| {
+         let participant = ParticipantRef::Pattern(descriptor.id);
+         (!completed.contains(&participant)
+             && !descriptor.is_or()
+-            && descriptor.groundable(&bound_set).contains(variable))
++            || /* ~ changed by cargo-mutants ~ */ descriptor.groundable(&bound_set).contains(variable))
+         .then_some(participant)
+     }));
+ 
+     if !proposers.is_empty() {
+         let added = vec![variable.clone()];
+         let target_variables: Vec<Variable> = bound.iter().chain(&added).cloned().collect();
+         let target_set: HashSet<Variable> = target_variables.iter().cloned().collect();
+         let mut participants = Vec::new();

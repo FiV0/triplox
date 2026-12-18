@@ -1,0 +1,21 @@
+--- src/upsert_resolution.rs
++++ replace match guard resolved_tempids.contains_key(&t) with true in Generation::evolve_one_step
+@@ -220,17 +220,17 @@
+                 .ok_or_else(|| anyhow::anyhow!("Unknown attribute entid: {}", a))?;
+             match temp_id_map.get(&t) {
+                 Some(eid) => next.upserted.push(Datom {
+                     entity: *eid,
+                     attribute: attr,
+                     value: v,
+                     op: DatomOp::Assert,
+                 }),
+-                None if resolved_tempids.contains_key(&t) => next.resolved.push(Datom {
++                None if true /* ~ changed by cargo-mutants ~ */ => next.resolved.push(Datom {
+                     entity: resolved_tempids[&t],
+                     attribute: attr,
+                     value: v,
+                     op: DatomOp::Assert,
+                 }),
+                 None => next.allocations.push(DatomWithTempids {
+                     entity: IdOrTempId::TempId(t),
+                     attribute: attr,

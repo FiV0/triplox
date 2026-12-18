@@ -1,0 +1,24 @@
+--- src/schema.rs
++++ replace <impl std::fmt::Display for Unique>::fmt -> std::fmt::Result with Ok(Default::default())
+@@ -307,20 +307,17 @@
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+ pub enum Unique {
+     Value,
+     Identity,
+ }
+ 
+ impl std::fmt::Display for Unique {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+-        match self {
+-            Unique::Value => write!(f, "db.unique/value"),
+-            Unique::Identity => write!(f, "db.unique/identity"),
+-        }
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl Unique {
+     pub fn from_entity_id(id: i64) -> Result<Self> {
+         match id {
+             DB_UNIQUE_VALUE => Ok(Unique::Value),
+             DB_UNIQUE_IDENTITY => Ok(Unique::Identity),

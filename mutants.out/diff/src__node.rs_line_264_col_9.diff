@@ -1,0 +1,21 @@
+--- src/node.rs
++++ replace Node<KafkaLog>::kafka_node -> Result<Self, Error> with Ok(Default::default())
+@@ -256,17 +256,17 @@
+ }
+ 
+ #[cfg(feature = "kafka")]
+ impl Node<KafkaLog> {
+     pub async fn kafka_node(
+         storage: &RemoteStorageConfig,
+         log: &KafkaLogConfig,
+     ) -> Result<Self, Error> {
+-        Self::kafka_node_with_incremental(storage, log, IncrementalConfig::default()).await
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub async fn kafka_node_with_incremental(
+         storage: &RemoteStorageConfig,
+         log: &KafkaLogConfig,
+         incremental_config: IncrementalConfig,
+     ) -> Result<Self, Error> {
+         let indexer_runtime = IndexerRuntime::start().await?;

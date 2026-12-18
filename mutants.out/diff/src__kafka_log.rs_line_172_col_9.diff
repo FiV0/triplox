@@ -1,0 +1,26 @@
+--- src/kafka_log.rs
++++ replace <impl Drop for LiveConsumer>::drop with ()
+@@ -164,22 +164,17 @@
+ 
+ struct LiveConsumer {
+     stop: Arc<AtomicBool>,
+     handle: Option<JoinHandle<()>>,
+ }
+ 
+ impl Drop for LiveConsumer {
+     fn drop(&mut self) {
+-        self.stop.store(true, Ordering::Release);
+-        if let Some(handle) = self.handle.take() {
+-            if handle.join().is_err() {
+-                error!("Kafka live consumer thread panicked while stopping");
+-            }
+-        }
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ fn spawn_live_consumer(
+     consumer_config: ClientConfig,
+     topic: String,
+     tx_sender: broadcast::Sender<Record>,
+     next_offset: Arc<AtomicI64>,

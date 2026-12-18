@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ delete match arm Timestamp::LogAppendTime(ms) in timestamp_to_system_time
+@@ -113,17 +113,17 @@
+             partition_count
+         );
+     }
+     Ok(())
+ }
+ 
+ fn timestamp_to_system_time(offset: i64, timestamp: Timestamp) -> Result<DateTime<Utc>> {
+     let timestamp_ms = match timestamp {
+-        Timestamp::LogAppendTime(ms) => ms,
++         /* ~ changed by cargo-mutants ~ */
+         _ => {
+             // Transaction time must be broker append time
+             bail!(
+                 "Triplox Kafka log requires LogAppendTime at offset {}",
+                 offset
+             );
+         }
+     };

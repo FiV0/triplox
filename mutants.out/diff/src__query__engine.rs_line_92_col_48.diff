@@ -1,0 +1,21 @@
+--- src/query/engine.rs
++++ replace == with != in GenericJoinEngine::execute_proposing_stage
+@@ -84,17 +84,17 @@
+         let mut ordered_shards: Vec<_> = shards.into_iter().collect();
+         // Multi-proposer output is grouped by proposer in first-occurrence order.
+         ordered_shards.sort_unstable_by_key(|(_, row_indexes)| row_indexes[0]);
+ 
+         let mut result = BindingBag::empty(stage.target_variables().to_vec())?;
+         for (proposer_id, row_indexes) in ordered_shards {
+             let proposer = stage
+                 .proposers()
+-                .find(|proposer| proposer.id() == proposer_id)
++                .find(|proposer| proposer.id() != /* ~ changed by cargo-mutants ~ */ proposer_id)
+                 .ok_or_else(|| anyhow::anyhow!("Unknown proposer id {proposer_id}"))?;
+             let shard = input.select_rows(&row_indexes)?;
+             let proposed = proposer
+                 .join(&shard, stage.added(), stage.target_variables())
+                 .with_context(|| format!("Pattern {proposer_id} failed during proposal"))?;
+             Self::verify_proposed_layout(proposer_id, &proposed, stage)?;
+ 
+             let validators = stage

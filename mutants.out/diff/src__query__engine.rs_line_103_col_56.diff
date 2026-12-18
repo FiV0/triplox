@@ -1,0 +1,21 @@
+--- src/query/engine.rs
++++ replace != with == in GenericJoinEngine::execute_proposing_stage
+@@ -95,17 +95,17 @@
+             let proposed = proposer
+                 .join(&shard, stage.added(), stage.target_variables())
+                 .with_context(|| format!("Pattern {proposer_id} failed during proposal"))?;
+             Self::verify_proposed_layout(proposer_id, &proposed, stage)?;
+ 
+             let validators = stage
+                 .participants()
+                 .iter()
+-                .filter(|participant| participant.id() != proposer_id)
++                .filter(|participant| participant.id() == /* ~ changed by cargo-mutants ~ */ proposer_id)
+                 .map(|participant| participant.as_ref());
+             let validated = Self::validate_all(proposed, validators)?;
+             result = result.union(&validated)?;
+         }
+         Ok(result)
+     }
+ 
+     fn execute_stage(stage: &Stage, input: BindingBag) -> Result<BindingBag> {

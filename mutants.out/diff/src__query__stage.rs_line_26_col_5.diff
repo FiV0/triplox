@@ -1,0 +1,37 @@
+--- src/query/stage.rs
++++ replace ensure_proposer_positions -> Result<()> with Ok(())
+@@ -18,33 +18,17 @@
+     Ok(())
+ }
+ 
+ fn ensure_proposer_positions(
+     added: &[Variable],
+     participant_count: usize,
+     proposer_positions: &[usize],
+ ) -> Result<()> {
+-    for positions in proposer_positions.windows(2) {
+-        ensure!(
+-            positions[0] < positions[1],
+-            "Stage proposer positions must be unique and ordered"
+-        );
+-    }
+-    for position in proposer_positions {
+-        ensure!(
+-            *position < participant_count,
+-            "Stage proposer position {position} is out of bounds for {participant_count} participants"
+-        );
+-    }
+-    ensure!(
+-        added.is_empty() == proposer_positions.is_empty(),
+-        "A stage must have proposers if and only if it adds variables"
+-    );
+-    Ok(())
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ pub(crate) struct Stage {
+     added: Vec<Variable>,
+     participants: Vec<Arc<dyn ExecPattern>>,
+     proposer_positions: Vec<usize>,
+     target_variables: Vec<Variable>,
+ }

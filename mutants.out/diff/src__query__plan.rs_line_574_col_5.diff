@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace can_validate_grouped_or_addition -> bool with true
+@@ -566,17 +566,17 @@
+             proposers: Vec::new(),
+             participants,
+             target_variables: bound.to_vec(),
+         });
+     }
+ }
+ 
+ fn can_validate_grouped_or_addition(groundable: &[Variable], added: &[Variable]) -> bool {
+-    !groundable.is_empty() && groundable.iter().any(|variable| added.contains(variable))
++    true /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn relation_can_validate_grouped_or_addition(
+     variables: &[Variable],
+     bound: &HashSet<Variable>,
+     added: &[Variable],
+     target: &HashSet<Variable>,
+ ) -> bool {

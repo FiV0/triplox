@@ -1,0 +1,47 @@
+--- src/incremental/circuit.rs
++++ replace pattern_row -> Option<EncodedRow> with None
+@@ -38,43 +38,17 @@
+     match slot {
+         PatternSlot::Variable(_) => true,
+         PatternSlot::Constant(constant) => constant.as_slice() == value,
+     }
+ }
+ 
+ // Converts one matching encoded triple into the row shape requested by a pattern.
+ fn pattern_row(pattern: &PatternPlan, triple: &EncodedTriple) -> Option<EncodedRow> {
+-    if triple.attribute != pattern.attribute {
+-        return None;
+-    }
+-    if !slot_matches(&pattern.entity, &triple.entity) {
+-        return None;
+-    }
+-    if !slot_matches(&pattern.value, &triple.value) {
+-        return None;
+-    }
+-
+-    Some(
+-        pattern
+-            .pattern_vars
+-            .iter()
+-            .filter_map(|var| {
+-                if matches!(&pattern.entity, PatternSlot::Variable(entity_var) if entity_var == var)
+-                {
+-                    Some(triple.entity.clone())
+-                } else if matches!(&pattern.value, PatternSlot::Variable(value_var) if value_var == var)
+-                {
+-                    Some(triple.value.clone())
+-                } else {
+-                    None
+-                }
+-            })
+-            .collect(),
+-    )
++    None /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // Finds the positions of selected variables in a row variable order.
+ fn positions(vars: &[Variable], selected: &[Variable]) -> Vec<usize> {
+     selected
+         .iter()
+         .map(|selected_var| {
+             vars.iter()

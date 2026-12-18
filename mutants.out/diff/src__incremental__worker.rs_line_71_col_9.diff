@@ -1,0 +1,34 @@
+--- src/incremental/worker.rs
++++ replace Batch::after -> Option<Arc<Self>> with None
+@@ -63,30 +63,17 @@
+         let end = start
+             + self.triples[start..]
+                 .partition_point(|Tup2(triple, _)| triple.attribute <= attribute);
+         &self.triples[start..end]
+     }
+ 
+     /// The transactions of this batch after `basis`, or `None` if there are none.
+     pub fn after(self: &Arc<Self>, basis: i64) -> Option<Arc<Self>> {
+-        if self.tx_key.tx_id <= basis {
+-            return None;
+-        }
+-        if self.first_tx_id > basis {
+-            return Some(self.clone());
+-        }
+-        let (triples, tx_ids) = self
+-            .triples
+-            .iter()
+-            .zip(&self.tx_ids)
+-            .filter(|(_, &tx_id)| tx_id > basis)
+-            .map(|(triple, &tx_id)| (triple.clone(), tx_id))
+-            .unzip();
+-        Some(Arc::new(Self::new(self.tx_key, triples, tx_ids)))
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ pub(super) trait Circuit: Send + 'static {
+     fn prime(&mut self, basis: TxKey) -> impl Future<Output = Result<Rows>> + Send;
+     fn apply(&mut self, batch: &Batch) -> impl Future<Output = Result<Rows>> + Send;
+ }
+ 

@@ -1,0 +1,28 @@
+--- src/config.rs
++++ replace NodeConfig::mode -> &'static str with ""
+@@ -159,24 +159,17 @@
+         storage: RemoteStorageConfig,
+         log: KafkaLogConfig,
+     },
+ }
+ 
+ impl NodeConfig {
+     /// The node kind as a static string. Safe to log (carries no secrets).
+     pub fn mode(&self) -> &'static str {
+-        match self {
+-            NodeConfig::Dev => "dev",
+-            NodeConfig::Memory => "memory",
+-            NodeConfig::Local { .. } => "local",
+-            NodeConfig::Remote { .. } => "remote",
+-            #[cfg(feature = "kafka")]
+-            NodeConfig::Kafka { .. } => "kafka",
+-        }
++        "" /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ fn storage_kind(storage: &StorageConfig) -> &'static str {
+     match storage {
+         StorageConfig::Dev => "dev",
+         StorageConfig::Memory => "memory",
+         StorageConfig::Local { .. } => "local",

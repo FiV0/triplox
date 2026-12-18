@@ -1,0 +1,21 @@
+--- src/schema.rs
++++ replace && with || in SchemaUpdate::is_empty
+@@ -392,17 +392,17 @@
+ #[derive(Debug, Default)]
+ pub struct SchemaUpdate {
+     pub(crate) idents: Vec<(Entid, Keyword)>,
+     pub(crate) attributes: Vec<(Entid, Attribute)>,
+ }
+ 
+ impl SchemaUpdate {
+     pub fn is_empty(&self) -> bool {
+-        self.idents.is_empty() && self.attributes.is_empty()
++        self.idents.is_empty() || /* ~ changed by cargo-mutants ~ */ self.attributes.is_empty()
+     }
+ }
+ 
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+ pub struct ValidationReport {
+     pub schema_changes_detected: bool,
+ }
+ 

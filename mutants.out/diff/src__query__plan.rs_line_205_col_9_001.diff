@@ -1,0 +1,24 @@
+--- src/query/plan.rs
++++ replace DescriptorBuilder::branch -> Result<Vec<Descriptor>> with Ok(vec![Default::default()])
+@@ -197,20 +197,17 @@
+         Descriptor {
+             id: self.allocate_id(),
+             variables: pattern_variables(pattern),
+             kind: DescriptorKind::Triple(pattern.clone()),
+         }
+     }
+ 
+     fn branch(&mut self, branch: &edn::query::OrWhereClause) -> Result<Vec<Descriptor>> {
+-        match branch {
+-            edn::query::OrWhereClause::Clause(clause) => Ok(vec![self.where_clause(clause)?]),
+-            edn::query::OrWhereClause::And(children) => self.where_clauses(children),
+-        }
++        Ok(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn where_clause(&mut self, clause: &WhereClause) -> Result<Descriptor> {
+         match clause {
+             WhereClause::Pattern(pattern) => Ok(self.triple(pattern)),
+             WhereClause::Pred(predicate) => {
+                 let expression = convert_predicate(predicate)?;
+                 Ok(Descriptor {

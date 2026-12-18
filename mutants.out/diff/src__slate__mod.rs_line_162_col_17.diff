@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ delete field garbage_collector_options from struct Settings expression in local_slate
+@@ -154,17 +154,17 @@
+             .with_fsync(true),
+     );
+     let slate_path = "triplox".to_string();
+     let db = Arc::new(
+         Db::builder(slate_path.clone(), object_store.clone())
+             .with_settings(Settings {
+                 flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
+                 compactor_options: Some(default_compactor_options()),
+-                garbage_collector_options: Some(default_garbage_collector_options()),
++                 /* ~ changed by cargo-mutants ~ */
+                 ..Settings::default()
+             })
+             .with_db_cache(default_db_cache(), 0)
+             .with_write_runtime(write_runtime.clone())
+             .build()
+             .await
+             .unwrap(),
+     );

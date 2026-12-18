@@ -1,0 +1,23 @@
+--- src/query/patterns/triple.rs
++++ replace TriplePattern<D, M>::base_prefix -> Result<Vec<u8>> with Ok(vec![])
+@@ -79,19 +79,17 @@
+             entity,
+             attribute,
+             value,
+             db,
+         })
+     }
+ 
+     fn base_prefix(&self, index_type: IndexType) -> Result<Vec<u8>> {
+-        let mut prefix = vec![codec::index_type_to_prefix(index_type)?];
+-        codec::encode_i64(self.attribute, &mut prefix);
+-        Ok(prefix)
++        Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn position_for_variable(&self, variable: &Variable) -> Option<TriplePosition> {
+         if self.entity.variable() == Some(variable) {
+             Some(TriplePosition::Entity)
+         } else if self.value.variable() == Some(variable) {
+             Some(TriplePosition::Value)
+         } else {

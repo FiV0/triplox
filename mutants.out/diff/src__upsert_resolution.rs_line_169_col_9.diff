@@ -1,0 +1,21 @@
+--- src/upsert_resolution.rs
++++ replace Generation::can_evolve -> bool with true
+@@ -161,17 +161,17 @@
+         Ok((generation, inert))
+     }
+ 
+     /// Return true if it's possible to evolve this generation further.
+     ///
+     /// Note that there can be complex upserts but no simple upserts to help resolve them, and in
+     /// this case, we cannot evolve further.
+     pub(crate) fn can_evolve(&self) -> bool {
+-        !self.upserts_e.is_empty()
++        true /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Collect tempid -> [a v] pairs that might upsert at this evolutionary step.
+     pub(crate) fn temp_id_avs(&self) -> Vec<(String, UniqueLookup)> {
+         self.upserts_e
+             .iter()
+             .map(|UpsertE(t, a, v)| (t.clone(), (*a, v.clone())))
+             .collect()

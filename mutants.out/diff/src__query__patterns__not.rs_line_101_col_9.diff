@@ -1,0 +1,32 @@
+--- src/query/patterns/not.rs
++++ replace <impl ExecPattern for NotPattern<D, M>>::join -> Result<BindingBag> with Ok(Default::default())
+@@ -93,28 +93,11 @@
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {
+-        ensure!(
+-            added.is_empty(),
+-            "NOT pattern {} cannot propose variables: {added:?}",
+-            self.id
+-        );
+-        ensure!(
+-            target_variables == input.variables,
+-            "NOT pattern {} validation must preserve the input layout",
+-            self.id
+-        );
+-        ensure!(
+-            self.variables
+-                .iter()
+-                .all(|variable| input.variables.contains(variable)),
+-            "NOT pattern {} requires every correlated variable to be bound",
+-            self.id
+-        );
+-        input.antijoin(&self.execute_logical_plan(input)?)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }

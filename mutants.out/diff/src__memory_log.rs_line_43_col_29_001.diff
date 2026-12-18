@@ -1,0 +1,21 @@
+--- src/memory_log.rs
++++ replace match guard record == &bootstrap_record with false in <impl TxLog for MemoryLog>::ensure_bootstrap_record
+@@ -35,17 +35,17 @@
+     }
+ }
+ 
+ impl TxLog for MemoryLog {
+     async fn ensure_bootstrap_record(&self) -> Result<()> {
+         let bootstrap_record = BOOTSTRAP_RECORD.clone();
+         let mut state = self.state.write().await;
+         match state.txs.first() {
+-            Some(record) if record == &bootstrap_record => Ok(()),
++            Some(record) if false /* ~ changed by cargo-mutants ~ */ => Ok(()),
+             Some(record) => Err(anyhow::anyhow!(
+                 "memory log starts with non-bootstrap record {:?}",
+                 record.tx_key
+             )),
+             None => {
+                 state.txs.push(bootstrap_record);
+                 Ok(())
+             }

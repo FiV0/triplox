@@ -1,0 +1,40 @@
+--- src/query/engine.rs
++++ replace GenericJoinEngine::execute_stage -> Result<BindingBag> with Ok(Default::default())
+@@ -104,36 +104,17 @@
+                 .map(|participant| participant.as_ref());
+             let validated = Self::validate_all(proposed, validators)?;
+             result = result.union(&validated)?;
+         }
+         Ok(result)
+     }
+ 
+     fn execute_stage(stage: &Stage, input: BindingBag) -> Result<BindingBag> {
+-        stage.validate_input(&input)?;
+-        let result = if stage.added().is_empty() {
+-            Self::validate_all(
+-                input,
+-                stage
+-                    .participants()
+-                    .iter()
+-                    .map(|participant| participant.as_ref()),
+-            )?
+-            .reorder(stage.target_variables())?
+-        } else {
+-            Self::execute_proposing_stage(stage, &input)?
+-        };
+-        ensure!(
+-            result.variables == stage.target_variables(),
+-            "Stage produced layout {:?}, expected {:?}",
+-            result.variables,
+-            stage.target_variables()
+-        );
+-        Ok(result)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn execute(stages: &[Stage], mut input: BindingBag) -> Result<BindingBag> {
+         for stage in stages {
+             input = Self::execute_stage(stage, input)?;
+         }
+         Ok(input)
+     }

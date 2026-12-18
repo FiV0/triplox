@@ -1,0 +1,29 @@
+--- src/iterator/temporal_filter_iterator.rs
++++ replace TemporalFilterIterator<M>::advance_past_current_group -> Result<(), Error> with Ok(())
+@@ -126,25 +126,17 @@
+                 }
+             }
+         }
+     }
+ 
+     /// Seek the underlying iterator past all entries in the current logical key group,
+     /// then advance to the next valid entry.
+     fn advance_past_current_group(&mut self) -> Result<(), Error> {
+-        let current = match &self.current_key {
+-            Some(k) => k.clone(),
+-            None => return Ok(()),
+-        };
+-        if !self.seek_past_logical_key(&current)? {
+-            self.current_key = None;
+-            return Ok(());
+-        }
+-        self.advance_to_next_valid()
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<M> Index for TemporalFilterIterator<M>
+ where
+     M: DbMetadataOps + Send + Sync,
+ {
+     fn count(&self) -> Result<u64, Error> {

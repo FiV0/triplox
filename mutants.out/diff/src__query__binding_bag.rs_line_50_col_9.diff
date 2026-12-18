@@ -1,0 +1,25 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::unit -> Self with Default::default()
+@@ -42,21 +42,17 @@
+         Self {
+             variables: self.variables.clone(),
+             rows,
+             column_indexes: self.column_indexes.clone(),
+         }
+     }
+ 
+     pub(crate) fn unit() -> Self {
+-        Self {
+-            variables: Vec::new(),
+-            rows: vec![Vec::new()],
+-            column_indexes: HashMap::new(),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn empty(variables: Vec<Variable>) -> Result<Self> {
+         Self::new(variables, Vec::new())
+     }
+ 
+     pub(crate) fn column_index(&self, variable: &Variable) -> Result<usize> {
+         self.column_indexes

@@ -1,0 +1,75 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace aggregate_find_stream -> Stream<RootCircuit, OutputZSet> with Default::default()
+@@ -531,71 +531,17 @@
+     }
+ }
+ 
+ pub(super) fn aggregate_find_stream(
+     where_stream: PlannedWhereStream,
+     plan: &FindPlan,
+ ) -> Stream<RootCircuit, OutputZSet> {
+     // Group complete input rows by the variables selected as the aggregate key.
+-    let group_positions = plan.group_key_indices.clone();
+-    let grouped = where_stream
+-        .stream
+-        .map_index(move |row| (select_row_positions(row, &group_positions), row.clone()));
+-
+-    // Build one independent result stream for each aggregate projection.
+-    // Aggregate results are kept in the same order as they appear in plan.projections.
+-    let aggregate_streams = plan
+-        .projections
+-        .iter()
+-        .filter_map(|projection| match projection {
+-            Projection::Aggregate(func, input_position) => {
+-                Some(aggregate_stream(&grouped, func, *input_position))
+-            }
+-            Projection::GroupVar(_) => None,
+-        })
+-        .collect::<Vec<_>>();
+-
+-    // Join per-group aggregate streams into one vector of results. A global
+-    // aggregate has an empty group key, so empty input produces no row.
+-    let mut streams = aggregate_streams.into_iter();
+-    let first = streams
+-        .next()
+-        .expect("aggregate find plan must contain an aggregate");
+-    // Results remain indexed, because the group-key becomes important below.
+-    let combined = streams.fold(
+-        first.map_index(|(group, value)| (group.clone(), vec![value.clone()])),
+-        |combined, aggregate| {
+-            // This always triggers a join as the group keys *must* exist on both sides.
+-            combined.join_index(&aggregate, |group, values, value| {
+-                let mut output = values.clone();
+-                output.push(value.clone());
+-                Some((group.clone(), output))
+-            })
+-        },
+-    );
+-
+-    // Restore group variables and aggregate results to find-clause order.
+-    let projections = plan.projections.clone();
+-    combined.map(move |(group, aggregate_values)| {
+-        let mut aggregate_position = 0;
+-        projections
+-            .iter()
+-            .map(|projection| match projection {
+-                Projection::GroupVar(group_position) => {
+-                    AggregateOutput::Value(group[*group_position].clone())
+-                }
+-                Projection::Aggregate(_, _) => {
+-                    let value = aggregate_values[aggregate_position].clone();
+-                    aggregate_position += 1;
+-                    value
+-                }
+-            })
+-            .collect()
+-    })
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
+     #[test]
+     fn aggregate_finalizers_return_typed_errors() {

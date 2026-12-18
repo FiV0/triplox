@@ -1,0 +1,21 @@
+--- src/util.rs
++++ replace <impl GetSlice for &[u8]>::get_slice -> Self with Default::default()
+@@ -30,17 +30,17 @@
+ }
+ 
+ pub trait GetSlice {
+     fn get_slice(&self, start: usize, end: usize) -> Self;
+ }
+ 
+ impl GetSlice for &[u8] {
+     fn get_slice(&self, start: usize, end: usize) -> Self {
+-        &self[start..end]
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl GetSlice for Vec<u8> {
+     fn get_slice(&self, start: usize, end: usize) -> Self {
+         self[start..end].to_vec()
+     }
+ }

@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ delete field manifest_options from struct GarbageCollectorOptions expression in default_garbage_collector_options
+@@ -53,17 +53,17 @@
+ fn default_garbage_collector_options() -> GarbageCollectorOptions {
+     let dir = GarbageCollectorDirectoryOptions {
+         interval: Some(GC_INTERVAL),
+         min_age: GC_MIN_AGE,
+         dry_run: false,
+     };
+     // WAL fence GC keeps SlateDB's default (dry run), deleting fences can lose data.
+     GarbageCollectorOptions {
+-        manifest_options: Some(dir),
++         /* ~ changed by cargo-mutants ~ */
+         wal_options: Some(dir),
+         compacted_options: Some(dir),
+         compactions_options: Some(dir),
+         ..GarbageCollectorOptions::default()
+     }
+ }
+ 
+ pub fn default_db_cache() -> Arc<dyn DbCache> {

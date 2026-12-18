@@ -1,0 +1,25 @@
+--- src/query/patterns/predicate.rs
++++ replace PredicatePattern::matches -> Result<bool> with Ok(false)
+@@ -25,21 +25,17 @@
+     }
+ 
+     fn matches(
+         &self,
+         row: &BindingRow,
+         positions: &[(Variable, usize)],
+         bindings: &mut HashMap<Variable, DataType>,
+     ) -> Result<bool> {
+-        update_bindings(row, positions, bindings)?;
+-        Ok(evaluate_as_bool(
+-            &self.expression,
+-            &EvalContext::new(bindings),
+-        ))
++        Ok(false) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl ExecPattern for PredicatePattern {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 

@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in proposing_stage_for
+@@ -604,17 +604,17 @@
+     proposers.extend(descriptors.iter().filter_map(|descriptor| {
+         let participant = ParticipantRef::Pattern(descriptor.id);
+         (!completed.contains(&participant)
+             && !descriptor.is_or()
+             && descriptor.groundable(&bound_set).contains(variable))
+         .then_some(participant)
+     }));
+ 
+-    if !proposers.is_empty() {
++    if  /* ~ changed by cargo-mutants ~ */proposers.is_empty() {
+         let added = vec![variable.clone()];
+         let target_variables: Vec<Variable> = bound.iter().chain(&added).cloned().collect();
+         let target_set: HashSet<Variable> = target_variables.iter().cloned().collect();
+         let mut participants = Vec::new();
+ 
+         // TODO: Could these fully bound checks become partially ground checks?
+         if let Some(incoming_variables) = incoming_variables {
+             let participant = ParticipantRef::Incoming;

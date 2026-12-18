@@ -1,0 +1,23 @@
+--- src/server.rs
++++ delete match arm Some(TriploxError::TxIndexingTimeout{..}) in open_db_error
+@@ -92,19 +92,17 @@
+     fn internal(code: ErrorCode, message: impl Into<String>) -> Self {
+         Self::new(StatusCode::INTERNAL_SERVER_ERROR, code, message)
+     }
+ }
+ 
+ fn open_db_error(e: Error) -> ApiError {
+     let message = e.to_string();
+     match e.downcast_ref::<TriploxError>() {
+-        Some(TriploxError::TxIndexingTimeout { .. }) => {
+-            ApiError::new(StatusCode::CONFLICT, ErrorCode::TxNotIndexed, message)
+-        }
++         /* ~ changed by cargo-mutants ~ */
+         _ => ApiError::internal(ErrorCode::InternalError, message),
+     }
+ }
+ 
+ impl IntoResponse for ApiError {
+     fn into_response(self) -> Response {
+         let body = encode_error_body(&ErrorResponseBody {
+             severity: SEVERITY_ERROR,

@@ -1,0 +1,31 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace validate_comparable_aggregate -> AggregateStream with Default::default()
+@@ -443,27 +443,17 @@
+ // TODO: The DBSP min/max implementations can only produce values from the left or right side, not an error.
+ // This is the reason we need the family and actual comparison above. We find different families in a
+ // second pass. See #474 for more complete explanation and options.
+ fn validate_comparable_aggregate(
+     grouped: &GroupedRows,
+     aggregate: AggregateStream,
+     input_position: usize,
+ ) -> AggregateStream {
+-    let family_count = grouped
+-        .map_index(move |(group, row)| (group.clone(), comparable_family(&row[input_position])))
+-        .distinct_count();
+-    aggregate.join_index(&family_count, |group, value, family_count| {
+-        let value = if *family_count == 1 {
+-            value.clone()
+-        } else {
+-            AggregateOutput::Error(AggregateError::MixedComparison)
+-        };
+-        Some((group.clone(), value))
+-    })
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn aggregate_stream(
+     grouped: &GroupedRows,
+     func: &AggregateFunc,
+     input_position: usize,
+ ) -> AggregateStream {
+     match func {

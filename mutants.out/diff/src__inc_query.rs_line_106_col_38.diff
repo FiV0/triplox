@@ -1,0 +1,21 @@
+--- src/inc_query.rs
++++ replace || with && in reject_unsupported_query_shape
+@@ -98,17 +98,17 @@
+     }
+ }
+ 
+ // TODO: Delete this when incremental queries reach standard query parity.
+ fn reject_unsupported_query_shape(query: &ParsedQuery) -> Result<()> {
+     if !query.with.is_empty() {
+         bail!("Incremental queries do not support :with");
+     }
+-    if !query.in_bindings.is_empty() || !query.in_sources.is_empty() {
++    if !query.in_bindings.is_empty() && /* ~ changed by cargo-mutants ~ */ !query.in_sources.is_empty() {
+         bail!("Incremental queries do not support :in");
+     }
+     if query.limit != Limit::None {
+         bail!("Incremental queries do not support :limit");
+     }
+     if query.order.is_some() {
+         bail!("Incremental queries do not support :order");
+     }

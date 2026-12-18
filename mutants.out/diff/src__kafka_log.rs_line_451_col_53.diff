@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace != with == in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+@@ -443,17 +443,17 @@
+                     "kafka log starts with non-bootstrap record {:?}",
+                     record.tx_key
+                 );
+             }
+             None => {}
+         }
+ 
+         // Best-effort early-out; the delivery offset check below is the real arbiter.
+-        if self.next_offset.load(Ordering::Acquire) != 0 {
++        if self.next_offset.load(Ordering::Acquire) == /* ~ changed by cargo-mutants ~ */ 0 {
+             bail!("kafka log has offsets but no readable bootstrap record");
+         }
+ 
+         let delivery = self
+             .produce(&bootstrap_record.record)
+             .await
+             .context("Kafka bootstrap produce failed")?;
+         let offset = delivery.offset;

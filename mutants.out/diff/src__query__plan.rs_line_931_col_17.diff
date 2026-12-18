@@ -1,0 +1,38 @@
+--- src/query/plan.rs
++++ delete match arm DescriptorKind::Or{..} | DescriptorKind::Not{..} in plan_scope
+@@ -923,34 +923,17 @@
+             descriptor_input_layouts.entry(*id).or_insert(input_layout);
+         }
+         previous_target = &stage.target_variables;
+     }
+     let descriptors = descriptors
+         .into_iter()
+         .map(|descriptor| {
+             let descriptor_input_layout = match &descriptor.kind {
+-                DescriptorKind::Or { .. } | DescriptorKind::Not { .. } => {
+-                    let input_layout =
+-                        descriptor_input_layouts
+-                            .get(&descriptor.id)
+-                            .ok_or_else(|| {
+-                                anyhow::anyhow!(
+-                                    "Descriptor {} is not placed in any logical stage",
+-                                    descriptor.id
+-                                )
+-                            })?;
+-                    Some(
+-                        input_layout
+-                            .iter()
+-                            .filter(|variable| descriptor.variables.contains(*variable))
+-                            .cloned()
+-                            .collect(),
+-                    )
+-                }
++                 /* ~ changed by cargo-mutants ~ */
+                 _ => None,
+             };
+             plan_descriptor(descriptor, descriptor_input_layout, variable_order)
+         })
+         .collect::<Result<Vec<_>>>()?;
+     Ok(LogicalPlan {
+         incoming_variables,
+         descriptors,

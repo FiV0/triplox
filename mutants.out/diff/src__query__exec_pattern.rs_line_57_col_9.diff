@@ -1,0 +1,21 @@
+--- src/query/exec_pattern.rs
++++ replace ExecPattern::count -> Result<()> with Ok(())
+@@ -49,17 +49,17 @@
+ 
+     // Updates proposals without a proposer or with a strictly higher count.
+     fn count(
+         &self,
+         _input: &BindingBag,
+         _added: &[Variable],
+         _proposals: &mut [Proposal],
+     ) -> Result<()> {
+-        bail!("Pattern {} cannot propose", self.id())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // Extends the `input`` when `added` is non-empty; otherwise filters `input` without changing its layout.
+     /// An empty `added` existentially validates the current `input` binding prefix; unbound pattern variables remain for later stages.
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],

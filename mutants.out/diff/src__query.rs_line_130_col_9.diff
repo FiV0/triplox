@@ -1,0 +1,21 @@
+--- src/query.rs
++++ delete match arm PatternNonValuePlace::Entid(id) in resolve_attribute_from_pattern
+@@ -122,17 +122,17 @@
+     attr: &PatternNonValuePlace,
+     ident_map: &IdentMap,
+ ) -> Result<i64, Error> {
+     match attr {
+         PatternNonValuePlace::Ident(ref kw) => ident_map
+             .get(kw.as_ref())
+             .copied()
+             .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", kw)),
+-        PatternNonValuePlace::Entid(id) => Ok(*id),
++         /* ~ changed by cargo-mutants ~ */
+         _ => Err(anyhow::anyhow!("Attribute must be a keyword or entid")),
+     }
+ }
+ 
+ /// Convert a PatternNonValuePlace to a DataType (for constant positions).
+ fn non_value_place_to_datatype(place: &PatternNonValuePlace) -> Option<DataType> {
+     match place {
+         PatternNonValuePlace::Entid(id) => Some(DataType::Long(*id)),

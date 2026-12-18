@@ -1,0 +1,21 @@
+--- src/query/binding_bag.rs
++++ replace < with > in BindingBag::natural_join
+@@ -217,17 +217,17 @@
+         let mut variables = self.variables.clone();
+         variables.extend(
+             right_only_indexes
+                 .iter()
+                 .map(|index| other.variables[*index].clone()),
+         );
+ 
+         let mut rows = Vec::new();
+-        if self.rows.len() < other.rows.len() {
++        if self.rows.len() > /* ~ changed by cargo-mutants ~ */ other.rows.len() {
+             let left_index = self.index_by(&shared_variables)?;
+             let right_shared_indexes = other.projection_indexes(&shared_variables)?;
+             let mut right_row_indexes_by_left = vec![Vec::new(); self.rows.len()];
+             for (right_row_index, right_row) in other.rows.iter().enumerate() {
+                 let key = Self::row_key(right_row, &right_shared_indexes);
+                 if let Some(left_row_indexes) = left_index.get(&key) {
+                     for left_row_index in left_row_indexes {
+                         right_row_indexes_by_left[*left_row_index].push(right_row_index);

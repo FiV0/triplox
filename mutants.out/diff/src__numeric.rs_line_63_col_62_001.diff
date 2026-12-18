@@ -1,0 +1,21 @@
+--- src/numeric.rs
++++ replace * with / in NumericValue::checked_mul
+@@ -55,17 +55,17 @@
+             (Self::Long(left), Self::Long(right)) => left.checked_sub(right).map(Self::Long),
+             (left, right) => Some(Self::Double(left.as_f64() - right.as_f64())),
+         }
+     }
+ 
+     pub(crate) fn checked_mul(self, other: Self) -> Option<Self> {
+         match (self, other) {
+             (Self::Long(left), Self::Long(right)) => left.checked_mul(right).map(Self::Long),
+-            (left, right) => Some(Self::Double(left.as_f64() * right.as_f64())),
++            (left, right) => Some(Self::Double(left.as_f64() / /* ~ changed by cargo-mutants ~ */ right.as_f64())),
+         }
+     }
+ 
+     pub(crate) fn checked_div(self, other: Self) -> Option<Self> {
+         match (self, other) {
+             (Self::Long(left), Self::Long(right)) => left.checked_div(right).map(Self::Long),
+             (left, right) => {
+                 let right = right.as_f64();

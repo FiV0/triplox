@@ -1,0 +1,28 @@
+--- src/query/patterns/or.rs
++++ replace OrPattern<D, M>::validate_invocation -> Result<()> with Ok(())
+@@ -68,24 +68,17 @@
+             variables,
+             incoming_variables,
+             branch_plans,
+             db,
+         })
+     }
+ 
+     fn validate_invocation(&self, input: &BindingBag) -> Result<()> {
+-        for variable in &self.incoming_variables {
+-            ensure!(
+-                input.variables.contains(variable),
+-                "OR pattern {} requires incoming variable {variable}",
+-                self.id
+-            );
+-        }
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn execute_branches(&self, input: &BindingBag) -> Result<BindingBag> {
+         self.validate_invocation(input)?;
+         let projected = input.project(&self.incoming_variables)?;
+         let incoming: Arc<dyn ExecPattern> = Arc::new(RelationPattern::new(self.id, projected));
+         let mut result = BindingBag::empty(self.variables.clone())?;
+ 

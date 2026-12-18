@@ -1,0 +1,21 @@
+--- src/codec.rs
++++ replace < with > in decode_u64
+@@ -145,17 +145,17 @@
+ // Unsigned integers — big-endian
+ // ---------------------------------------------------------------------------
+ 
+ pub fn encode_u64(value: u64, buf: &mut Vec<u8>) {
+     buf.extend_from_slice(&value.to_be_bytes());
+ }
+ 
+ pub fn decode_u64(cursor: &mut &[u8]) -> Result<u64, DecodeError> {
+-    if cursor.len() < 8 {
++    if cursor.len() > /* ~ changed by cargo-mutants ~ */ 8 {
+         return Err("not enough bytes for u64".into());
+     }
+     let bytes: [u8; 8] = cursor[..8].try_into().unwrap();
+     *cursor = &cursor[8..];
+     Ok(u64::from_be_bytes(bytes))
+ }
+ 
+ // ---------------------------------------------------------------------------

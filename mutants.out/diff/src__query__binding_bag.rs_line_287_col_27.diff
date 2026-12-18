@@ -1,0 +1,21 @@
+--- src/query/binding_bag.rs
++++ delete ! in BindingBag::antijoin
+@@ -279,17 +279,17 @@
+ 
+     pub(crate) fn antijoin(&self, other: &Self) -> Result<Self> {
+         let shared_variables = self.shared_variables(other);
+         let left_shared_indexes = self.projection_indexes(&shared_variables)?;
+         let right_index = other.index_by(&shared_variables)?;
+         let rows = self
+             .rows
+             .iter()
+-            .filter(|row| !right_index.contains_key(&Self::row_key(row, &left_shared_indexes)))
++            .filter(|row|  /* ~ changed by cargo-mutants ~ */right_index.contains_key(&Self::row_key(row, &left_shared_indexes)))
+             .cloned()
+             .collect();
+         Ok(self.with_rows(rows))
+     }
+ 
+     pub(crate) fn union(&self, other: &Self) -> Result<Self> {
+         ensure!(
+             self.variables == other.variables,

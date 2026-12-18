@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace match guard is_kafka_bootstrap_record(record) with true in <impl TxLog for KafkaLog>::ensure_bootstrap_record
+@@ -432,17 +432,17 @@
+     }
+ }
+ 
+ impl TxLog for KafkaLog {
+     async fn ensure_bootstrap_record(&self) -> Result<()> {
+         let bootstrap_record = BOOTSTRAP_RECORD.clone();
+ 
+         match self.read_txs_after(None, 1).await?.first() {
+-            Some(record) if is_kafka_bootstrap_record(record) => return Ok(()),
++            Some(record) if true /* ~ changed by cargo-mutants ~ */ => return Ok(()),
+             Some(record) => {
+                 bail!(
+                     "kafka log starts with non-bootstrap record {:?}",
+                     record.tx_key
+                 );
+             }
+             None => {}
+         }

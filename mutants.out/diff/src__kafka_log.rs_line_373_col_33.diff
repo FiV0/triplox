@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace != with == in read_records_blocking
+@@ -365,17 +365,17 @@
+ 
+     // Offsets below `high` are known to exist, so a poll timeout is a stalled fetch,
+     // not end-of-log. Callers treat a short batch as having reached the end of the
+     // log, so a partial result here would make subscribers silently skip records.
+     while (records.len() as i64) < (end_offset - start_offset) {
+         let expected_offset = start_offset + records.len() as i64;
+         match consumer.poll(Timeout::After(READ_POLL_STALL_TIMEOUT)) {
+             Some(Ok(msg)) => {
+-                if msg.offset() != expected_offset {
++                if msg.offset() == /* ~ changed by cargo-mutants ~ */ expected_offset {
+                     bail!(
+                         "Kafka read got offset {}, expected {}",
+                         msg.offset(),
+                         expected_offset
+                     );
+                 }
+                 records.push(message_to_record(&msg)?);
+             }

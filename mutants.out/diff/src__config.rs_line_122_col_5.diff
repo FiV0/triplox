@@ -1,0 +1,21 @@
+--- src/config.rs
++++ replace default_port -> u16 with 0
+@@ -114,17 +114,17 @@
+     pub topic: String,
+ }
+ 
+ fn default_host() -> String {
+     "127.0.0.1".to_string()
+ }
+ 
+ fn default_port() -> u16 {
+-    5490
++    0 /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[derive(Debug, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct ServerConfig {
+     #[serde(default = "default_host")]
+     pub host: String,
+     #[serde(default = "default_port")]

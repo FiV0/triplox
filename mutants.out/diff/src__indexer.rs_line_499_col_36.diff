@@ -1,0 +1,21 @@
+--- src/indexer.rs
++++ replace != with == in Indexer::validate_unique_constraints
+@@ -491,17 +491,17 @@
+                 .get_attribute(&datom.attribute)
+                 .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+             if attr.unique.is_none() {
+                 continue;
+             }
+ 
+             let key = (attr_eid, datom.value.clone());
+             if let Some(existing_entity) = asserted_unique.insert(key, datom.entity) {
+-                if existing_entity != datom.entity {
++                if existing_entity == /* ~ changed by cargo-mutants ~ */ datom.entity {
+                     return Err(anyhow::anyhow!(
+                         "Unique constraint violation for attribute {} value {:?}: entities {} and {}",
+                         datom.attribute,
+                         datom.value,
+                         existing_entity,
+                         datom.entity
+                     ));
+                 }

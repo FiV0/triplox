@@ -1,0 +1,39 @@
+--- src/query/patterns/triple.rs
++++ replace TriplePattern<D, M>::create_iterator -> Result<Box<dyn Index>> with Ok(Box::new(Default::default()))
+@@ -117,35 +117,17 @@
+     }
+ 
+     fn create_iterator(
+         &self,
+         prefix: Bytes,
+         index_type: IndexType,
+         extractor: Extractor,
+     ) -> Result<Box<dyn Index>> {
+-        match index_type {
+-            IndexType::AE | IndexType::AV => Ok(Box::new(SlateIterator::new(
+-                &prefix,
+-                self.db.sdb(),
+-                self.db.handle().clone(),
+-                extractor,
+-                Arc::clone(self.db.range_stats()),
+-            )?)),
+-            IndexType::EAV | IndexType::AVE | IndexType::AEV | IndexType::VAE => {
+-                Ok(Box::new(TemporalFilterIterator::new(
+-                    &prefix,
+-                    self.db.sdb(),
+-                    self.db.handle().clone(),
+-                    extractor,
+-                    self.db.as_of(),
+-                    Arc::clone(self.db.range_stats()),
+-                )?))
+-            }
+-        }
++        Ok(Box::new(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // serves to iterate AE/AV indexes
+     fn attr_var_iterator(&self, index_type: IndexType) -> Result<Box<dyn Index>> {
+         ensure!(
+             matches!(index_type, IndexType::AE | IndexType::AV),
+             "Component iterator requires an AE or AV index"
+         );

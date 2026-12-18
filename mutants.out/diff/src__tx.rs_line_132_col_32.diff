@@ -1,0 +1,21 @@
+--- src/tx.rs
++++ replace match guard v.len() == 2 with true in resolve_db_id
+@@ -124,17 +124,17 @@
+         DataType::String(s) => Ok(EntityExpanded::TempId(s.clone())),
+         DataType::Keyword(kw) => {
+             let eid = schema
+                 .ident_map
+                 .get(kw)
+                 .ok_or_else(|| anyhow::anyhow!("Unknown ident for :db/id: {}", kw))?;
+             Ok(EntityExpanded::Id(*eid))
+         }
+-        DataType::Vector(v) if v.len() == 2 => match (&v[0], &v[1]) {
++        DataType::Vector(v) if true /* ~ changed by cargo-mutants ~ */ => match (&v[0], &v[1]) {
+             (DataType::Keyword(kw), val) => {
+                 let attr_eid = schema.ident_map.get(kw).ok_or_else(|| {
+                     anyhow::anyhow!("Unknown attribute in :db/id lookup ref: {}", kw)
+                 })?;
+                 Ok(EntityExpanded::LookupRef(*attr_eid, val.clone()))
+             }
+             _ => Err(anyhow::anyhow!(
+                 ":db/id lookup ref must be [Keyword, Value], got {:?}",

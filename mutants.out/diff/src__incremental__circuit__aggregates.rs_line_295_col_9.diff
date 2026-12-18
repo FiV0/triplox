@@ -1,0 +1,26 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace DbspAverage::encode_result -> AggregateOutput with Default::default()
+@@ -287,22 +287,17 @@
+                 sum: F64::new(value.as_f64()),
+                 count: 1,
+             }),
+             Err(_) => Self::Error(AggregateError::NonNumeric),
+         }
+     }
+ 
+     fn encode_result(&self) -> AggregateOutput {
+-        match self {
+-            Self::Value(value) => AggregateOutput::Value(
+-                DataType::Double(value.sum.into_inner() / value.count as f64).encode(),
+-            ),
+-            Self::Error(error) => AggregateOutput::Error(error.clone()),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<'a> Add<&'a DbspAverage> for &'a DbspAverage {
+     type Output = DbspAverage;
+ 
+     fn add(self, other: &'a DbspAverage) -> Self::Output {
+         match (self, other) {

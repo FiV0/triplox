@@ -1,0 +1,21 @@
+--- src/indexer.rs
++++ replace - with + in Indexer::finalize_datoms_for_commit
+@@ -413,17 +413,17 @@
+         let mut old_values: HashMap<(Entid, Entid), DataType> =
+             HashMap::with_capacity(eav_prefixes.len());
+         if !eav_prefixes.is_empty() {
+             let mut iter = SlateKeyIterator::scan_prefix(&self.slatedb, &[codec::EAV]).await?;
+             for (eav_prefix, (entity, attribute_id)) in &eav_prefixes {
+                 match tx::find_live_key_under_prefix(&mut iter, eav_prefix).await? {
+                     Some(key) => {
+                         let value_bytes =
+-                            &key[eav_prefix.len()..key.len() - codec::TX_EID_OP_SUFFIX];
++                            &key[eav_prefix.len()..key.len() + /* ~ changed by cargo-mutants ~ */ codec::TX_EID_OP_SUFFIX];
+                         let mut cursor = value_bytes;
+                         old_values.insert((*entity, *attribute_id), decode_datatype(&mut cursor)?);
+                     }
+                     // Prefixes are sorted, so no later prefix can match once the range is exhausted.
+                     None if iter.peek().is_none() => break,
+                     None => {}
+                 }
+             }

@@ -1,0 +1,27 @@
+--- src/incremental/worker.rs
++++ replace Batch::attribute_triples -> &[Tup2<EncodedTriple, ZWeight>] with Vec::leak(Vec::new())
+@@ -52,23 +52,17 @@
+         }
+     }
+ 
+     pub fn triples(&self) -> &[Tup2<EncodedTriple, ZWeight>] {
+         &self.triples
+     }
+ 
+     pub fn attribute_triples(&self, attribute: i64) -> &[Tup2<EncodedTriple, ZWeight>] {
+-        let start = self
+-            .triples
+-            .partition_point(|Tup2(triple, _)| triple.attribute < attribute);
+-        let end = start
+-            + self.triples[start..]
+-                .partition_point(|Tup2(triple, _)| triple.attribute <= attribute);
+-        &self.triples[start..end]
++        Vec::leak(Vec::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The transactions of this batch after `basis`, or `None` if there are none.
+     pub fn after(self: &Arc<Self>, basis: i64) -> Option<Arc<Self>> {
+         if self.tx_key.tx_id <= basis {
+             return None;
+         }
+         if self.first_tx_id > basis {

@@ -1,0 +1,70 @@
+--- src/query/patterns/function.rs
++++ replace <impl ExecPattern for FunctionPattern>::join -> Result<BindingBag> with Ok(Default::default())
+@@ -107,66 +107,17 @@
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {
+-        if added.is_empty() {
+-            self.ensure_inputs_bound(input)?;
+-        } else {
+-            self.ensure_can_propose(input, added)?;
+-        }
+-        let positions = binding_positions(input, &self.input_variables)?;
+-        let mut bindings = HashMap::with_capacity(positions.len());
+-
+-        if added.is_empty() {
+-            ensure!(
+-                target_variables == input.variables,
+-                "Function pattern {} validation must preserve the input layout",
+-                self.id
+-            );
+-            ensure!(
+-                input.variables.contains(&self.output),
+-                "Function pattern {} validation requires bound output {}",
+-                self.id,
+-                self.output
+-            );
+-            let output_column = input.column_index(&self.output)?;
+-            let mut matches = Vec::new();
+-            for (row_index, row) in input.rows.iter().enumerate() {
+-                let output = DataType::decode(&row[output_column]).with_context(|| {
+-                    format!(
+-                        "Failed to decode function pattern {} output {}",
+-                        self.id, self.output
+-                    )
+-                })?;
+-                // TODO: This has slightly different semantics than the expression engine.
+-                if self.compute(row, &positions, &mut bindings)?.as_ref() == Some(&output) {
+-                    matches.push(row_index);
+-                }
+-            }
+-            input.select_rows(&matches)
+-        } else {
+-            let extensions = input
+-                .rows
+-                .iter()
+-                .map(|row| {
+-                    Ok(self
+-                        .compute(row, &positions, &mut bindings)?
+-                        .map(|value| vec![vec![Bytes::from(value.encode())]])
+-                        .unwrap_or_default())
+-                })
+-                .collect::<Result<Vec<_>>>()?;
+-            input
+-                .extend_rows(added.to_vec(), extensions)?
+-                .reorder(target_variables)
+-        }
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use bytes::Bytes;
+     use edn::query::ToVariable;
+ 

@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ delete ! in TriplePattern<D, M>::validate
+@@ -431,17 +431,17 @@
+                         .entry((&row[entity_index], &row[value_index]))
+                         .or_insert_with(Vec::new)
+                         .push(row_index);
+                 }
+ 
+                 let mut iterator = self.attr_var_pair_iterator(IndexType::AEV)?;
+                 let mut matches = vec![false; input.rows.len()];
+                 for ((entity, value), row_indexes) in groups {
+-                    if !iterator.has_next() {
++                    if  /* ~ changed by cargo-mutants ~ */iterator.has_next() {
+                         break;
+                     }
+                     let mut expected = Vec::with_capacity(entity.len() + value.len());
+                     expected.extend_from_slice(entity);
+                     expected.extend_from_slice(value);
+                     let expected = Bytes::from(expected);
+                     iterator.seek(expected.clone())?;
+                     if iterator

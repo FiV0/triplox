@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace == with != in ensure_tx_log_topic
+@@ -96,17 +96,17 @@
+ 
+     let metadata = admin_client
+         .inner()
+         .fetch_metadata(Some(topic), Duration::from_secs(5))
+         .context("Failed to fetch Kafka topic metadata")?;
+     let partition_count = metadata
+         .topics()
+         .iter()
+-        .find(|t| t.name() == topic)
++        .find(|t| t.name() != /* ~ changed by cargo-mutants ~ */ topic)
+         .with_context(|| format!("Kafka metadata missing topic {}", topic))?
+         .partitions()
+         .len();
+     // tx_ids are offsets of partition 0; extra partitions would break total ordering.
+     if partition_count != 1 {
+         bail!(
+             "Kafka topic {} must have exactly 1 partition, got {}",
+             topic,

@@ -1,0 +1,21 @@
+--- src/codec.rs
++++ replace < with > in decode_f64
+@@ -169,17 +169,17 @@
+         !bits
+     } else {
+         bits ^ sign_mask
+     };
+     buf.extend_from_slice(&sortable.to_be_bytes());
+ }
+ 
+ pub fn decode_f64(cursor: &mut &[u8]) -> Result<f64, DecodeError> {
+-    if cursor.len() < 8 {
++    if cursor.len() > /* ~ changed by cargo-mutants ~ */ 8 {
+         return Err("not enough bytes for f64".into());
+     }
+     let bytes: [u8; 8] = cursor[..8].try_into().unwrap();
+     *cursor = &cursor[8..];
+     let sortable = u64::from_be_bytes(bytes);
+     let sign_mask: u64 = 0x8000_0000_0000_0000;
+     let bits = if sortable & sign_mask != 0 {
+         sortable ^ sign_mask

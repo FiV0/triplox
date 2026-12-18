@@ -1,0 +1,26 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace ComparableValue::invalid -> Self with Default::default()
+@@ -407,22 +407,17 @@
+             encoded: encoded.to_vec(),
+             error: None,
+         }
+     }
+ 
+     // invalid only carries the information that a single value is non comparable. Not
+     // that two values are incomparable.
+     fn invalid(encoded: &[u8], minimum: bool, error: AggregateError) -> Self {
+-        Self {
+-            rank: if minimum { 0 } else { u8::MAX },
+-            sort_key: Vec::new(),
+-            encoded: encoded.to_vec(),
+-            error: Some(error),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn encode_result(&self) -> AggregateOutput {
+         match &self.error {
+             Some(error) => AggregateOutput::Error(error.clone()),
+             None => AggregateOutput::Value(self.encoded.clone()),
+         }
+     }

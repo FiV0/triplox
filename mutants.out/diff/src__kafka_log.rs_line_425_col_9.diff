@@ -1,0 +1,27 @@
+--- src/kafka_log.rs
++++ replace <impl TxLogWriter for KafkaLog>::append_tx -> Result<TxKey> with Ok(Default::default())
+@@ -417,23 +417,17 @@
+ 
+     async fn subscribe_txs(&self) -> broadcast::Receiver<Record> {
+         self.tx_sender.subscribe()
+     }
+ }
+ 
+ impl TxLogWriter for KafkaLog {
+     async fn append_tx(&self, record: Vec<u8>) -> Result<TxKey> {
+-        let delivery = self.produce(&record).await?;
+-        let tx_key =
+-            delivery_to_tx_key(&delivery).context("Failed to read Kafka delivery timestamp")?;
+-        self.next_offset
+-            .fetch_max(tx_key.tx_id + 1, Ordering::Release);
+-
+-        Ok(tx_key)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl TxLog for KafkaLog {
+     async fn ensure_bootstrap_record(&self) -> Result<()> {
+         let bootstrap_record = BOOTSTRAP_RECORD.clone();
+ 
+         match self.read_txs_after(None, 1).await?.first() {

@@ -1,0 +1,25 @@
+--- src/query/plan.rs
++++ replace LogicalPlan::output_variables -> &[Variable] with Vec::leak(vec![Default::default()])
+@@ -474,21 +474,17 @@
+ }
+ 
+ impl LogicalPlan {
+     pub(crate) fn incoming_variables(&self) -> Option<&[Variable]> {
+         self.incoming_variables.as_deref()
+     }
+ 
+     pub(crate) fn output_variables(&self) -> &[Variable] {
+-        self.stages
+-            .last()
+-            .map(LogicalStage::target_variables)
+-            .or_else(|| self.incoming_variables())
+-            .unwrap_or_default()
++        Vec::leak(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn materialize<D, M>(
+         &self,
+         db: Arc<DB<D, M>>,
+         incoming: Option<Arc<dyn ExecPattern>>,
+     ) -> Result<Vec<Stage>>
+     where

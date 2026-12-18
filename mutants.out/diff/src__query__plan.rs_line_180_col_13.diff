@@ -1,0 +1,23 @@
+--- src/query/plan.rs
++++ delete match arm (Binding::BindScalar(variable), QueryArg::Scalar(value)) in DescriptorBuilder::relation
+@@ -172,19 +172,17 @@
+     fn allocate_id(&mut self) -> PatternId {
+         let id = self.next_id;
+         self.next_id += 1;
+         id
+     }
+ 
+     fn relation(&mut self, binding: &Binding, argument: &QueryArg) -> Descriptor {
+         let (variable, rows) = match (binding, argument) {
+-            (Binding::BindScalar(variable), QueryArg::Scalar(value)) => {
+-                (variable.clone(), vec![vec![value.clone()]])
+-            }
++             /* ~ changed by cargo-mutants ~ */
+             (Binding::BindColl(variable), QueryArg::Collection(values)) => (
+                 variable.clone(),
+                 values.iter().cloned().map(|value| vec![value]).collect(),
+             ),
+             _ => unreachable!("query validation rejects unsupported input bindings"),
+         };
+         Descriptor {
+             id: self.allocate_id(),

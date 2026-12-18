@@ -1,0 +1,27 @@
+--- src/query/patterns/relation.rs
++++ replace RelationPattern::candidate_extensions -> Vec<BindingRow> with vec![Default::default()]
+@@ -91,23 +91,17 @@
+     }
+ 
+     fn candidate_extensions(
+         &self,
+         input_row: &BindingRow,
+         prefix_indexes: &[usize],
+         depth: usize,
+     ) -> Vec<BindingRow> {
+-        let Some(node) = self.trie_node_for(input_row, prefix_indexes) else {
+-            return Vec::new();
+-        };
+-        let mut values = Vec::with_capacity(depth);
+-        let mut extensions = Vec::new();
+-        Self::add_extensions(node, depth, &mut values, &mut extensions);
+-        extensions
++        vec![Default::default()] /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl ExecPattern for RelationPattern {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 

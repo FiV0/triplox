@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace match guard input.variables.contains(other_var) with false in TriplePattern<D, M>::candidate_extensions
+@@ -177,17 +177,17 @@
+         }
+ 
+         let other = match position {
+             TriplePosition::Entity => &self.value,
+             TriplePosition::Value => &self.entity,
+         };
+ 
+         match other {
+-            TripleTerm::Variable(other_var) if input.variables.contains(other_var) => {
++            TripleTerm::Variable(other_var) if false /* ~ changed by cargo-mutants ~ */ => {
+                 let index_type = Self::index_type(position, true);
+                 // TODO: once we pass to a sorted columnar trie, the BTreeMap will likely go away
+                 // We likely also can get rid of the to vec<index> mapping
+                 let mut groups = BTreeMap::new();
+                 let index = input.column_index(other_var)?;
+                 for (row_index, row) in input.rows.iter().enumerate() {
+                     groups
+                         .entry(&row[index])

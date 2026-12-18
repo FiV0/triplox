@@ -1,0 +1,21 @@
+--- src/codec.rs
++++ replace < with > in decode_uuid
+@@ -309,17 +309,17 @@
+     micros_to_datetime(micros).map_err(|e| format!("invalid instant: {}", e).into())
+ }
+ 
+ pub fn encode_uuid(value: &Uuid, buf: &mut Vec<u8>) {
+     buf.extend_from_slice(value.as_bytes());
+ }
+ 
+ pub fn decode_uuid(cursor: &mut &[u8]) -> Result<Uuid, DecodeError> {
+-    if cursor.len() < 16 {
++    if cursor.len() > /* ~ changed by cargo-mutants ~ */ 16 {
+         return Err("not enough bytes for UUID".into());
+     }
+     let bytes: [u8; 16] = cursor[..16].try_into().unwrap();
+     *cursor = &cursor[16..];
+     Ok(Uuid::from_bytes(bytes))
+ }
+ 
+ pub fn encode_keyword(value: &Keyword, buf: &mut Vec<u8>) {

@@ -1,0 +1,40 @@
+--- src/query/patterns/or.rs
++++ replace OrPattern<D, M>::execute_branches -> Result<BindingBag> with Ok(Default::default())
+@@ -79,36 +79,17 @@
+                 "OR pattern {} requires incoming variable {variable}",
+                 self.id
+             );
+         }
+         Ok(())
+     }
+ 
+     fn execute_branches(&self, input: &BindingBag) -> Result<BindingBag> {
+-        self.validate_invocation(input)?;
+-        let projected = input.project(&self.incoming_variables)?;
+-        let incoming: Arc<dyn ExecPattern> = Arc::new(RelationPattern::new(self.id, projected));
+-        let mut result = BindingBag::empty(self.variables.clone())?;
+-
+-        for (branch_index, branch_plan) in self.branch_plans.iter().enumerate() {
+-            let stages = branch_plan
+-                .materialize(Arc::clone(&self.db), Some(Arc::clone(&incoming)))
+-                .with_context(|| {
+-                    format!(
+-                        "OR pattern {} failed to materialize branch {branch_index}",
+-                        self.id
+-                    )
+-                })?;
+-            let branch = GenericJoinEngine::execute(&stages, BindingBag::unit())
+-                .with_context(|| format!("OR pattern {} failed in branch {branch_index}", self.id))?
+-                .project(&self.variables)?;
+-            result = result.distinct_union(&branch)?;
+-        }
+-        Ok(result)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<D, M> ExecPattern for OrPattern<D, M>
+ where
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {

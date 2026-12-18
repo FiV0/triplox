@@ -1,0 +1,35 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace <impl Add<&'a DbspAverage> for &'a DbspAverage>::add -> Self::Output with Default::default()
+@@ -300,31 +300,17 @@
+         }
+     }
+ }
+ 
+ impl<'a> Add<&'a DbspAverage> for &'a DbspAverage {
+     type Output = DbspAverage;
+ 
+     fn add(self, other: &'a DbspAverage) -> Self::Output {
+-        match (self, other) {
+-            (DbspAverage::Value(left), DbspAverage::Value(right)) => {
+-                DbspAverage::Value(AverageValue {
+-                    sum: left.sum + right.sum,
+-                    count: left.count + right.count,
+-                })
+-            }
+-            (DbspAverage::Error(left), DbspAverage::Error(right)) => {
+-                DbspAverage::Error(left.min(right).clone())
+-            }
+-            (DbspAverage::Error(error), DbspAverage::Value(_))
+-            | (DbspAverage::Value(_), DbspAverage::Error(error)) => {
+-                DbspAverage::Error(error.clone())
+-            }
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl AddAssign<&DbspAverage> for DbspAverage {
+     fn add_assign(&mut self, other: &DbspAverage) {
+         *self = &*self + other;
+     }
+ }

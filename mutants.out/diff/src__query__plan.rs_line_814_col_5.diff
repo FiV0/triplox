@@ -1,0 +1,79 @@
+--- src/query/plan.rs
++++ replace plan_descriptor -> Result<LogicalDescriptor> with Ok(Default::default())
+@@ -806,75 +806,17 @@
+     }
+ }
+ 
+ fn plan_descriptor(
+     descriptor: Descriptor,
+     incoming_variables: Option<Vec<Variable>>,
+     variable_order: &[Variable],
+ ) -> Result<LogicalDescriptor> {
+-    let kind = match descriptor.kind {
+-        DescriptorKind::Triple(pattern) => LogicalDescriptorKind::Triple(pattern),
+-        DescriptorKind::Relation { rows } => LogicalDescriptorKind::Relation { rows },
+-        DescriptorKind::Predicate { expression } => LogicalDescriptorKind::Predicate { expression },
+-        DescriptorKind::Function {
+-            expression,
+-            input_variables,
+-            output,
+-        } => LogicalDescriptorKind::Function {
+-            expression,
+-            input_variables,
+-            output,
+-        },
+-        DescriptorKind::Or { branches } => {
+-            let incoming_variables = incoming_variables.expect("OR has an incoming layout");
+-            let variable_order = variable_order
+-                .iter()
+-                .filter(|variable| descriptor.variables.contains(variable))
+-                .cloned()
+-                .collect::<Vec<_>>();
+-            let branches = branches
+-                .into_iter()
+-                .enumerate()
+-                .map(|(branch_index, branch)| {
+-                    plan_scope(branch, &variable_order, Some(incoming_variables.clone()))
+-                        .with_context(|| {
+-                            format!(
+-                                "Failed to plan OR descriptor {} branch {branch_index}",
+-                                descriptor.id
+-                            )
+-                        })
+-                })
+-                .collect::<Result<Vec<_>>>()?;
+-            LogicalDescriptorKind::Or { branches }
+-        }
+-        DescriptorKind::Not { children } => {
+-            let incoming_variables = incoming_variables.expect("NOT has an incoming layout");
+-            ensure!(
+-                incoming_variables.iter().collect::<HashSet<_>>()
+-                    == descriptor.variables.iter().collect::<HashSet<_>>(),
+-                "NOT descriptor {} incoming layout does not contain every correlated variable",
+-                descriptor.id
+-            );
+-            let variable_order = variable_order
+-                .iter()
+-                .filter(|variable| descriptor.variables.contains(variable))
+-                .cloned()
+-                .collect::<Vec<_>>();
+-            LogicalDescriptorKind::Not {
+-                children: plan_scope(children, &variable_order, Some(incoming_variables))
+-                    .with_context(|| format!("Failed to plan NOT descriptor {}", descriptor.id))?,
+-            }
+-        }
+-    };
+-    Ok(LogicalDescriptor {
+-        id: descriptor.id,
+-        variables: descriptor.variables,
+-        kind,
+-    })
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn plan_scope(
+     descriptors: Vec<Descriptor>,
+     variable_order: &[Variable],
+     incoming_variables: Option<Vec<Variable>>,
+ ) -> Result<LogicalPlan> {
+     let relevant: HashSet<&Variable> = descriptors

@@ -1,0 +1,35 @@
+--- src/query/plan.rs
++++ replace DescriptorBuilder::relation -> Descriptor with Default::default()
+@@ -171,31 +171,17 @@
+ 
+     fn allocate_id(&mut self) -> PatternId {
+         let id = self.next_id;
+         self.next_id += 1;
+         id
+     }
+ 
+     fn relation(&mut self, binding: &Binding, argument: &QueryArg) -> Descriptor {
+-        let (variable, rows) = match (binding, argument) {
+-            (Binding::BindScalar(variable), QueryArg::Scalar(value)) => {
+-                (variable.clone(), vec![vec![value.clone()]])
+-            }
+-            (Binding::BindColl(variable), QueryArg::Collection(values)) => (
+-                variable.clone(),
+-                values.iter().cloned().map(|value| vec![value]).collect(),
+-            ),
+-            _ => unreachable!("query validation rejects unsupported input bindings"),
+-        };
+-        Descriptor {
+-            id: self.allocate_id(),
+-            variables: vec![variable],
+-            kind: DescriptorKind::Relation { rows },
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn triple(&mut self, pattern: &Pattern) -> Descriptor {
+         Descriptor {
+             id: self.allocate_id(),
+             variables: pattern_variables(pattern),
+             kind: DescriptorKind::Triple(pattern.clone()),
+         }

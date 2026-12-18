@@ -1,0 +1,22 @@
+--- src/query/plan.rs
++++ replace relation_can_validate_grouped_or_addition -> bool with true
+@@ -575,18 +575,17 @@
+ }
+ 
+ fn relation_can_validate_grouped_or_addition(
+     variables: &[Variable],
+     bound: &HashSet<Variable>,
+     added: &[Variable],
+     target: &HashSet<Variable>,
+ ) -> bool {
+-    can_validate_grouped_or_addition(&relation_groundable(variables, bound), added)
+-        && relation_bound_prefix_len(variables, target).is_some()
++    true /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn proposing_stage_for(
+     variable: &Variable,
+     descriptors: &[Descriptor],
+     incoming_variables: Option<&[Variable]>,
+     bound: &[Variable],
+     completed: &HashSet<ParticipantRef>,

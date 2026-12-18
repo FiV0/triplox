@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in add_validation_stage
+@@ -541,17 +541,17 @@
+     bound: &[Variable],
+     completed: &mut HashSet<ParticipantRef>,
+     stages: &mut Vec<LogicalStage>,
+ ) {
+     let bound_set: HashSet<Variable> = bound.iter().cloned().collect();
+     let mut participants = Vec::new();
+ 
+     if let Some(incoming_variables) = incoming_variables {
+-        if !completed.contains(&ParticipantRef::Incoming)
++        if  /* ~ changed by cargo-mutants ~ */completed.contains(&ParticipantRef::Incoming)
+             && fully_bound(incoming_variables, &bound_set)
+         {
+             participants.push(ParticipantRef::Incoming);
+         }
+     }
+ 
+     participants.extend(descriptors.iter().filter_map(|descriptor| {
+         let participant = ParticipantRef::Pattern(descriptor.id);

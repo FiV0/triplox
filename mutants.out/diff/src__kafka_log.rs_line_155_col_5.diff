@@ -1,0 +1,24 @@
+--- src/kafka_log.rs
++++ replace delivery_to_tx_key -> Result<TxKey> with Ok(Default::default())
+@@ -147,20 +147,17 @@
+             tx_id: offset,
+             system_time,
+         },
+         record: payload,
+     })
+ }
+ 
+ fn delivery_to_tx_key(delivery: &Delivery) -> Result<TxKey> {
+-    Ok(TxKey {
+-        tx_id: delivery.offset,
+-        system_time: timestamp_to_system_time(delivery.offset, delivery.timestamp)?,
+-    })
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn is_kafka_bootstrap_record(record: &Record) -> bool {
+     record.tx_key.tx_id == BOOTSTRAP_RECORD.tx_key.tx_id && record.record == BOOTSTRAP_RECORD.record
+ }
+ 
+ struct LiveConsumer {
+     stop: Arc<AtomicBool>,

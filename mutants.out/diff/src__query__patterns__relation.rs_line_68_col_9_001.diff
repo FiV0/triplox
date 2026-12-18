@@ -1,0 +1,26 @@
+--- src/query/patterns/relation.rs
++++ replace RelationPattern::count_extensions -> usize with 1
+@@ -60,22 +60,17 @@
+         input_row: &BindingRow,
+         prefix_indexes: &[usize],
+     ) -> Option<&TrieNode<Bytes>> {
+         self.trie
+             .node(prefix_indexes.iter().map(|&index| &input_row[index]))
+     }
+ 
+     fn count_extensions(node: &TrieNode<Bytes>, depth: usize) -> usize {
+-        if depth == 0 {
+-            return 1;
+-        }
+-        node.children()
+-            .map(|(_, child)| Self::count_extensions(child, depth - 1))
+-            .sum()
++        1 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn add_extensions(
+         node: &TrieNode<Bytes>,
+         depth: usize,
+         values: &mut BindingRow,
+         extensions: &mut Vec<BindingRow>,
+     ) {

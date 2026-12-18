@@ -1,0 +1,20 @@
+--- src/logging.rs
++++ replace init_with_default_info with ()
+@@ -1,16 +1,16 @@
+ use tracing_subscriber::EnvFilter;
+ 
+ pub fn init() {
+     init_with_default_directive(None);
+ }
+ 
+ pub fn init_with_default_info() {
+-    init_with_default_directive(Some("info"));
++    () /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn init_with_default_directive(default_directive: Option<&str>) {
+     // Initialize tracing subscriber only once
+     let _ = tracing_subscriber::fmt()
+         .with_env_filter(env_filter(default_directive))
+         .with_thread_ids(true) // Show thread IDs
+         .with_thread_names(true) // Show thread names

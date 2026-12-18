@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in Descriptor::groundable
+@@ -83,17 +83,17 @@
+ }
+ 
+ impl Descriptor {
+     fn groundable(&self, bound: &HashSet<Variable>) -> Vec<Variable> {
+         match &self.kind {
+             DescriptorKind::Triple(_) => self
+                 .variables
+                 .iter()
+-                .filter(|variable| !bound.contains(*variable))
++                .filter(|variable|  /* ~ changed by cargo-mutants ~ */bound.contains(*variable))
+                 .cloned()
+                 .collect(),
+             DescriptorKind::Relation { .. } => relation_groundable(&self.variables, bound),
+             DescriptorKind::Predicate { .. } | DescriptorKind::Not { .. } => Vec::new(),
+             DescriptorKind::Function {
+                 input_variables,
+                 output,
+                 ..

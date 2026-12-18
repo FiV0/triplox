@@ -1,0 +1,21 @@
+--- src/query/binding_bag.rs
++++ delete ! in BindingBag::natural_join
+@@ -205,17 +205,17 @@
+     }
+ 
+     pub(crate) fn natural_join(&self, other: &Self) -> Result<Self> {
+         let shared_variables = self.shared_variables(other);
+         let right_only_indexes: Vec<usize> = other
+             .variables
+             .iter()
+             .enumerate()
+-            .filter(|(_, variable)| !self.column_indexes.contains_key(*variable))
++            .filter(|(_, variable)|  /* ~ changed by cargo-mutants ~ */self.column_indexes.contains_key(*variable))
+             .map(|(index, _)| index)
+             .collect();
+ 
+         let mut variables = self.variables.clone();
+         variables.extend(
+             right_only_indexes
+                 .iter()
+                 .map(|index| other.variables[*index].clone()),

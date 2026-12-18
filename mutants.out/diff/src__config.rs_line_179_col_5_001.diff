@@ -1,0 +1,26 @@
+--- src/config.rs
++++ replace storage_kind -> &'static str with "xyzzy"
+@@ -171,22 +171,17 @@
+             NodeConfig::Remote { .. } => "remote",
+             #[cfg(feature = "kafka")]
+             NodeConfig::Kafka { .. } => "kafka",
+         }
+     }
+ }
+ 
+ fn storage_kind(storage: &StorageConfig) -> &'static str {
+-    match storage {
+-        StorageConfig::Dev => "dev",
+-        StorageConfig::Memory => "memory",
+-        StorageConfig::Local { .. } => "local",
+-        StorageConfig::Remote(_) => "remote",
+-    }
++    "xyzzy" /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn log_kind(log: &LogConfig) -> &'static str {
+     match log {
+         LogConfig::Memory => "memory",
+         LogConfig::File { .. } => "file",
+         #[cfg(feature = "kafka")]
+         LogConfig::Kafka(_) => "kafka",

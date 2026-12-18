@@ -1,0 +1,91 @@
+src/bootstrap.rs:63:42: replace + with - in scan_partition_counters
+src/file_log.rs:45:9: replace <impl TxLog for FileLog>::ensure_bootstrap_record -> Result<()> with Ok(())
+src/inc_query.rs:27:9: replace IncrementalQueryPlan::leaf_patterns -> Vec<&PatternPlan> with vec![]
+src/incremental.rs:258:9: replace IncrementalQueryService::unregister -> Result<()> with Ok(())
+src/incremental.rs:358:9: replace IncrementalQueryServiceInner::retire -> Result<()> with Ok(())
+src/incremental.rs:425:15: delete ! in IncrementalQueryServiceInner::run
+src/incremental.rs:531:9: replace IncrementalQueryServiceInner::apply_batch with ()
+src/indexer.rs:421:62: replace - with + in Indexer::finalize_datoms_for_commit
+src/indexer.rs:421:62: replace - with / in Indexer::finalize_datoms_for_commit
+src/indexer.rs:595:19: replace <= with > in TxWaiter::await_tx
+src/indexer.rs:629:25: replace <= with > in TxWaiter::await_indexed
+src/indexer.rs:671:9: replace <impl Subscriber for Indexer>::accept with ()
+src/indexer.rs:708:34: replace - with + in strip_temporal_key
+src/indexer.rs:709:37: replace - with + in strip_temporal_key
+src/indexer.rs:709:74: replace - with + in strip_temporal_key
+src/indexer.rs:711:28: replace - with + in strip_temporal_key
+src/indexer.rs:711:28: replace - with / in strip_temporal_key
+src/log.rs:103:5: replace subscribe_on -> CancellationToken with Default::default()
+src/memory_log.rs:40:9: replace <impl TxLog for MemoryLog>::ensure_bootstrap_record -> Result<()> with Ok(())
+src/memory_log.rs:61:37: replace + with - in <impl TxLogReader for MemoryLog>::read_txs_after
+src/memory_log.rs:63:29: replace + with - in <impl TxLogReader for MemoryLog>::read_txs_after
+src/metadata.rs:21:9: replace PartitionMap::allocate_counter -> i64 with -1
+src/metadata.rs:23:18: replace += with -= in PartitionMap::allocate_counter
+src/metadata.rs:96:25: replace += with -= in Metadata::advance_generation
+src/query.rs:125:5: replace resolve_attribute_from_pattern -> Result<i64, Error> with Ok(0)
+src/query.rs:125:5: replace resolve_attribute_from_pattern -> Result<i64, Error> with Ok(1)
+src/tempids.rs:104:5: replace allocation_partitions -> Vec<u32> with vec![]
+src/tempids.rs:104:5: replace allocation_partitions -> Vec<u32> with vec![0]
+src/tempids.rs:104:5: replace allocation_partitions -> Vec<u32> with vec![1]
+src/tempids.rs:104:77: replace + with - in allocation_partitions
+src/tempids.rs:104:77: replace + with * in allocation_partitions
+src/tx.rs:209:38: replace += with -= in expand_tx_ops_unresolved
+src/tx.rs:332:26: replace - with + in find_live_key_under_prefix
+src/tx.rs:332:26: replace - with / in find_live_key_under_prefix
+src/tx.rs:336:41: replace - with + in find_live_key_under_prefix
+src/upsert_resolution.rs:169:9: replace Generation::can_evolve -> bool with true
+src/upsert_resolution.rs:169:9: delete ! in Generation::can_evolve
+src/upsert_resolution.rs:228:25: replace match guard resolved_tempids.contains_key(&t) with true in Generation::evolve_one_step
+src/util.rs:250:5: replace next_prefix -> Option<Vec<u8>> with Some(vec![])
+src/util.rs:250:5: replace next_prefix -> Option<Vec<u8>> with Some(vec![0])
+src/util.rs:250:5: replace next_prefix -> Option<Vec<u8>> with Some(vec![1])
+src/util.rs:253:21: replace += with -= in next_prefix
+src/util.rs:253:21: replace += with *= in next_prefix
+src/util.rs:254:29: replace + with - in next_prefix
+src/util.rs:254:29: replace + with * in next_prefix
+src/node.rs:64:27: replace == with != in Node<L>::from_slate_and_tx_log
+src/node.rs:363:9: replace Node<L>::unregister_incremental_query -> Result<(), Error> with Ok(())
+src/inc_query/planner.rs:294:5: replace collect_leaf_patterns with ()
+src/incremental/circuit.rs:38:5: replace slot_matches -> bool with false
+src/incremental/circuit.rs:46:5: replace pattern_row -> Option<EncodedRow> with None
+src/incremental/circuit.rs:46:25: replace != with == in pattern_row
+src/incremental/circuit.rs:49:8: delete ! in pattern_row
+src/incremental/circuit.rs:52:8: delete ! in pattern_row
+src/incremental/circuit.rs:77:5: replace positions -> Vec<usize> with vec![]
+src/incremental/circuit.rs:89:5: replace select_row_positions -> EncodedRow with Default::default()
+src/incremental/circuit.rs:103:5: replace merge_rows -> EncodedRow with Default::default()
+src/incremental/circuit.rs:453:5: replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![])
+src/incremental/circuit.rs:559:9: replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![])
+src/incremental/circuit.rs:578:9: replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![])
+src/incremental/worker.rs:60:9: replace Batch::attribute_triples -> &[Tup2<EncodedTriple, ZWeight>] with Vec::leak(Vec::new())
+src/incremental/worker.rs:60:9: replace Batch::attribute_triples -> &[Tup2<EncodedTriple, ZWeight>] with Vec::leak(vec![Default::default()])
+src/incremental/worker.rs:62:65: replace < with <= in Batch::attribute_triples
+src/incremental/worker.rs:65:69: replace <= with > in Batch::attribute_triples
+src/incremental/worker.rs:71:9: replace Batch::after -> Option<Arc<Self>> with None
+src/incremental/worker.rs:71:30: replace <= with > in Batch::after
+src/incremental/worker.rs:132:9: replace StopSignal::terminate with ()
+src/iterator/slate_iterator.rs:98:9: replace <impl Index for SlateIterator<M>>::next -> Result<Option<Bytes>, Error> with Ok(None)
+src/iterator/slate_iterator.rs:98:9: replace <impl Index for SlateIterator<M>>::next -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+src/iterator/slate_iterator.rs:109:9: replace <impl Index for SlateIterator<M>>::get_value -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+src/iterator/slate_key_iterator.rs:21:9: replace SlateKeyIterator::seek -> Result<()> with Ok(())
+src/iterator/temporal_filter_iterator.rs:134:9: replace TemporalFilterIterator<M>::advance_past_current_group -> Result<(), Error> with Ok(())
+src/iterator/temporal_filter_iterator.rs:176:9: replace <impl Index for TemporalFilterIterator<M>>::next -> Result<Option<Bytes>, Error> with Ok(None)
+src/iterator/temporal_filter_iterator.rs:176:9: replace <impl Index for TemporalFilterIterator<M>>::next -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+src/iterator/temporal_filter_iterator.rs:184:9: replace <impl Index for TemporalFilterIterator<M>>::get_value -> Result<Option<Bytes>, Error> with Ok(None)
+src/iterator/temporal_filter_iterator.rs:184:9: replace <impl Index for TemporalFilterIterator<M>>::get_value -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+src/query/binding_bag.rs:62:9: replace BindingBag::column_index -> Result<usize> with Ok(1)
+src/query/binding_bag.rs:69:9: replace BindingBag::projection_indexes -> Result<Vec<usize>> with Ok(vec![1])
+src/query/binding_bag.rs:172:9: replace BindingBag::index_by -> Result<HashMap<BindingRow, Vec<usize>>> with Ok(HashMap::new())
+src/query/binding_bag.rs:172:9: replace BindingBag::index_by -> Result<HashMap<BindingRow, Vec<usize>>> with Ok(HashMap::from_iter([(Default::default(), vec![])]))
+src/query/binding_bag.rs:190:9: replace BindingBag::row_key -> BindingRow with Default::default()
+src/query/binding_bag.rs:198:9: replace BindingBag::joined_row -> BindingRow with Default::default()
+src/query/binding_bag.rs:287:27: delete ! in BindingBag::antijoin
+src/query/exec_pattern.rs:24:9: replace Proposal::consider with ()
+src/query/plan.rs:78:12: delete ! in branch_derives
+src/slate/cdc.rs:97:42: replace + with - in CdcStream::next_batch
+src/slate/cdc.rs:97:42: replace + with * in CdcStream::next_batch
+src/query/patterns/triple.rs:26:9: replace TripleTerm::variable -> Option<&Variable> with None
+src/query/patterns/triple.rs:87:9: replace TriplePattern<D, M>::base_prefix -> Result<Vec<u8>> with Ok(vec![])
+src/query/patterns/triple.rs:87:9: replace TriplePattern<D, M>::base_prefix -> Result<Vec<u8>> with Ok(vec![0])
+src/query/patterns/triple.rs:93:9: replace TriplePattern<D, M>::position_for_variable -> Option<TriplePosition> with None
+src/query/patterns/triple.rs:292:20: replace match guard is_bound(entity_var) with false in TriplePattern<D, M>::validate

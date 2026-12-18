@@ -1,0 +1,21 @@
+--- src/tx.rs
++++ replace < with == in batch_lookup_active_entity_datoms
+@@ -411,17 +411,17 @@
+     let mut datoms = Vec::new();
+ 
+     for (entity_prefix, expected_entity) in prefixes {
+         iter.seek(&entity_prefix).await?;
+         while let Some(key) = iter.peek().cloned() {
+             if !key.starts_with(&entity_prefix) {
+                 break;
+             }
+-            if key.len() < codec::TX_EID_OP_SUFFIX {
++            if key.len() == /* ~ changed by cargo-mutants ~ */ codec::TX_EID_OP_SUFFIX {
+                 bail!("EAV key too short to contain tx_eid and op");
+             }
+ 
+             let logical_key_end = key.len() - codec::TX_EID_OP_SUFFIX;
+             let next_group = next_prefix(&key[..logical_key_end]);
+             match key[key.len() - 1] {
+                 codec::ADD => {
+                     let (entity, attribute_id, value, _tx_eid, _op) = eav_key_to_parts(key)?;

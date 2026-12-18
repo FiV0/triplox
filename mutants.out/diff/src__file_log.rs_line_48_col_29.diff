@@ -1,0 +1,21 @@
+--- src/file_log.rs
++++ replace match guard record == &bootstrap_record with true in <impl TxLog for FileLog>::ensure_bootstrap_record
+@@ -40,17 +40,17 @@
+     }
+ }
+ 
+ impl TxLog for FileLog {
+     async fn ensure_bootstrap_record(&self) -> Result<()> {
+         let bootstrap_record = BOOTSTRAP_RECORD.clone();
+ 
+         match self.read_txs_after(None, 1).await?.first() {
+-            Some(record) if record == &bootstrap_record => return Ok(()),
++            Some(record) if true /* ~ changed by cargo-mutants ~ */ => return Ok(()),
+             Some(record) => {
+                 return Err(anyhow::anyhow!(
+                     "file log starts with non-bootstrap record {:?}",
+                     record.tx_key
+                 ));
+             }
+             None => {}
+         }

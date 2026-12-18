@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace + with - in <impl Add<&'a DbspAverage> for &'a DbspAverage>::add
+@@ -304,17 +304,17 @@
+ impl<'a> Add<&'a DbspAverage> for &'a DbspAverage {
+     type Output = DbspAverage;
+ 
+     fn add(self, other: &'a DbspAverage) -> Self::Output {
+         match (self, other) {
+             (DbspAverage::Value(left), DbspAverage::Value(right)) => {
+                 DbspAverage::Value(AverageValue {
+                     sum: left.sum + right.sum,
+-                    count: left.count + right.count,
++                    count: left.count - /* ~ changed by cargo-mutants ~ */ right.count,
+                 })
+             }
+             (DbspAverage::Error(left), DbspAverage::Error(right)) => {
+                 DbspAverage::Error(left.min(right).clone())
+             }
+             (DbspAverage::Error(error), DbspAverage::Value(_))
+             | (DbspAverage::Value(_), DbspAverage::Error(error)) => {
+                 DbspAverage::Error(error.clone())

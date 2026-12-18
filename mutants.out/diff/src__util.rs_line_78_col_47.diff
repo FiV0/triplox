@@ -1,0 +1,21 @@
+--- src/util.rs
++++ replace - with + in <impl StripSuffix for T>::strip_suffix
+@@ -70,17 +70,17 @@
+ }
+ 
+ pub trait StripSuffix {
+     fn strip_suffix(&self, suffix_len: usize) -> Self;
+ }
+ 
+ impl<T: GetSlice + AsRef<[u8]>> StripSuffix for T {
+     fn strip_suffix(&self, suffix_len: usize) -> Self {
+-        self.get_slice(0, self.as_ref().len() - suffix_len)
++        self.get_slice(0, self.as_ref().len() + /* ~ changed by cargo-mutants ~ */ suffix_len)
+     }
+ }
+ 
+ pub fn strip_suffix<T: StripSuffix>(bytes: T, suffix_len: usize) -> T {
+     bytes.strip_suffix(suffix_len)
+ }
+ 
+ fn check_position(position: usize, index: IndexType) {

@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in proposing_stage_for
+@@ -682,17 +682,17 @@
+                     participants.push(incoming);
+                     if fully_bound(incoming_variables, &target_set) {
+                         newly_completed.push(incoming);
+                     }
+                 }
+             }
+             for validator in descriptors {
+                 let validator_participant = ParticipantRef::Pattern(validator.id);
+-                if !(completed.contains(&validator_participant) || validator.is_or()) {
++                if  /* ~ changed by cargo-mutants ~ */(completed.contains(&validator_participant) || validator.is_or()) {
+                     let can_validate = match &validator.kind {
+                         DescriptorKind::Relation { .. } => {
+                             relation_can_validate_grouped_or_addition(
+                                 &validator.variables,
+                                 &bound_set,
+                                 &added,
+                                 &target_set,
+                             )

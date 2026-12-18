@@ -1,0 +1,21 @@
+--- src/util.rs
++++ replace + with * in make_extractor
+@@ -172,17 +172,17 @@
+                     codec::CODEC_LENGTH,
+                     codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
+                 ),
+                 1.. => (codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH, total_length),
+             },
+             IndexType::AV => match position {
+                 0 => (
+                     codec::CODEC_LENGTH,
+-                    codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
++                    codec::CODEC_LENGTH * /* ~ changed by cargo-mutants ~ */ codec::ATTRIBUTE_LENGTH,
+                 ),
+                 1.. => (codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH, total_length),
+             },
+         };
+         bytes.get_slice(start, end)
+     }
+ }
+ 

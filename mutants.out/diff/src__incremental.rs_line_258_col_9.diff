@@ -1,0 +1,31 @@
+--- src/incremental.rs
++++ replace IncrementalQueryService::unregister -> Result<()> with Ok(())
+@@ -250,27 +250,17 @@
+                 plan: Box::new(plan),
+                 response,
+             })
+             .map_err(|_| anyhow!("Incremental query service stopped"))?;
+         result.await.context("Incremental query service stopped")?
+     }
+ 
+     pub(crate) async fn unregister(&self, handle: IncrementalQueryHandle) -> Result<()> {
+-        let (response, result) = oneshot::channel();
+-        self.commands
+-            .send(IncrementalCommand::Unregister { handle, response })
+-            .map_err(|_| anyhow!("Incremental query service stopped"))?;
+-        tokio::time::timeout(self.retire_timeout, result)
+-            .await
+-            .map_err(|_| RetirementTimeout::Unregister {
+-                handle,
+-                timeout: self.retire_timeout,
+-            })?
+-            .context("Incremental query service stopped")?
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // Stops CDC before the dispatcher stops the workers.
+     pub(crate) async fn shutdown(mut self) -> Result<()> {
+         self.cdc_cancel.cancel();
+         let cdc_task = self.cdc_task.take();
+         let commands = self.commands.clone();
+         // A task, so a shutdown that times out still finishes in the background.

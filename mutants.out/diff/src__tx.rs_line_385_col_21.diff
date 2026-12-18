@@ -1,0 +1,21 @@
+--- src/tx.rs
++++ replace match guard iter.peek().is_none() with false in batch_lookup_unique_eids
+@@ -377,17 +377,17 @@
+                         return Err(anyhow::anyhow!(
+                             "Expected Long entity ID in VAE key, got {:?}",
+                             other
+                         ));
+                     }
+                 }
+             }
+             // Prefixes are sorted, so no later prefix can match once the range is exhausted.
+-            None if iter.peek().is_none() => break,
++            None if false /* ~ changed by cargo-mutants ~ */ => break,
+             None => {}
+         }
+     }
+ 
+     Ok(resolved)
+ }
+ 
+ /// Batch-read all currently active datoms for the requested entities from EAV.

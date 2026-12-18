@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace - with + in TriplePattern<D, M>::candidate_extensions
+@@ -234,17 +234,17 @@
+                 Ok(vec![candidates; input.rows.len()])
+             }
+             TripleTerm::Constant(constant) => {
+                 let index_type = Self::index_type(position, true);
+                 let mut prefix = self.base_prefix(index_type)?;
+                 prefix.extend_from_slice(constant);
+                 let prefix_len = prefix.len();
+                 let extractor: Extractor =
+-                    Box::new(move |key| key.slice(prefix_len..key.len() - codec::TX_EID_OP_SUFFIX));
++                    Box::new(move |key| key.slice(prefix_len..key.len() + /* ~ changed by cargo-mutants ~ */ codec::TX_EID_OP_SUFFIX));
+                 let mut iterator =
+                     self.create_iterator(Bytes::from(prefix), index_type, extractor)?;
+                 let mut candidates = Vec::new();
+                 while let Some(value) = iterator.get_value()? {
+                     candidates.push(vec![value]);
+                     iterator.next()?;
+                 }
+                 Ok(vec![candidates; input.rows.len()])

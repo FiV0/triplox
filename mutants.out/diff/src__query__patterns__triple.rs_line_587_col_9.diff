@@ -1,0 +1,32 @@
+--- src/query/patterns/triple.rs
++++ replace <impl ExecPattern for TriplePattern<D, M>>::join -> Result<BindingBag> with Ok(Default::default())
+@@ -579,28 +579,17 @@
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {
+-        if added.is_empty() {
+-            let res = self.validate(input)?;
+-            ensure!(
+-                target_variables == res.variables,
+-                "Triple pattern target_layout {:?} doesn't match the computed layout {:?}",
+-                target_variables,
+-                res.variables
+-            );
+-            Ok(res)
+-        } else {
+-            self.propose(input, added)?.reorder(target_variables)
+-        }
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use std::collections::HashMap;
+ 
+     use anyhow::Result;

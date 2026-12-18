@@ -1,0 +1,41 @@
+--- src/kafka_log.rs
++++ replace KafkaLog::produce -> Result<Delivery> with Ok(Default::default())
+@@ -299,37 +299,17 @@
+             tx_sender,
+             next_offset,
+             _live_consumer: live_consumer,
+         })
+     }
+ 
+     // Produce one record to the log partition and return the broker's delivery ack.
+     async fn produce(&self, payload: &[u8]) -> Result<Delivery> {
+-        let delivery_result = self
+-            .producer
+-            .send(
+-                FutureRecord::<str, _>::to(&self.topic)
+-                    .partition(PARTITION)
+-                    .payload(payload),
+-                Timeout::After(Duration::from_secs(5)),
+-            )
+-            .await;
+-
+-        let delivery = delivery_result
+-            .map_err(|(e, _message)| e)
+-            .context("Kafka produce failed")?;
+-        if delivery.partition != PARTITION {
+-            bail!(
+-                "Kafka produced to unexpected partition: expected {}, got {}",
+-                PARTITION,
+-                delivery.partition
+-            );
+-        }
+-        Ok(delivery)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ fn read_records_blocking(
+     consumer_config: &ClientConfig,
+     topic: &str,
+     start_offset: i64,
+     limit: u16,

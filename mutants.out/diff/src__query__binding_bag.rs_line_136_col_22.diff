@@ -1,0 +1,21 @@
+--- src/query/binding_bag.rs
++++ replace == with != in BindingBag::project
+@@ -128,17 +128,17 @@
+         }
+ 
+         let mut variables = self.variables.clone();
+         variables.extend(added_variables);
+         Self::new(variables, rows)
+     }
+ 
+     pub(crate) fn project(&self, variables: &[Variable]) -> Result<Self> {
+-        if variables == self.variables {
++        if variables != /* ~ changed by cargo-mutants ~ */ self.variables {
+             Ok(self.clone())
+         } else {
+             let indexes = self.projection_indexes(variables)?;
+             let rows = self
+                 .rows
+                 .iter()
+                 .map(|row| indexes.iter().map(|index| row[*index].clone()).collect())
+                 .collect();

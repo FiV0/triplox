@@ -1,0 +1,21 @@
+--- src/indexer.rs
++++ replace - with + in strip_temporal_key
+@@ -701,17 +701,17 @@
+ ) -> Result<(&'a [u8], i64, u8), Error> {
+     if key.first() != Some(&expected_prefix) {
+         return Err(anyhow::anyhow!("Not a {} key", name));
+     }
+     if key.len() < 1 + codec::TX_EID_OP_SUFFIX {
+         return Err(anyhow::anyhow!("Key too short"));
+     }
+     let data = &key[1..key.len() - codec::TX_EID_OP_SUFFIX];
+-    let mut cursor = &key[key.len() - codec::TX_EID_OP_SUFFIX..key.len() - codec::OP_LENGTH];
++    let mut cursor = &key[key.len() - codec::TX_EID_OP_SUFFIX..key.len() + /* ~ changed by cargo-mutants ~ */ codec::OP_LENGTH];
+     let tx_eid = decode_i64(&mut cursor)?;
+     let op = key[key.len() - 1];
+     Ok((data, tx_eid, op))
+ }
+ 
+ /// Strip an atemporal index key, returning data bytes after the prefix.
+ fn strip_atemporal_key<'a>(
+     key: &'a [u8],

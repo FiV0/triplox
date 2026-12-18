@@ -1,0 +1,23 @@
+--- src/clock.rs
++++ replace st_from_unix_epoch -> Instant with Default::default()
+@@ -57,19 +57,17 @@
+ impl SystemTimeSource for FnMockClock {
+     fn now(&mut self) -> Instant {
+         (self.f)() // Call the stored closure
+     }
+ }
+ 
+ #[allow(unused, deprecated)]
+ pub fn st_from_unix_epoch(micros: u64) -> Instant {
+-    let seconds = micros / 1_000_000;
+-    let nanoseconds = (micros % 1_000_000) * 1000;
+-    Utc.timestamp(seconds as i64, nanoseconds as u32)
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[allow(unused)]
+ pub fn st_micros_since_unix_epoch(inst: Instant) -> u128 {
+     inst.timestamp_micros() as u128
+ }
+ 
+ #[cfg(test)]

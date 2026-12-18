@@ -1,0 +1,34 @@
+--- src/query/patterns/not.rs
++++ replace NotPattern<D, M>::execute_logical_plan -> Result<BindingBag> with Ok(Default::default())
+@@ -57,30 +57,17 @@
+             variables,
+             incoming_variables,
+             logical_plan,
+             db,
+         })
+     }
+ 
+     fn execute_logical_plan(&self, input: &BindingBag) -> Result<BindingBag> {
+-        let projected = input.project(&self.incoming_variables)?;
+-        let incoming: Arc<dyn ExecPattern> = Arc::new(RelationPattern::new(self.id, projected));
+-        let stages = self
+-            .logical_plan
+-            .materialize(Arc::clone(&self.db), Some(incoming))
+-            .with_context(|| {
+-                format!(
+-                    "NOT pattern {} failed to materialize its logical plan",
+-                    self.id
+-                )
+-            })?;
+-        GenericJoinEngine::execute(&stages, BindingBag::unit())
+-            .with_context(|| format!("NOT pattern {} logical plan failed", self.id))?
+-            .project(&self.variables)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<D, M> ExecPattern for NotPattern<D, M>
+ where
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {

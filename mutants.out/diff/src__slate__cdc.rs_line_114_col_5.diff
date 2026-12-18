@@ -1,0 +1,66 @@
+--- src/slate/cdc.rs
++++ replace datoms_from_cdc_batch -> Result<Vec<(i64, Datom)>, anyhow::Error> with Ok(vec![])
+@@ -106,62 +106,17 @@
+ 
+ /// Extract Datoms from a CDC batch by decoding EAV-prefix index keys.
+ /// Each datom is paired with the tx entity id stored in its key.
+ /// Skips non-EAV keys and tombstone entries.
+ pub fn datoms_from_cdc_batch(
+     entries: &[RowEntry],
+     schema: &Schema,
+ ) -> Result<Vec<(i64, Datom)>, anyhow::Error> {
+-    let mut datoms = Vec::new();
+-    for entry in entries {
+-        if entry.key.first() != Some(&codec::EAV) {
+-            continue;
+-        }
+-        if matches!(entry.value, ValueDeletable::Tombstone) {
+-            continue;
+-        }
+-
+-        let (entity_dt, attribute_id, value, tx_eid, op_byte) =
+-            eav_key_to_parts(entry.key.clone())?;
+-
+-        let entity = match entity_dt {
+-            DataType::Long(id) => id,
+-            other => {
+-                return Err(anyhow::anyhow!(
+-                    "Expected Long entity in EAV key, got {:?}",
+-                    other
+-                ))
+-            }
+-        };
+-
+-        let attribute = schema
+-            .get_ident(attribute_id)
+-            .ok_or_else(|| {
+-                anyhow::anyhow!("Unknown attribute entity_id {} in EAV key", attribute_id)
+-            })?
+-            .clone();
+-
+-        let op = match op_byte {
+-            codec::ADD => DatomOp::Assert,
+-            codec::RETRACT => DatomOp::Retract,
+-            other => return Err(anyhow::anyhow!("Unknown op byte: {}", other)),
+-        };
+-
+-        datoms.push((
+-            tx_eid,
+-            Datom {
+-                entity,
+-                attribute,
+-                value,
+-                op,
+-            },
+-        ));
+-    }
+-    Ok(datoms)
++    Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+     use slatedb::config::{FlushOptions, FlushType, Settings};
+     use slatedb::object_store::memory::InMemory;
+     use slatedb::{Db, ValueDeletable};

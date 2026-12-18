@@ -1,0 +1,21 @@
+--- src/util.rs
++++ replace - with + in make_extractor
+@@ -147,17 +147,17 @@
+                 ),
+             },
+             IndexType::VAE => match position {
+                 0 => (
+                     codec::CODEC_LENGTH,
+                     total_length
+                         - codec::ATTRIBUTE_LENGTH
+                         - codec::ENTITY_LENGTH
+-                        - codec::TX_EID_OP_SUFFIX,
++                        + /* ~ changed by cargo-mutants ~ */ codec::TX_EID_OP_SUFFIX,
+                 ),
+                 1 => (
+                     total_length
+                         - codec::ATTRIBUTE_LENGTH
+                         - codec::ENTITY_LENGTH
+                         - codec::TX_EID_OP_SUFFIX,
+                     total_length - codec::ENTITY_LENGTH - codec::TX_EID_OP_SUFFIX,
+                 ),

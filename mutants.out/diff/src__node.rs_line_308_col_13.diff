@@ -1,0 +1,21 @@
+--- src/node.rs
++++ delete match arm 1 in Node<L>::close
+@@ -300,17 +300,17 @@
+             ("SlateDB close failed", db_result),
+             ("Indexer runtime shutdown failed", indexer_result),
+         ]
+         .into_iter()
+         .filter_map(|(context, result)| result.err().map(|err| (context, err)))
+         .collect::<Vec<_>>();
+         match errors.len() {
+             0 => Ok(()),
+-            1 => Err(errors.pop().unwrap().1),
++             /* ~ changed by cargo-mutants ~ */
+             _ => Err(anyhow::anyhow!(errors
+                 .iter()
+                 .map(|(context, err)| format!("{context}: {err:#}"))
+                 .collect::<Vec<_>>()
+                 .join("; "))),
+         }
+     }
+ 

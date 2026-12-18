@@ -1,0 +1,24 @@
+--- src/query/engine.rs
++++ replace GenericJoinEngine::execute -> Result<BindingBag> with Ok(Default::default())
+@@ -127,20 +127,17 @@
+             "Stage produced layout {:?}, expected {:?}",
+             result.variables,
+             stage.target_variables()
+         );
+         Ok(result)
+     }
+ 
+     pub(crate) fn execute(stages: &[Stage], mut input: BindingBag) -> Result<BindingBag> {
+-        for stage in stages {
+-            input = Self::execute_stage(stage, input)?;
+-        }
+-        Ok(input)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use std::collections::{HashMap, HashSet};
+     use std::sync::{Arc, Mutex};
+ 

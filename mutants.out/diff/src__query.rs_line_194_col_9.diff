@@ -1,0 +1,21 @@
+--- src/query.rs
++++ delete match arm "not" in convert_unary_op
+@@ -186,17 +186,17 @@
+         "concat" => Ok(BinaryOp::Concat),
+         _ => Err(anyhow::anyhow!("Unsupported operator: {}", name)),
+     }
+ }
+ 
+ fn convert_unary_op(name: &str) -> Result<UnaryOp, Error> {
+     match name {
+         "identity" => Ok(UnaryOp::Identity),
+-        "not" => Ok(UnaryOp::Not),
++         /* ~ changed by cargo-mutants ~ */
+         "abs" => Ok(UnaryOp::Abs),
+         "upper" => Ok(UnaryOp::Upper),
+         "lower" => Ok(UnaryOp::Lower),
+         "strlen" => Ok(UnaryOp::Strlen),
+         "str" => Ok(UnaryOp::Str),
+         "year" => Ok(UnaryOp::Year),
+         "month" => Ok(UnaryOp::Month),
+         _ => Err(anyhow::anyhow!("Unsupported unary operator: {}", name)),

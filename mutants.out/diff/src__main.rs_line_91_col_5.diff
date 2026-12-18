@@ -1,0 +1,30 @@
+--- src/main.rs
++++ replace run -> Result<()> with Ok(())
+@@ -83,26 +83,17 @@
+                 Arc::new(Node::kafka_node_with_incremental(&storage, &log, incremental).await?);
+             let server = Server::new(node);
+             server.listen(&bind_addr, token).await
+         }
+     }
+ }
+ 
+ async fn run() -> Result<()> {
+-    triplox::logging::init_with_default_info();
+-
+-    let config = load_config()?;
+-    let bind_addr = format!("{}:{}", config.server.host, config.server.port);
+-    let incremental = config.incremental;
+-    let node_config = config.resolve()?;
+-    info!("Starting triplox in {} mode", node_config.mode());
+-
+-    info!(?incremental, "Incremental query runtime configuration");
+-    run_server(bind_addr, node_config, incremental).await
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn main() -> Result<()> {
+     // #[tokio::main] cannot name its threads.
+     tokio::runtime::Builder::new_multi_thread()
+         .thread_name("tpx-rt-worker")
+         .enable_all()
+         .build()

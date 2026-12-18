@@ -1,0 +1,1308 @@
+src/query.rs:125:5: replace resolve_attribute_from_pattern -> Result<i64, Error> with Ok(-1)
+src/query.rs:778:5: replace execute_query -> Result<QueryResult, Error> with Ok(Default::default())
+src/algo/trie.rs:50:9: replace Trie<T>::node -> Option<&TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::from(Default::default()))))
+src/iterator/slate_iterator.rs:109:9: replace <impl Index for SlateIterator<M>>::get_value -> Result<Option<Bytes>, Error> with Ok(None)
+src/iterator/temporal_filter_iterator.rs:41:22: replace - with + in logical_key
+src/iterator/temporal_filter_iterator.rs:115:31: replace == with != in TemporalFilterIterator<M>::advance_to_next_valid
+src/db_value.rs:80:9: replace DB<D, M>::as_of -> i64 with -1
+src/db_value.rs:104:9: replace <impl Database for DB<D, M>>::query_with_args -> Result<QueryResult, Error> with Ok(Default::default())
+src/codec.rs:118:5: replace encode_i64_bytes -> [u8; 8] with [0; 8]
+src/codec.rs:127:34: replace ^ with | in decode_i64
+src/codec.rs:262:5: replace decode_bytes -> Result<Vec<u8>, DecodeError> with Ok(vec![0])
+src/indexer.rs:130:21: replace == with != in write_index_entries
+src/query.rs:146:5: replace value_place_to_datatype -> Option<DataType> with None
+src/query.rs:568:5: replace project_results -> Result<QueryResult, Error> with Ok(Default::default())
+src/query.rs:698:5: replace apply_order_and_limit -> Result<QueryResult, Error> with Ok(Default::default())
+src/util.rs:131:57: replace - with / in make_extractor
+src/util.rs:131:34: replace - with + in make_extractor
+src/incremental/circuit.rs:453:5: replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], -1)])
+src/aggregate.rs:24:9: replace <impl Accumulator for CountAccumulator>::accumulate -> Result<()> with Ok(())
+src/aggregate.rs:24:20: replace += with -= in <impl Accumulator for CountAccumulator>::accumulate
+src/aggregate.rs:24:20: replace += with *= in <impl Accumulator for CountAccumulator>::accumulate
+src/aggregate.rs:39:9: replace <impl Accumulator for CountDistinctAccumulator>::accumulate -> Result<()> with Ok(())
+src/aggregate.rs:55:9: replace <impl Accumulator for SumAccumulator>::accumulate -> Result<()> with Ok(())
+src/aggregate.rs:80:9: replace <impl Accumulator for AvgAccumulator>::accumulate -> Result<()> with Ok(())
+src/aggregate.rs:80:18: replace += with -= in <impl Accumulator for AvgAccumulator>::accumulate
+src/aggregate.rs:80:18: replace += with *= in <impl Accumulator for AvgAccumulator>::accumulate
+src/aggregate.rs:81:20: replace += with -= in <impl Accumulator for AvgAccumulator>::accumulate
+src/aggregate.rs:81:20: replace += with *= in <impl Accumulator for AvgAccumulator>::accumulate
+src/aggregate.rs:86:23: replace == with != in <impl Accumulator for AvgAccumulator>::finalize
+src/aggregate.rs:89:38: replace / with % in <impl Accumulator for AvgAccumulator>::finalize
+src/aggregate.rs:89:38: replace / with * in <impl Accumulator for AvgAccumulator>::finalize
+src/aggregate.rs:99:9: replace <impl Accumulator for MinAccumulator>::accumulate -> Result<()> with Ok(())
+src/aggregate.rs:105:24: replace == with != in <impl Accumulator for MinAccumulator>::accumulate
+src/aggregate.rs:126:9: replace <impl Accumulator for MaxAccumulator>::accumulate -> Result<()> with Ok(())
+src/aggregate.rs:132:24: replace == with != in <impl Accumulator for MaxAccumulator>::accumulate
+src/bootstrap.rs:29:64: replace << with >>
+src/bootstrap.rs:43:5: replace scan_partition_counters -> Result<PartitionMap> with Ok(Default::default())
+src/bootstrap.rs:55:66: replace + with - in scan_partition_counters
+src/bootstrap.rs:55:66: replace + with * in scan_partition_counters
+src/bootstrap.rs:63:42: replace + with * in scan_partition_counters
+src/bootstrap.rs:69:24: replace < with == in scan_partition_counters
+src/bootstrap.rs:69:24: replace < with > in scan_partition_counters
+src/clock.rs:21:68: replace * with + in <impl SystemTimeSource for SystemClock>::now
+src/clock.rs:21:68: replace * with / in <impl SystemTimeSource for SystemClock>::now
+src/clock.rs:21:59: replace / with * in <impl SystemTimeSource for SystemClock>::now
+src/clock.rs:38:9: replace <impl SystemTimeSource for MockClock>::now -> Instant with Default::default()
+src/clock.rs:59:9: replace <impl SystemTimeSource for FnMockClock>::now -> Instant with Default::default()
+src/clock.rs:66:44: replace * with + in st_from_unix_epoch
+src/clock.rs:66:44: replace * with / in st_from_unix_epoch
+src/clock.rs:66:31: replace % with + in st_from_unix_epoch
+src/codec.rs:47:51: replace + with -
+src/codec.rs:47:51: replace + with *
+src/codec.rs:56:5: replace index_type_to_prefix -> Result<u8, Error> with Ok(0)
+src/codec.rs:56:5: replace index_type_to_prefix -> Result<u8, Error> with Ok(1)
+src/codec.rs:77:9: replace <impl fmt::Display for DecodeError>::fmt -> fmt::Result with Ok(Default::default())
+src/codec.rs:114:5: replace encode_i64 with ()
+src/codec.rs:118:5: replace encode_i64_bytes -> [u8; 8] with [1; 8]
+src/codec.rs:118:12: replace ^ with | in encode_i64_bytes
+src/codec.rs:118:12: replace ^ with & in encode_i64_bytes
+src/codec.rs:122:5: replace decode_i64 -> Result<i64, DecodeError> with Ok(0)
+src/codec.rs:122:5: replace decode_i64 -> Result<i64, DecodeError> with Ok(1)
+src/codec.rs:122:5: replace decode_i64 -> Result<i64, DecodeError> with Ok(-1)
+src/codec.rs:122:21: replace < with == in decode_i64
+src/codec.rs:122:21: replace < with > in decode_i64
+src/codec.rs:122:21: replace < with <= in decode_i64
+src/codec.rs:127:34: replace ^ with & in decode_i64
+src/codec.rs:131:5: replace encode_i128 with ()
+src/codec.rs:131:26: replace ^ with | in encode_i128
+src/codec.rs:131:26: replace ^ with & in encode_i128
+src/codec.rs:136:5: replace decode_i128 -> Result<i128, DecodeError> with Ok(0)
+src/codec.rs:136:5: replace decode_i128 -> Result<i128, DecodeError> with Ok(1)
+src/codec.rs:136:5: replace decode_i128 -> Result<i128, DecodeError> with Ok(-1)
+src/codec.rs:136:21: replace < with == in decode_i128
+src/codec.rs:136:21: replace < with <= in decode_i128
+src/codec.rs:141:35: replace ^ with | in decode_i128
+src/codec.rs:141:35: replace ^ with & in decode_i128
+src/codec.rs:149:5: replace encode_u64 with ()
+src/codec.rs:153:5: replace decode_u64 -> Result<u64, DecodeError> with Ok(0)
+src/codec.rs:153:5: replace decode_u64 -> Result<u64, DecodeError> with Ok(1)
+src/codec.rs:153:21: replace < with == in decode_u64
+src/codec.rs:153:21: replace < with <= in decode_u64
+src/codec.rs:166:5: replace encode_f64 with ()
+src/codec.rs:168:40: replace != with == in encode_f64
+src/codec.rs:168:28: replace & with | in encode_f64
+src/codec.rs:168:28: replace & with ^ in encode_f64
+src/codec.rs:169:9: delete ! in encode_f64
+src/codec.rs:171:14: replace ^ with & in encode_f64
+src/codec.rs:177:5: replace decode_f64 -> Result<f64, DecodeError> with Ok(0.0)
+src/codec.rs:177:5: replace decode_f64 -> Result<f64, DecodeError> with Ok(1.0)
+src/codec.rs:177:5: replace decode_f64 -> Result<f64, DecodeError> with Ok(-1.0)
+src/codec.rs:177:21: replace < with == in decode_f64
+src/codec.rs:177:21: replace < with <= in decode_f64
+src/codec.rs:184:40: replace != with == in decode_f64
+src/codec.rs:184:28: replace & with | in decode_f64
+src/codec.rs:184:28: replace & with ^ in decode_f64
+src/codec.rs:185:18: replace ^ with | in decode_f64
+src/codec.rs:185:18: replace ^ with & in decode_f64
+src/codec.rs:187:9: delete ! in decode_f64
+src/codec.rs:193:5: replace encode_f32 with ()
+src/codec.rs:195:40: replace != with == in encode_f32
+src/codec.rs:195:28: replace & with | in encode_f32
+src/codec.rs:195:28: replace & with ^ in encode_f32
+src/codec.rs:196:9: delete ! in encode_f32
+src/codec.rs:198:14: replace ^ with & in encode_f32
+src/codec.rs:204:5: replace decode_f32 -> Result<f32, DecodeError> with Ok(0.0)
+src/codec.rs:204:5: replace decode_f32 -> Result<f32, DecodeError> with Ok(1.0)
+src/codec.rs:204:5: replace decode_f32 -> Result<f32, DecodeError> with Ok(-1.0)
+src/codec.rs:204:21: replace < with == in decode_f32
+src/codec.rs:204:21: replace < with <= in decode_f32
+src/codec.rs:211:40: replace != with == in decode_f32
+src/codec.rs:211:28: replace & with | in decode_f32
+src/codec.rs:211:28: replace & with ^ in decode_f32
+src/codec.rs:212:18: replace ^ with | in decode_f32
+src/codec.rs:212:18: replace ^ with & in decode_f32
+src/codec.rs:214:9: delete ! in decode_f32
+src/codec.rs:224:5: replace encode_bool with ()
+src/codec.rs:228:5: replace decode_bool -> Result<bool, DecodeError> with Ok(true)
+src/codec.rs:228:5: replace decode_bool -> Result<bool, DecodeError> with Ok(false)
+src/codec.rs:234:9: delete match arm 0x00 in decode_bool
+src/codec.rs:235:9: delete match arm 0x01 in decode_bool
+src/codec.rs:245:5: replace encode_bytes with ()
+src/codec.rs:247:13: delete match arm 0x00 in encode_bytes
+src/codec.rs:251:13: delete match arm 0x01 in encode_bytes
+src/codec.rs:262:5: replace decode_bytes -> Result<Vec<u8>, DecodeError> with Ok(vec![])
+src/codec.rs:262:5: replace decode_bytes -> Result<Vec<u8>, DecodeError> with Ok(vec![1])
+src/codec.rs:270:13: delete match arm 0x00 in decode_bytes
+src/codec.rs:271:13: delete match arm 0x01 in decode_bytes
+src/codec.rs:278:21: delete match arm 0x01 in decode_bytes
+src/codec.rs:279:21: delete match arm 0x02 in decode_bytes
+src/codec.rs:291:5: replace encode_string with ()
+src/codec.rs:295:5: replace decode_string -> Result<String, DecodeError> with Ok(String::new())
+src/codec.rs:295:5: replace decode_string -> Result<String, DecodeError> with Ok("xyzzy".into())
+src/codec.rs:304:5: replace encode_instant with ()
+src/codec.rs:313:5: replace encode_uuid with ()
+src/codec.rs:317:5: replace decode_uuid -> Result<Uuid, DecodeError> with Ok(Default::default())
+src/codec.rs:317:21: replace < with == in decode_uuid
+src/codec.rs:317:21: replace < with <= in decode_uuid
+src/codec.rs:326:5: replace encode_keyword with ()
+src/codec.rs:346:5: replace encode_datatype with ()
+src/codec.rs:364:5: replace encode_composite with ()
+src/codec.rs:371:5: replace encode_map with ()
+src/codec.rs:390:9: delete match arm TAG_BIG_INT in decode_datatype_payload
+src/codec.rs:391:9: delete match arm TAG_BOOLEAN in decode_datatype_payload
+src/codec.rs:392:9: delete match arm TAG_BYTES in decode_datatype_payload
+src/codec.rs:393:9: delete match arm TAG_DOUBLE in decode_datatype_payload
+src/codec.rs:394:9: delete match arm TAG_FLOAT in decode_datatype_payload
+src/codec.rs:395:9: delete match arm TAG_INSTANT in decode_datatype_payload
+src/codec.rs:396:9: delete match arm TAG_KEYWORD in decode_datatype_payload
+src/codec.rs:397:9: delete match arm TAG_LONG in decode_datatype_payload
+src/codec.rs:398:9: delete match arm TAG_STRING in decode_datatype_payload
+src/codec.rs:399:9: delete match arm TAG_UUID in decode_datatype_payload
+src/codec.rs:400:9: delete match arm TAG_VECTOR in decode_datatype_payload
+src/codec.rs:401:9: delete match arm TAG_MAP in decode_datatype_payload
+src/codec.rs:407:5: replace decode_composite -> Result<Vec<DataType>, DecodeError> with Ok(vec![])
+src/codec.rs:412:22: replace == with != in decode_composite
+src/codec.rs:421:5: replace decode_map -> Result<BTreeMap<String, DataType>, DecodeError> with Ok(BTreeMap::new())
+src/codec.rs:426:22: replace == with != in decode_map
+src/codec.rs:433:20: replace != with == in decode_map
+src/codec.rs:447:5: replace skip_datatype -> Result<(), DecodeError> with Ok(())
+src/codec.rs:453:9: delete match arm TAG_BIG_INT in skip_datatype
+src/codec.rs:454:9: delete match arm TAG_BOOLEAN in skip_datatype
+src/codec.rs:455:9: delete match arm TAG_BYTES in skip_datatype
+src/codec.rs:456:9: delete match arm TAG_DOUBLE in skip_datatype
+src/codec.rs:457:9: delete match arm TAG_FLOAT in skip_datatype
+src/codec.rs:458:9: delete match arm TAG_INSTANT in skip_datatype
+src/codec.rs:459:9: delete match arm TAG_KEYWORD in skip_datatype
+src/codec.rs:463:9: delete match arm TAG_LONG in skip_datatype
+src/codec.rs:464:9: delete match arm TAG_STRING in skip_datatype
+src/codec.rs:465:9: delete match arm TAG_UUID in skip_datatype
+src/codec.rs:466:9: delete match arm TAG_VECTOR in skip_datatype
+src/codec.rs:467:9: delete match arm TAG_MAP in skip_datatype
+src/codec.rs:473:5: replace skip_n -> Result<(), DecodeError> with Ok(())
+src/codec.rs:473:21: replace < with > in skip_n
+src/codec.rs:481:5: replace skip_terminated -> Result<(), DecodeError> with Ok(())
+src/codec.rs:488:13: delete match arm 0x00 in skip_terminated
+src/codec.rs:501:5: replace skip_composite -> Result<(), DecodeError> with Ok(())
+src/codec.rs:505:22: replace == with != in skip_composite
+src/codec.rs:514:5: replace skip_map -> Result<(), DecodeError> with Ok(())
+src/codec.rs:518:22: replace == with != in skip_map
+src/codec.rs:533:9: replace <impl Encode for DataType>::encode -> Vec<u8> with vec![]
+src/codec.rs:533:9: replace <impl Encode for DataType>::encode -> Vec<u8> with vec![0]
+src/codec.rs:533:9: replace <impl Encode for DataType>::encode -> Vec<u8> with vec![1]
+src/codec.rs:543:12: delete ! in <impl Decode for DataType>::decode
+src/db_value.rs:72:9: replace DB<D, M>::ident_map -> &IdentMap with Box::leak(Box::new(Default::default()))
+src/db_value.rs:80:9: replace DB<D, M>::as_of -> i64 with 0
+src/db_value.rs:80:9: replace DB<D, M>::as_of -> i64 with 1
+src/db_value.rs:94:9: replace <impl Database for DB<D, M>>::query -> Result<QueryResult, Error> with Ok(Default::default())
+src/expr.rs:76:9: replace <impl PartialEq for RegexpLikeExpr>::eq -> bool with true
+src/expr.rs:76:9: replace <impl PartialEq for RegexpLikeExpr>::eq -> bool with false
+src/expr.rs:76:47: replace && with || in <impl PartialEq for RegexpLikeExpr>::eq
+src/expr.rs:76:26: replace == with != in <impl PartialEq for RegexpLikeExpr>::eq
+src/expr.rs:76:63: replace == with != in <impl PartialEq for RegexpLikeExpr>::eq
+src/expr.rs:107:5: replace expr_variables -> Vec<Variable> with vec![]
+src/expr.rs:114:5: replace collect_vars with ()
+src/expr.rs:154:9: replace EvalContext<'a>::resolve -> Option<&DataType> with None
+src/expr.rs:163:5: replace evaluate -> Option<Cow<'a, DataType>> with None
+src/expr.rs:180:17: delete match arm DataType::String(s) in evaluate
+src/expr.rs:200:5: replace evaluate_as_bool -> bool with true
+src/expr.rs:200:5: replace evaluate_as_bool -> bool with false
+src/expr.rs:207:5: replace eval_binary_op -> Option<DataType> with None
+src/expr.rs:209:47: replace == with != in eval_binary_op
+src/expr.rs:214:39: replace || with && in eval_binary_op
+src/expr.rs:214:21: replace == with != in eval_binary_op
+src/expr.rs:214:46: replace == with != in eval_binary_op
+src/expr.rs:218:47: replace == with != in eval_binary_op
+src/expr.rs:223:42: replace || with && in eval_binary_op
+src/expr.rs:223:21: replace == with != in eval_binary_op
+src/expr.rs:223:49: replace == with != in eval_binary_op
+src/expr.rs:226:53: replace == with != in eval_binary_op
+src/expr.rs:227:56: replace != with == in eval_binary_op
+src/expr.rs:232:13: delete match arm (DataType::String(a), DataType::String(b)) in eval_binary_op
+src/expr.rs:241:5: replace eval_arithmetic -> Option<DataType> with None
+src/expr.rs:244:9: delete match arm BinaryOp::Add in eval_arithmetic
+src/expr.rs:245:9: delete match arm BinaryOp::Sub in eval_arithmetic
+src/expr.rs:246:9: delete match arm BinaryOp::Mul in eval_arithmetic
+src/expr.rs:247:9: delete match arm BinaryOp::Div in eval_arithmetic
+src/expr.rs:248:9: delete match arm BinaryOp::Mod in eval_arithmetic
+src/expr.rs:255:5: replace eval_unary_op -> Option<DataType> with None
+src/expr.rs:258:13: delete match arm DataType::Boolean(b) in eval_unary_op
+src/expr.rs:262:13: delete match arm DataType::Long(n) in eval_unary_op
+src/expr.rs:263:13: delete match arm DataType::Double(n) in eval_unary_op
+src/expr.rs:267:13: delete match arm DataType::String(s) in eval_unary_op
+src/expr.rs:271:13: delete match arm DataType::String(s) in eval_unary_op
+src/expr.rs:275:13: delete match arm DataType::String(s) in eval_unary_op
+src/expr.rs:292:13: delete match arm DataType::Instant(dt) in eval_unary_op
+src/expr.rs:296:13: delete match arm DataType::Instant(dt) in eval_unary_op
+src/file_log.rs:48:29: replace match guard record == &bootstrap_record with false in <impl TxLog for FileLog>::ensure_bootstrap_record
+src/file_log.rs:48:36: replace == with != in <impl TxLog for FileLog>::ensure_bootstrap_record
+src/file_log.rs:59:42: replace != with == in <impl TxLog for FileLog>::ensure_bootstrap_record
+src/file_log.rs:77:5: replace read_records_blocking -> Result<Vec<Record>> with Ok(vec![])
+src/file_log.rs:106:9: replace <impl TxLogReader for FileLog>::read_txs_after -> Result<Vec<Record>> with Ok(vec![])
+src/inc_query.rs:70:5: replace reject_unsupported_pattern_shape -> Result<()> with Ok(())
+src/inc_query.rs:73:8: delete ! in reject_unsupported_pattern_shape
+src/inc_query.rs:76:8: delete ! in reject_unsupported_pattern_shape
+src/inc_query.rs:86:5: replace reject_unsupported_where_clause -> Result<()> with Ok(())
+src/inc_query.rs:103:5: replace reject_unsupported_query_shape -> Result<()> with Ok(())
+src/inc_query.rs:103:8: delete ! in reject_unsupported_query_shape
+src/inc_query.rs:106:8: delete ! in reject_unsupported_query_shape
+src/inc_query.rs:106:41: delete ! in reject_unsupported_query_shape
+src/inc_query.rs:109:20: replace != with == in reject_unsupported_query_shape
+src/incremental.rs:45:9: replace IncrementalQueryOptions::for_config -> Self with Default::default()
+src/incremental.rs:158:5: replace join_cdc -> Result<()> with Ok(())
+src/incremental.rs:167:5: replace shutdown_result -> Result<()> with Ok(())
+src/incremental.rs:273:9: replace IncrementalQueryService::shutdown -> Result<()> with Ok(())
+src/incremental.rs:301:9: replace <impl Drop for IncrementalQueryService>::drop with ()
+src/incremental.rs:374:9: replace IncrementalQueryServiceInner::run with ()
+src/incremental.rs:452:9: replace IncrementalQueryServiceInner::allocate_query_id -> IncrementalQueryHandle with Default::default()
+src/incremental.rs:453:28: replace += with -= in IncrementalQueryServiceInner::allocate_query_id
+src/incremental.rs:453:28: replace += with *= in IncrementalQueryServiceInner::allocate_query_id
+src/incremental.rs:458:9: replace IncrementalQueryServiceInner::query_storage_path -> PathBuf with Default::default()
+src/incremental.rs:468:9: replace IncrementalQueryServiceInner::start_query -> IncrementalQueryHandle with Default::default()
+src/incremental.rs:510:9: replace IncrementalQueryServiceInner::start_registration with ()
+src/indexer.rs:59:5: replace write_index_entries -> Result<(), Error> with Ok(())
+src/indexer.rs:173:13: delete match arm None in latest_tx_key_from_sdb
+src/indexer.rs:174:28: replace match guard first != eid with true in latest_tx_key_from_sdb
+src/indexer.rs:174:28: replace match guard first != eid with false in latest_tx_key_from_sdb
+src/indexer.rs:174:34: replace != with == in latest_tx_key_from_sdb
+src/indexer.rs:178:22: replace == with != in latest_tx_key_from_sdb
+src/indexer.rs:203:5: replace build_tx_entity_datoms -> Vec<Datom> with vec![]
+src/indexer.rs:362:68: delete ! in Indexer::transact_tx_inner
+src/indexer.rs:389:9: replace Indexer::finalize_datoms_for_commit -> Result<Vec<Datom>, Error> with Ok(vec![])
+src/indexer.rs:391:25: replace != with == in Indexer::finalize_datoms_for_commit
+src/indexer.rs:402:33: delete ! in Indexer::finalize_datoms_for_commit
+src/indexer.rs:415:12: delete ! in Indexer::finalize_datoms_for_commit
+src/indexer.rs:434:25: replace != with == in Indexer::finalize_datoms_for_commit
+src/indexer.rs:451:30: replace == with != in Indexer::finalize_datoms_for_commit
+src/indexer.rs:468:9: replace Indexer::validate_unique_constraints -> Result<(), Error> with Ok(())
+src/indexer.rs:470:25: replace != with == in Indexer::validate_unique_constraints
+src/indexer.rs:485:25: replace != with == in Indexer::validate_unique_constraints
+src/indexer.rs:522:21: replace && with || in Indexer::validate_unique_constraints
+src/indexer.rs:521:26: replace != with == in Indexer::validate_unique_constraints
+src/indexer.rs:522:24: delete ! in Indexer::validate_unique_constraints
+src/indexer.rs:629:9: replace TxWaiter::await_indexed -> Result<(), Error> with Ok(())
+src/indexer.rs:636:48: replace >= with < in TxWaiter::await_indexed
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(Vec::new()), 0, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(Vec::new()), 0, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(Vec::new()), 1, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(Vec::new()), 1, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(Vec::new()), -1, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(Vec::new()), -1, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![0]), 0, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![0]), 0, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![0]), 1, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![0]), 1, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![0]), -1, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![0]), -1, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![1]), 0, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![1]), 0, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![1]), 1, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![1]), 1, 1))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![1]), -1, 0))
+src/indexer.rs:702:5: replace strip_temporal_key -> Result<(&'a[u8], i64, u8), Error> with Ok((Vec::leak(vec![1]), -1, 1))
+src/indexer.rs:702:20: replace != with == in strip_temporal_key
+src/indexer.rs:705:18: replace < with > in strip_temporal_key
+src/indexer.rs:708:34: replace - with / in strip_temporal_key
+src/indexer.rs:709:37: replace - with / in strip_temporal_key
+src/indexer_runtime.rs:69:9: replace <impl Drop for IndexerRuntime>::drop with ()
+src/log.rs:44:5: replace catch_up_transactions with ()
+src/log.rs:60:24: replace match guard txs.is_empty() with true in catch_up_transactions
+src/log.rs:74:31: replace < with == in catch_up_transactions
+src/log.rs:74:31: replace < with <= in catch_up_transactions
+src/log.rs:208:9: replace <impl Subscriber for MockSubscriber>::accept with ()
+src/logging.rs:31:5: replace env_filter_from_directives -> EnvFilter with Default::default()
+src/memory_log.rs:58:9: replace <impl TxLogReader for MemoryLog>::read_txs_after -> Result<Vec<Record>> with Ok(vec![])
+src/memory_log.rs:61:37: replace + with * in <impl TxLogReader for MemoryLog>::read_txs_after
+src/memory_log.rs:63:29: replace + with * in <impl TxLogReader for MemoryLog>::read_txs_after
+src/memory_log.rs:64:18: replace >= with < in <impl TxLogReader for MemoryLog>::read_txs_after
+src/metadata.rs:21:9: replace PartitionMap::allocate_counter -> i64 with 0
+src/metadata.rs:21:9: replace PartitionMap::allocate_counter -> i64 with 1
+src/metadata.rs:23:18: replace += with *= in PartitionMap::allocate_counter
+src/metadata.rs:29:9: replace PartitionMap::allocate_entid -> i64 with 0
+src/metadata.rs:29:9: replace PartitionMap::allocate_entid -> i64 with 1
+src/metadata.rs:29:9: replace PartitionMap::allocate_entid -> i64 with -1
+src/metadata.rs:35:9: replace PartitionMap::set_tx_counter -> Result<()> with Ok(())
+src/metadata.rs:36:18: replace < with == in PartitionMap::set_tx_counter
+src/metadata.rs:36:18: replace < with > in PartitionMap::set_tx_counter
+src/metadata.rs:36:18: replace < with <= in PartitionMap::set_tx_counter
+src/metadata.rs:39:23: replace + with - in PartitionMap::set_tx_counter
+src/metadata.rs:39:23: replace + with * in PartitionMap::set_tx_counter
+src/metadata.rs:49:9: replace PartitionMap::contains_entid -> bool with true
+src/metadata.rs:49:9: replace PartitionMap::contains_entid -> bool with false
+src/metadata.rs:52:36: replace < with == in PartitionMap::contains_entid
+src/metadata.rs:52:36: replace < with > in PartitionMap::contains_entid
+src/metadata.rs:61:9: replace <impl Deref for PartitionMap>::deref -> &Self::Target with Box::leak(Box::new(Default::default()))
+src/metadata.rs:67:9: replace <impl DerefMut for PartitionMap>::deref_mut -> &mut Self::Target with Box::leak(Box::new(Default::default()))
+src/numeric.rs:19:9: replace NumericValue::from_expression -> Option<Self> with None
+src/numeric.rs:20:13: delete match arm DataType::Long(value) in NumericValue::from_expression
+src/numeric.rs:21:13: delete match arm DataType::Double(value) in NumericValue::from_expression
+src/numeric.rs:40:9: replace NumericValue::as_f64 -> f64 with 0.0
+src/numeric.rs:40:9: replace NumericValue::as_f64 -> f64 with 1.0
+src/numeric.rs:40:9: replace NumericValue::as_f64 -> f64 with -1.0
+src/numeric.rs:47:9: replace NumericValue::checked_add -> Option<Self> with None
+src/numeric.rs:49:62: replace + with - in NumericValue::checked_add
+src/numeric.rs:49:62: replace + with * in NumericValue::checked_add
+src/numeric.rs:54:9: replace NumericValue::checked_sub -> Option<Self> with None
+src/numeric.rs:61:9: replace NumericValue::checked_mul -> Option<Self> with None
+src/numeric.rs:68:9: replace NumericValue::checked_div -> Option<Self> with None
+src/numeric.rs:72:24: replace != with == in NumericValue::checked_div
+src/numeric.rs:78:9: replace NumericValue::checked_rem -> Option<Self> with None
+src/partition.rs:14:44: replace - with +
+src/partition.rs:14:44: replace - with /
+src/partition.rs:14:37: replace << with >>
+src/partition.rs:15:52: replace << with >>
+src/partition.rs:15:47: replace - with +
+src/partition.rs:15:47: replace - with /
+src/partition.rs:28:5: replace dominant_partition -> u32 with 0
+src/partition.rs:28:5: replace dominant_partition -> u32 with 1
+src/partition.rs:28:26: replace || with && in dominant_partition
+src/partition.rs:28:10: replace == with != in dominant_partition
+src/partition.rs:28:31: replace == with != in dominant_partition
+src/partition.rs:48:5: replace partition_entity_prefix -> Vec<u8> with vec![]
+src/partition.rs:48:5: replace partition_entity_prefix -> Vec<u8> with vec![0]
+src/partition.rs:48:5: replace partition_entity_prefix -> Vec<u8> with vec![1]
+src/partition.rs:58:5: replace tx_eid_from_tx_id -> i64 with 0
+src/partition.rs:58:5: replace tx_eid_from_tx_id -> i64 with 1
+src/partition.rs:58:5: replace tx_eid_from_tx_id -> i64 with -1
+src/partition.rs:65:5: replace make_entity_id -> i64 with 0
+src/partition.rs:65:5: replace make_entity_id -> i64 with 1
+src/partition.rs:65:5: replace make_entity_id -> i64 with -1
+src/partition.rs:70:42: replace | with & in make_entity_id
+src/partition.rs:70:25: replace << with >> in make_entity_id
+src/partition.rs:75:5: replace extract_partition -> u32 with 0
+src/partition.rs:75:5: replace extract_partition -> u32 with 1
+src/partition.rs:75:29: replace >> with << in extract_partition
+src/partition.rs:75:11: replace & with | in extract_partition
+src/partition.rs:75:11: replace & with ^ in extract_partition
+src/partition.rs:80:5: replace extract_counter -> i64 with 0
+src/partition.rs:80:5: replace extract_counter -> i64 with 1
+src/partition.rs:80:5: replace extract_counter -> i64 with -1
+src/partition.rs:80:9: replace & with | in extract_counter
+src/partition.rs:80:9: replace & with ^ in extract_counter
+src/query.rs:72:9: delete match arm "count" in parse_aggregate_func
+src/query.rs:73:9: delete match arm "count-distinct" in parse_aggregate_func
+src/query.rs:74:9: delete match arm "sum" in parse_aggregate_func
+src/query.rs:75:9: delete match arm "avg" in parse_aggregate_func
+src/query.rs:76:9: delete match arm "min" in parse_aggregate_func
+src/query.rs:77:9: delete match arm "max" in parse_aggregate_func
+src/query.rs:97:9: replace FnExpr::input_variables -> Vec<Variable> with vec![]
+src/query.rs:107:5: replace pattern_variables -> Vec<Variable> with vec![]
+src/query.rs:126:9: delete match arm PatternNonValuePlace::Ident(ref kw) in resolve_attribute_from_pattern
+src/query.rs:137:5: replace non_value_place_to_datatype -> Option<DataType> with None
+src/query.rs:138:9: delete match arm PatternNonValuePlace::Entid(id) in non_value_place_to_datatype
+src/query.rs:147:9: delete match arm PatternValuePlace::EntidOrInteger(i) in value_place_to_datatype
+src/query.rs:148:9: delete match arm PatternValuePlace::IdentOrKeyword(ref kw) in value_place_to_datatype
+src/query.rs:149:9: delete match arm PatternValuePlace::Constant(ref c) in value_place_to_datatype
+src/query.rs:156:5: replace non_integer_constant_to_datatype -> Option<DataType> with None
+src/query.rs:175:9: delete match arm "<" in convert_binary_op
+src/query.rs:176:9: delete match arm "<=" in convert_binary_op
+src/query.rs:177:9: delete match arm ">" in convert_binary_op
+src/query.rs:178:9: delete match arm ">=" in convert_binary_op
+src/query.rs:179:9: delete match arm "=" in convert_binary_op
+src/query.rs:181:9: delete match arm "+" in convert_binary_op
+src/query.rs:182:9: delete match arm "-" in convert_binary_op
+src/query.rs:183:9: delete match arm "*" in convert_binary_op
+src/query.rs:184:9: delete match arm "/" | "quot" in convert_binary_op
+src/query.rs:193:9: delete match arm "identity" in convert_unary_op
+src/query.rs:199:9: delete match arm "str" in convert_unary_op
+src/query.rs:200:9: delete match arm "year" in convert_unary_op
+src/query.rs:201:9: delete match arm "month" in convert_unary_op
+src/query.rs:207:16: replace == with != in convert_sexpr
+src/query.rs:211:16: replace == with != in convert_sexpr
+src/query.rs:212:23: replace != with == in convert_sexpr
+src/query.rs:228:19: replace == with != in convert_sexpr
+src/query.rs:240:19: replace == with != in convert_sexpr
+src/query.rs:258:9: delete match arm edn::query::FnArg::Variable(v) in convert_fn_arg
+src/query.rs:259:9: delete match arm edn::query::FnArg::EntidOrInteger(i) in convert_fn_arg
+src/query.rs:263:9: delete match arm edn::query::FnArg::Constant(ref c) in convert_fn_arg
+src/query.rs:266:9: delete match arm edn::query::FnArg::SExpr(ref func, ref args) in convert_fn_arg
+src/query.rs:273:5: replace fn_arg_as_text_literal -> Option<&str> with None
+src/query.rs:273:5: replace fn_arg_as_text_literal -> Option<&str> with Some("")
+src/query.rs:273:5: replace fn_arg_as_text_literal -> Option<&str> with Some("xyzzy")
+src/query.rs:283:19: replace != with == in build_regexp_like
+src/query.rs:312:5: replace is_direct_regexp_like -> bool with true
+src/query.rs:312:5: replace is_direct_regexp_like -> bool with false
+src/query.rs:326:9: delete match arm edn::query::Binding::BindScalar(v) in convert_where_fn
+src/query.rs:338:5: replace or_branch_clauses -> &[WhereClause] with Vec::leak(Vec::new())
+src/query.rs:346:5: replace or_branch_bound_variables -> Vec<Variable> with vec![]
+src/query.rs:354:5: replace or_branch_mentioned_variables -> Vec<Variable> with vec![]
+src/query.rs:365:5: replace clause_bound_variables -> Vec<Variable> with vec![]
+src/query.rs:366:9: delete match arm WhereClause::Pattern(pattern) in clause_bound_variables
+src/query.rs:377:9: delete match arm WhereClause::OrJoin(oj) in clause_bound_variables
+src/query.rs:385:9: delete match arm WhereClause::WhereFn(wf) in clause_bound_variables
+src/query.rs:367:36: replace match guard matches!(oj.unify_vars, UnifyVars::Explicit(_)) with true in clause_bound_variables
+src/query.rs:367:36: replace match guard matches!(oj.unify_vars, UnifyVars::Explicit(_)) with false in clause_bound_variables
+src/query.rs:388:17: delete match arm edn::query::Binding::BindScalar(v) in clause_bound_variables
+src/query.rs:399:5: replace clause_mentioned_variables -> Vec<Variable> with vec![]
+src/query.rs:400:9: delete match arm WhereClause::OrJoin(or) in clause_mentioned_variables
+src/query.rs:409:9: delete match arm WhereClause::NotJoin(not) in clause_mentioned_variables
+src/query.rs:434:5: replace query_variable_order -> Vec<Variable> with vec![]
+src/query.rs:449:21: delete ! in query_variable_order
+src/query.rs:469:5: replace build_var_index -> HashMap<&Variable, usize> with HashMap::new()
+src/query.rs:532:35: replace != with == in compile_find_plan
+src/query.rs:587:5: replace execute_aggregation -> Result<QueryResult, Error> with Ok(Default::default())
+src/query.rs:594:13: delete match arm Projection::Aggregate(func, _) in execute_aggregation
+src/query.rs:624:25: replace += with -= in execute_aggregation
+src/query.rs:624:25: replace += with *= in execute_aggregation
+src/query.rs:640:29: replace += with -= in execute_aggregation
+src/query.rs:640:29: replace += with *= in execute_aggregation
+src/query.rs:652:5: replace find_var_positions -> Result<HashMap<&Variable, usize>, Error> with Ok(HashMap::new())
+src/query.rs:665:13: delete match arm Element::Variable(v) in find_var_positions
+src/query.rs:676:5: replace resolve_order_columns -> Result<Vec<(usize, Direction)>, Error> with Ok(vec![])
+src/query.rs:760:17: delete match arm QueryArg::Scalar(DataType::Long(n)) in resolve_limit
+src/query_validation.rs:25:5: replace validate_where_clauses_recursively -> Result<(), Error> with Ok(())
+src/query_validation.rs:38:5: replace validate_where_clause_recursively -> Result<(), Error> with Ok(())
+src/query_validation.rs:46:9: delete match arm WhereClause::NotJoin(nj) in validate_where_clause_recursively
+src/query_validation.rs:54:5: replace validate_supported_where_clauses -> Result<(), Error> with Ok(())
+src/query_validation.rs:69:5: replace validate_predicate -> Result<(), Error> with Ok(())
+src/query_validation.rs:77:12: delete ! in validate_predicate
+src/query_validation.rs:89:5: replace validate_fn -> Result<(), Error> with Ok(())
+src/query_validation.rs:106:5: replace validate_scope -> Result<(), Error> with Ok(())
+src/query_validation.rs:115:13: delete match arm WhereClause::OrJoin(or) in validate_scope
+src/query_validation.rs:126:13: delete match arm WhereClause::NotJoin(not) in validate_scope
+src/query_validation.rs:138:13: delete match arm WhereClause::Pred(pred) in validate_scope
+src/query_validation.rs:139:13: delete match arm WhereClause::WhereFn(wf) in validate_scope
+src/query_validation.rs:129:24: delete ! in validate_scope
+src/query_validation.rs:147:5: replace validate_patterns -> Result<(), Error> with Ok(())
+src/query_validation.rs:148:9: delete match arm WhereClause::Pattern(pattern) in validate_patterns
+src/query_validation.rs:154:5: replace validate_pattern -> Result<(), Error> with Ok(())
+src/query_validation.rs:157:8: delete ! in validate_pattern
+src/query_validation.rs:160:8: delete ! in validate_pattern
+src/query_validation.rs:168:12: delete ! in validate_pattern
+src/query_validation.rs:183:5: replace validate_aggregate_clauses -> Result<(), Error> with Ok(())
+src/query_validation.rs:198:31: replace == with != in validate_aggregate_clauses
+src/query_validation.rs:200:24: delete ! in validate_aggregate_clauses
+src/query_validation.rs:217:5: replace validate_or_branch_variables -> Result<(), Error> with Ok(())
+src/query_validation.rs:231:30: replace != with == in validate_or_branch_variables
+src/query_validation.rs:242:34: replace != with == in validate_or_branch_variables
+src/query_validation.rs:255:5: replace validate_join_clauses -> Result<(), Error> with Ok(())
+src/query_validation.rs:256:9: delete match arm WhereClause::OrJoin(oj) in validate_join_clauses
+src/query_validation.rs:282:9: delete match arm WhereClause::NotJoin(nj) in validate_join_clauses
+src/query_validation.rs:269:44: delete ! in validate_join_clauses
+src/query_validation.rs:271:24: delete ! in validate_join_clauses
+src/query_validation.rs:295:40: delete ! in validate_join_clauses
+src/query_validation.rs:297:20: delete ! in validate_join_clauses
+src/query_validation.rs:312:5: replace validate_in_bindings -> Result<(), Error> with Ok(())
+src/query_validation.rs:312:26: replace != with == in validate_in_bindings
+src/query_validation.rs:356:5: replace validate_query -> Result<(), Error> with Ok(())
+src/query_validation.rs:393:23: replace < with == in validate_query
+src/query_validation.rs:393:23: replace < with > in validate_query
+src/query_validation.rs:393:23: replace < with <= in validate_query
+src/rewrite.rs:15:19: replace += with -= in Rewriter::fresh_variable
+src/rewrite.rs:15:19: replace += with *= in Rewriter::fresh_variable
+src/rewrite.rs:20:9: replace Rewriter::rewrite_clause with ()
+src/rewrite.rs:22:13: delete match arm WhereClause::Pattern(pattern) in Rewriter::rewrite_clause
+src/rewrite.rs:30:13: delete match arm WhereClause::OrJoin(or) in Rewriter::rewrite_clause
+src/rewrite.rs:51:13: delete match arm WhereClause::NotJoin(not) in Rewriter::rewrite_clause
+src/rewrite.rs:43:46: replace && with || in Rewriter::rewrite_clause
+src/rewrite.rs:43:33: replace != with == in Rewriter::rewrite_clause
+src/rewrite.rs:58:42: replace && with || in Rewriter::rewrite_clause
+src/rewrite.rs:58:29: replace != with == in Rewriter::rewrite_clause
+src/rewrite.rs:67:9: replace Rewriter::rewrite_clauses with ()
+src/schema.rs:208:13: delete match arm DB_TYPE_KEYWORD in ValueType::from_entity_id
+src/schema.rs:209:13: delete match arm DB_TYPE_STRING in ValueType::from_entity_id
+src/schema.rs:210:13: delete match arm DB_TYPE_LONG in ValueType::from_entity_id
+src/schema.rs:211:13: delete match arm DB_TYPE_REF in ValueType::from_entity_id
+src/schema.rs:212:13: delete match arm DB_TYPE_BOOLEAN in ValueType::from_entity_id
+src/schema.rs:213:13: delete match arm DB_TYPE_DOUBLE in ValueType::from_entity_id
+src/schema.rs:214:13: delete match arm DB_TYPE_FLOAT in ValueType::from_entity_id
+src/schema.rs:215:13: delete match arm DB_TYPE_INSTANT in ValueType::from_entity_id
+src/schema.rs:216:13: delete match arm DB_TYPE_UUID in ValueType::from_entity_id
+src/schema.rs:217:13: delete match arm DB_TYPE_BYTES in ValueType::from_entity_id
+src/schema.rs:218:13: delete match arm DB_TYPE_BIGINT in ValueType::from_entity_id
+src/schema.rs:219:13: delete match arm DB_TYPE_VECTOR in ValueType::from_entity_id
+src/schema.rs:220:13: delete match arm DB_TYPE_MAP in ValueType::from_entity_id
+src/schema.rs:227:9: replace ValueType::entity_id -> i64 with 0
+src/schema.rs:227:9: replace ValueType::entity_id -> i64 with 1
+src/schema.rs:227:9: replace ValueType::entity_id -> i64 with -1
+src/schema.rs:246:9: replace ValueType::matches -> bool with true
+src/schema.rs:246:9: replace ValueType::matches -> bool with false
+src/schema.rs:248:13: delete match arm ValueType::Ref in ValueType::matches
+src/schema.rs:248:51: replace == with != in ValueType::matches
+src/schema.rs:249:24: replace == with != in ValueType::matches
+src/schema.rs:292:13: delete match arm DB_CARDINALITY_ONE in Cardinality::from_entity_id
+src/schema.rs:293:13: delete match arm DB_CARDINALITY_MANY in Cardinality::from_entity_id
+src/schema.rs:325:13: delete match arm DB_UNIQUE_VALUE in Unique::from_entity_id
+src/schema.rs:326:13: delete match arm DB_UNIQUE_IDENTITY in Unique::from_entity_id
+src/schema.rs:368:9: replace AttributeBuilder::validate_install_attribute -> Result<()> with Ok(())
+src/schema.rs:400:9: replace SchemaUpdate::is_empty -> bool with true
+src/schema.rs:448:5: replace is_schema_attribute -> bool with true
+src/schema.rs:448:5: replace is_schema_attribute -> bool with false
+src/schema.rs:465:9: replace Schema::get_attribute -> Option<(Entid, &Attribute)> with None
+src/schema.rs:472:9: replace Schema::get_ident -> Option<&Keyword> with None
+src/schema.rs:477:9: replace Schema::is_schema_entity -> bool with true
+src/schema.rs:477:9: replace Schema::is_schema_entity -> bool with false
+src/schema.rs:488:9: replace Schema::validate_datoms -> Result<ValidationReport> with Ok(Default::default())
+src/schema.rs:535:9: replace Schema::prepare_schema_update -> Result<SchemaUpdate> with Ok(Default::default())
+src/schema.rs:539:16: delete ! in Schema::prepare_schema_update
+src/schema.rs:556:25: replace != with == in Schema::prepare_schema_update
+src/schema.rs:564:17: delete match arm ("db", "ident") in Schema::prepare_schema_update
+src/schema.rs:568:17: delete match arm ("db", "valueType") in Schema::prepare_schema_update
+src/schema.rs:579:17: delete match arm ("db", "cardinality") in Schema::prepare_schema_update
+src/schema.rs:591:17: delete match arm ("db", "unique") in Schema::prepare_schema_update
+src/schema.rs:565:21: delete match arm DataType::Keyword(kw) in Schema::prepare_schema_update
+src/schema.rs:569:21: delete match arm DataType::Long(id) in Schema::prepare_schema_update
+src/schema.rs:580:21: delete match arm DataType::Long(id) in Schema::prepare_schema_update
+src/schema.rs:583:39: replace == with != in Schema::prepare_schema_update
+src/schema.rs:592:21: delete match arm DataType::Long(id) in Schema::prepare_schema_update
+src/schema.rs:622:9: replace Schema::build_aev_validation_map -> Result<(AEVValidationMap<'_>, bool)> with Ok((Default::default(), true))
+src/schema.rs:622:9: replace Schema::build_aev_validation_map -> Result<(AEVValidationMap<'_>, bool)> with Ok((Default::default(), false))
+src/schema.rs:654:9: replace Schema::type_mismatches -> Vec<ValidationConflict> with vec![]
+src/schema.rs:663:24: delete ! in Schema::type_mismatches
+src/schema.rs:678:9: replace Schema::add_retract_conflicts -> Vec<ValidationConflict> with vec![]
+src/schema.rs:694:20: delete ! in Schema::add_retract_conflicts
+src/schema.rs:707:9: replace Schema::cardinality_conflicts -> Vec<ValidationConflict> with vec![]
+src/schema.rs:718:38: replace > with == in Schema::cardinality_conflicts
+src/schema.rs:718:38: replace > with < in Schema::cardinality_conflicts
+src/schema.rs:718:38: replace > with >= in Schema::cardinality_conflicts
+src/schema.rs:732:9: replace Schema::apply_schema_update with ()
+src/schema.rs:742:9: replace Schema::len -> usize with 0
+src/schema.rs:742:9: replace Schema::len -> usize with 1
+src/schema.rs:754:5: replace bootstrap_schema -> Schema with Default::default()
+src/schema.rs:786:35: replace == with != in bootstrap_schema
+src/schema.rs:798:5: replace bootstrap_schema_tx -> Vec<TxOp> with vec![]
+src/schema.rs:806:51: replace == with != in bootstrap_schema_tx
+src/schema.rs:847:5: replace load_schema_from_indices -> Schema with Default::default()
+src/schema.rs:996:5: replace test_schema_tx -> Vec<TxOp> with vec![]
+src/schema.rs:208:13: delete match arm DB_TYPE_KEYWORD in ValueType::from_entity_id
+src/schema.rs:209:13: delete match arm DB_TYPE_STRING in ValueType::from_entity_id
+src/schema.rs:210:13: delete match arm DB_TYPE_LONG in ValueType::from_entity_id
+src/schema.rs:211:13: delete match arm DB_TYPE_REF in ValueType::from_entity_id
+src/schema.rs:212:13: delete match arm DB_TYPE_BOOLEAN in ValueType::from_entity_id
+src/schema.rs:213:13: delete match arm DB_TYPE_DOUBLE in ValueType::from_entity_id
+src/schema.rs:214:13: delete match arm DB_TYPE_FLOAT in ValueType::from_entity_id
+src/schema.rs:215:13: delete match arm DB_TYPE_INSTANT in ValueType::from_entity_id
+src/schema.rs:216:13: delete match arm DB_TYPE_UUID in ValueType::from_entity_id
+src/schema.rs:217:13: delete match arm DB_TYPE_BYTES in ValueType::from_entity_id
+src/schema.rs:218:13: delete match arm DB_TYPE_BIGINT in ValueType::from_entity_id
+src/schema.rs:219:13: delete match arm DB_TYPE_VECTOR in ValueType::from_entity_id
+src/schema.rs:220:13: delete match arm DB_TYPE_MAP in ValueType::from_entity_id
+src/schema.rs:227:9: replace ValueType::entity_id -> i64 with 0
+src/schema.rs:227:9: replace ValueType::entity_id -> i64 with 1
+src/schema.rs:227:9: replace ValueType::entity_id -> i64 with -1
+src/schema.rs:246:9: replace ValueType::matches -> bool with true
+src/schema.rs:246:9: replace ValueType::matches -> bool with false
+src/schema.rs:248:13: delete match arm ValueType::Ref in ValueType::matches
+src/schema.rs:248:51: replace == with != in ValueType::matches
+src/schema.rs:249:24: replace == with != in ValueType::matches
+src/schema.rs:292:13: delete match arm DB_CARDINALITY_ONE in Cardinality::from_entity_id
+src/schema.rs:293:13: delete match arm DB_CARDINALITY_MANY in Cardinality::from_entity_id
+src/schema.rs:325:13: delete match arm DB_UNIQUE_VALUE in Unique::from_entity_id
+src/schema.rs:326:13: delete match arm DB_UNIQUE_IDENTITY in Unique::from_entity_id
+src/schema.rs:368:9: replace AttributeBuilder::validate_install_attribute -> Result<()> with Ok(())
+src/schema.rs:400:9: replace SchemaUpdate::is_empty -> bool with true
+src/schema.rs:448:5: replace is_schema_attribute -> bool with true
+src/schema.rs:448:5: replace is_schema_attribute -> bool with false
+src/schema.rs:465:9: replace Schema::get_attribute -> Option<(Entid, &Attribute)> with None
+src/schema.rs:472:9: replace Schema::get_ident -> Option<&Keyword> with None
+src/schema.rs:477:9: replace Schema::is_schema_entity -> bool with true
+src/schema.rs:477:9: replace Schema::is_schema_entity -> bool with false
+src/schema.rs:488:9: replace Schema::validate_datoms -> Result<ValidationReport> with Ok(Default::default())
+src/schema.rs:535:9: replace Schema::prepare_schema_update -> Result<SchemaUpdate> with Ok(Default::default())
+src/schema.rs:539:16: delete ! in Schema::prepare_schema_update
+src/schema.rs:556:25: replace != with == in Schema::prepare_schema_update
+src/schema.rs:564:17: delete match arm ("db", "ident") in Schema::prepare_schema_update
+src/schema.rs:568:17: delete match arm ("db", "valueType") in Schema::prepare_schema_update
+src/schema.rs:579:17: delete match arm ("db", "cardinality") in Schema::prepare_schema_update
+src/schema.rs:591:17: delete match arm ("db", "unique") in Schema::prepare_schema_update
+src/schema.rs:565:21: delete match arm DataType::Keyword(kw) in Schema::prepare_schema_update
+src/schema.rs:569:21: delete match arm DataType::Long(id) in Schema::prepare_schema_update
+src/schema.rs:580:21: delete match arm DataType::Long(id) in Schema::prepare_schema_update
+src/schema.rs:583:39: replace == with != in Schema::prepare_schema_update
+src/schema.rs:592:21: delete match arm DataType::Long(id) in Schema::prepare_schema_update
+src/schema.rs:622:9: replace Schema::build_aev_validation_map -> Result<(AEVValidationMap<'_>, bool)> with Ok((Default::default(), true))
+src/schema.rs:622:9: replace Schema::build_aev_validation_map -> Result<(AEVValidationMap<'_>, bool)> with Ok((Default::default(), false))
+src/schema.rs:654:9: replace Schema::type_mismatches -> Vec<ValidationConflict> with vec![]
+src/schema.rs:663:24: delete ! in Schema::type_mismatches
+src/schema.rs:678:9: replace Schema::add_retract_conflicts -> Vec<ValidationConflict> with vec![]
+src/schema.rs:694:20: delete ! in Schema::add_retract_conflicts
+src/schema.rs:707:9: replace Schema::cardinality_conflicts -> Vec<ValidationConflict> with vec![]
+src/schema.rs:718:38: replace > with == in Schema::cardinality_conflicts
+src/schema.rs:718:38: replace > with < in Schema::cardinality_conflicts
+src/schema.rs:718:38: replace > with >= in Schema::cardinality_conflicts
+src/schema.rs:732:9: replace Schema::apply_schema_update with ()
+src/schema.rs:742:9: replace Schema::len -> usize with 0
+src/schema.rs:742:9: replace Schema::len -> usize with 1
+src/schema.rs:754:5: replace bootstrap_schema -> Schema with Default::default()
+src/schema.rs:786:35: replace == with != in bootstrap_schema
+src/schema.rs:798:5: replace bootstrap_schema_tx -> Vec<TxOp> with vec![]
+src/schema.rs:806:51: replace == with != in bootstrap_schema_tx
+src/schema.rs:847:5: replace load_schema_from_indices -> Schema with Default::default()
+src/schema.rs:996:5: replace test_schema_tx -> Vec<TxOp> with vec![]
+src/tempids.rs:27:5: replace resolve_temp_id_avs -> Result<TempIdMap> with Ok(Default::default())
+src/tempids.rs:43:23: replace == with != in resolve_temp_id_avs
+src/tempids.rs:49:8: delete ! in resolve_temp_id_avs
+src/tempids.rs:59:5: replace record_resolutions -> Result<()> with Ok(())
+src/tempids.rs:62:25: replace != with == in record_resolutions
+src/tempids.rs:71:8: delete ! in record_resolutions
+src/tempids.rs:86:5: replace infer_tempid_partitions -> TempIdPartitions with Default::default()
+src/tempids.rs:89:40: replace && with || in infer_tempid_partitions
+src/tempids.rs:89:21: replace == with != in infer_tempid_partitions
+src/tempids.rs:89:55: replace == with != in infer_tempid_partitions
+src/tempids.rs:122:5: replace resolve_tempids -> Result<Vec<Datom>> with Ok(vec![])
+src/tx.rs:132:32: replace match guard v.len() == 2 with false in resolve_db_id
+src/tx.rs:132:40: replace == with != in resolve_db_id
+src/tx.rs:133:13: delete match arm (DataType::Keyword(kw), val) in resolve_db_id
+src/tx.rs:156:36: replace == with != in resolve_value
+src/tx.rs:169:36: replace match guard v.len() == 2 with true in resolve_value
+src/tx.rs:169:36: replace match guard v.len() == 2 with false in resolve_value
+src/tx.rs:169:44: replace == with != in resolve_value
+src/tx.rs:170:17: delete match arm (DataType::Keyword(kw), val) in resolve_value
+src/tx.rs:197:5: replace expand_tx_ops_unresolved -> Result<(Vec<DatomExpanded>, Vec<EntityExpanded>)> with Ok((vec![], vec![]))
+src/tx.rs:209:38: replace += with *= in expand_tx_ops_unresolved
+src/tx.rs:213:68: replace != with == in expand_tx_ops_unresolved
+src/tx.rs:256:5: replace unique_vae_prefix -> Vec<u8> with vec![]
+src/tx.rs:256:5: replace unique_vae_prefix -> Vec<u8> with vec![0]
+src/tx.rs:256:5: replace unique_vae_prefix -> Vec<u8> with vec![1]
+src/tx.rs:276:5: replace validate_unique_identity_lookup -> Result<()> with Ok(())
+src/tx.rs:280:20: replace != with == in validate_unique_identity_lookup
+src/tx.rs:291:8: delete ! in validate_unique_identity_lookup
+src/tx.rs:317:5: replace find_live_key_under_prefix -> Result<Option<bytes::Bytes>> with Ok(None)
+src/tx.rs:317:5: replace find_live_key_under_prefix -> Result<Option<bytes::Bytes>> with Ok(Some(Default::default()))
+src/tx.rs:323:12: delete ! in find_live_key_under_prefix
+src/tx.rs:332:31: replace != with == in find_live_key_under_prefix
+src/tx.rs:336:41: replace - with / in find_live_key_under_prefix
+src/tx.rs:352:5: replace batch_lookup_unique_eids -> Result<HashMap<(Entid, DataType), Entid>> with Ok(HashMap::new())
+src/tx.rs:385:21: replace match guard iter.peek().is_none() with true in batch_lookup_unique_eids
+src/tx.rs:400:5: replace batch_lookup_active_entity_datoms -> Result<Vec<DatomWithTempids>> with Ok(vec![])
+src/tx.rs:416:16: delete ! in batch_lookup_active_entity_datoms
+src/tx.rs:419:26: replace < with > in batch_lookup_active_entity_datoms
+src/tx.rs:423:45: replace - with + in batch_lookup_active_entity_datoms
+src/tx.rs:423:45: replace - with / in batch_lookup_active_entity_datoms
+src/tx.rs:425:33: replace - with + in batch_lookup_active_entity_datoms
+src/tx.rs:425:33: replace - with / in batch_lookup_active_entity_datoms
+src/tx.rs:428:31: replace != with == in batch_lookup_active_entity_datoms
+src/tx.rs:466:5: replace resolve_lookup_refs -> Result<(Vec<DatomWithTempids>, Vec<Entid>)> with Ok((vec![], vec![]))
+src/tx.rs:466:5: replace resolve_lookup_refs -> Result<(Vec<DatomWithTempids>, Vec<Entid>)> with Ok((vec![], vec![Default::default()]))
+src/tx.rs:538:5: replace validate_retract_entity_partition -> Result<()> with Ok(())
+src/tx.rs:539:9: delete match arm DB_PARTITION in validate_retract_entity_partition
+src/tx.rs:540:9: delete match arm TX_PARTITION in validate_retract_entity_partition
+src/tx.rs:562:5: replace expand_tx_ops -> Result<Vec<DatomWithTempids>> with Ok(vec![])
+src/tx.rs:585:5: replace validate_allocated_entity_ids -> Result<()> with Ok(())
+src/tx.rs:591:16: delete ! in validate_allocated_entity_ids
+src/tx.rs:596:28: replace == with != in validate_allocated_entity_ids
+src/tx.rs:598:20: delete ! in validate_allocated_entity_ids
+src/tx.rs:624:5: replace lookup_tx_completion -> Result<Option<TxCompletion>, Error> with Ok(None)
+src/tx.rs:637:15: replace == with != in lookup_tx_completion
+src/tx.rs:662:15: replace == with != in lookup_tx_completion
+src/tx.rs:665:22: replace == with != in lookup_tx_completion
+src/tx.rs:670:22: replace == with != in lookup_tx_completion
+src/union_find.rs:16:9: replace UnionFind::find -> usize with 0
+src/union_find.rs:16:9: replace UnionFind::find -> usize with 1
+src/union_find.rs:16:27: replace != with == in UnionFind::find
+src/union_find.rs:23:9: replace UnionFind::union with ()
+src/union_find.rs:25:19: replace != with == in UnionFind::union
+src/upsert_resolution.rs:75:5: replace datom_with_entid_attr -> Result<(Entid, bool)> with Ok((Default::default(), true))
+src/upsert_resolution.rs:75:5: replace datom_with_entid_attr -> Result<(Entid, bool)> with Ok((Default::default(), false))
+src/upsert_resolution.rs:78:31: replace == with != in datom_with_entid_attr
+src/upsert_resolution.rs:98:9: delete match arm (IdOrTempId::Id(entity), ValueWithTempIds::Data(value)) in substitute_datom
+src/upsert_resolution.rs:127:9: replace Generation::from -> Result<(Self, Vec<Datom>)> with Ok((Default::default(), vec![]))
+src/upsert_resolution.rs:134:24: replace match guard d.op == DatomOp::Assert && identity with true in Generation::from
+src/upsert_resolution.rs:134:24: replace match guard d.op == DatomOp::Assert && identity with false in Generation::from
+src/upsert_resolution.rs:141:24: replace match guard d.op == DatomOp::Assert && identity with false in Generation::from
+src/upsert_resolution.rs:134:48: replace && with || in Generation::from
+src/upsert_resolution.rs:134:29: replace == with != in Generation::from
+src/upsert_resolution.rs:141:29: replace == with != in Generation::from
+src/upsert_resolution.rs:169:9: replace Generation::can_evolve -> bool with false
+src/upsert_resolution.rs:174:9: replace Generation::temp_id_avs -> Vec<(String, UniqueLookup)> with vec![]
+src/upsert_resolution.rs:182:9: replace Generation::allocate_unresolved_upserts -> Result<()> with Ok(())
+src/upsert_resolution.rs:210:9: replace Generation::evolve_one_step -> Result<Generation> with Ok(Default::default())
+src/upsert_resolution.rs:228:25: replace match guard resolved_tempids.contains_key(&t) with false in Generation::evolve_one_step
+src/upsert_resolution.rs:291:9: replace Generation::temp_ids_in_allocations -> Result<BTreeMap<String, usize>> with Ok(BTreeMap::new())
+src/upsert_resolution.rs:291:9: replace Generation::temp_ids_in_allocations -> Result<BTreeMap<String, usize>> with Ok(BTreeMap::from_iter([(String::new(), 0)]))
+src/upsert_resolution.rs:291:9: replace Generation::temp_ids_in_allocations -> Result<BTreeMap<String, usize>> with Ok(BTreeMap::from_iter([(String::new(), 1)]))
+src/upsert_resolution.rs:291:9: replace Generation::temp_ids_in_allocations -> Result<BTreeMap<String, usize>> with Ok(BTreeMap::from_iter([("xyzzy".into(), 0)]))
+src/upsert_resolution.rs:291:9: replace Generation::temp_ids_in_allocations -> Result<BTreeMap<String, usize>> with Ok(BTreeMap::from_iter([("xyzzy".into(), 1)]))
+src/upsert_resolution.rs:297:17: replace && with || in Generation::temp_ids_in_allocations
+src/upsert_resolution.rs:296:21: replace == with != in Generation::temp_ids_in_allocations
+src/upsert_resolution.rs:298:21: replace || with && in Generation::temp_ids_in_allocations
+src/upsert_resolution.rs:305:21: replace != with == in Generation::temp_ids_in_allocations
+src/upsert_resolution.rs:328:16: delete ! in Generation::temp_ids_in_allocations
+src/upsert_resolution.rs:378:9: replace Generation::into_final_populations -> Result<FinalPopulations> with Ok(Default::default())
+src/util.rs:13:5: replace random_string -> String with String::new()
+src/util.rs:13:5: replace random_string -> String with "xyzzy".into()
+src/util.rs:25:5: replace concat_bytes -> Vec<u8> with vec![]
+src/util.rs:25:5: replace concat_bytes -> Vec<u8> with vec![0]
+src/util.rs:25:5: replace concat_bytes -> Vec<u8> with vec![1]
+src/util.rs:50:9: replace <impl GetSlice for Bytes>::get_slice -> Self with Default::default()
+src/util.rs:131:57: replace - with + in make_extractor
+src/util.rs:131:34: replace - with / in make_extractor
+src/util.rs:132:34: replace - with + in make_extractor
+src/util.rs:132:34: replace - with / in make_extractor
+src/util.rs:145:67: replace + with - in make_extractor
+src/util.rs:145:67: replace + with * in make_extractor
+src/util.rs:145:41: replace + with * in make_extractor
+src/util.rs:146:34: replace - with + in make_extractor
+src/util.rs:146:34: replace - with / in make_extractor
+src/util.rs:175:45: replace + with * in make_extractor
+src/util.rs:182:45: replace + with * in make_extractor
+src/util.rs:250:5: replace next_prefix -> Option<Vec<u8>> with None
+src/util.rs:252:20: replace < with == in next_prefix
+src/util.rs:252:20: replace < with > in next_prefix
+src/util.rs:252:20: replace < with <= in next_prefix
+src/config.rs:48:5: replace default_region -> String with String::new()
+src/config.rs:48:5: replace default_region -> String with "xyzzy".into()
+src/config.rs:52:5: replace default_wal_flush_interval_us -> NonZeroU64 with 1.try_into().unwrap()
+src/config.rs:56:5: replace default_cdc_poll_interval_us -> NonZeroU64 with 1.try_into().unwrap()
+src/node.rs:290:9: replace Node<L>::close -> Result<(), Error> with Ok(())
+src/node.rs:307:13: delete match arm 0 in Node<L>::close
+src/node.rs:350:12: delete ! in Node<L>::register_incremental_query
+src/server.rs:60:5: replace ok_response -> Response with Default::default()
+src/server.rs:134:5: replace open_db -> Result<Response, ApiError> with Ok(Default::default())
+src/server.rs:142:9: delete match arm (None, None) in open_db
+src/server.rs:150:9: delete match arm (Some(tid), Some(system_time)) in open_db
+src/server.rs:175:5: replace query -> Result<Response, ApiError> with Ok(Default::default())
+src/server.rs:224:5: replace submit_tx -> Result<Response, ApiError> with Ok(Default::default())
+src/server.rs:246:5: replace execute_tx -> Result<Response, ApiError> with Ok(Default::default())
+src/server.rs:293:5: replace subscribe -> Result<Response, ApiError> with Ok(Default::default())
+src/server.rs:314:9: delete match arm edn::query::FindSpec::FindRel(elements) in subscribe
+src/server.rs:360:5: replace error_frame -> Vec<u8> with vec![]
+src/server.rs:360:5: replace error_frame -> Vec<u8> with vec![0]
+src/server.rs:360:5: replace error_frame -> Vec<u8> with vec![1]
+src/server.rs:383:5: replace subscription_body -> Body with Default::default()
+src/server.rs:440:5: replace build_router -> Router with Default::default()
+src/server.rs:471:9: replace Server<L>::listen_on -> Result<()> with Ok(())
+src/server.rs:512:9: replace DevServer::with_incremental -> Self with Default::default()
+src/server.rs:521:9: replace DevServer::listen_on -> Result<()> with Ok(())
+src/server.rs:568:5: replace accept_loop -> Result<()> with Ok(())
+src/server.rs:596:5: replace drain_connections with ()
+src/server.rs:597:18: replace == with != in drain_connections
+src/server.rs:625:5: replace serve_connection with ()
+src/algo/trie.rs:29:9: replace Trie<T>::insert with ()
+src/algo/trie.rs:41:9: replace Trie<T>::contains_prefix -> bool with true
+src/algo/trie.rs:41:9: replace Trie<T>::contains_prefix -> bool with false
+src/algo/trie.rs:50:9: replace Trie<T>::node -> Option<&TrieNode<T>> with None
+src/algo/trie.rs:63:9: replace Trie<T>::node_mut -> Option<&mut TrieNode<T>> with None
+src/algo/trie.rs:63:9: replace Trie<T>::node_mut -> Option<&mut TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::from(Default::default()))))
+src/algo/trie.rs:85:9: replace TrieNode<T>::children -> impl Iterator<Item =(&T, &TrieNode<T>)> with ::std::iter::empty()
+src/algo/trie.rs:94:9: replace TrieNode<T>::insert -> &mut TrieNode<T> with Box::leak(Box::new(TrieNode::from(Default::default())))
+src/inc_query/descriptor.rs:111:5: replace pattern_variables -> Vec<Variable> with vec![]
+src/inc_query/descriptor.rs:122:5: replace ordered_union -> Vec<Variable> with vec![]
+src/inc_query/descriptor.rs:146:8: delete ! in describe_function
+src/inc_query/planner.rs:50:5: replace append_new_variables -> Vec<Variable> with vec![]
+src/inc_query/planner.rs:61:5: replace required_variables -> Vec<Variable> with vec![]
+src/inc_query/planner.rs:65:28: delete ! in required_variables
+src/inc_query/planner.rs:79:5: replace order_descriptors -> Result<Vec<&'a Descriptor>> with Ok(vec![])
+src/inc_query/planner.rs:89:11: delete ! in order_descriptors
+src/inc_query/planner.rs:117:34: delete ! in order_descriptors
+src/inc_query/planner.rs:277:23: replace == with != in plan_scope
+src/incremental/cdc.rs:33:5: replace datoms_to_tuples -> Result<Vec<Tup2<EncodedTriple, ZWeight>>> with Ok(vec![])
+src/incremental/cdc.rs:33:5: replace datoms_to_tuples -> Result<Vec<Tup2<EncodedTriple, ZWeight>>> with Ok(vec![Default::default()])
+src/incremental/cdc.rs:41:37: delete - in datoms_to_tuples
+src/incremental/cdc.rs:64:20: replace match guard datom.entity == tx_eid && datom.attribute == kw!(:db/txInstant) with true in tx_key_from_datoms
+src/incremental/cdc.rs:64:20: replace match guard datom.entity == tx_eid && datom.attribute == kw!(:db/txInstant) with false in tx_key_from_datoms
+src/incremental/cdc.rs:64:43: replace && with || in tx_key_from_datoms
+src/incremental/cdc.rs:64:33: replace == with != in tx_key_from_datoms
+src/incremental/cdc.rs:64:62: replace == with != in tx_key_from_datoms
+src/incremental/cdc.rs:119:5: replace run_cdc_loop -> Result<()> with Ok(())
+src/incremental/cdc.rs:178:9: replace InitialScan::covers -> bool with true
+src/incremental/cdc.rs:178:9: replace InitialScan::covers -> bool with false
+src/incremental/cdc.rs:183:13: replace && with || in InitialScan::covers
+src/incremental/cdc.rs:179:13: replace && with || in InitialScan::covers
+src/incremental/cdc.rs:178:24: replace == with != in InitialScan::covers
+src/incremental/cdc.rs:182:55: replace == with != in InitialScan::covers
+src/incremental/cdc.rs:186:54: replace == with != in InitialScan::covers
+src/incremental/cdc.rs:190:9: replace InitialScan::index -> u8 with 0
+src/incremental/cdc.rs:190:9: replace InitialScan::index -> u8 with 1
+src/incremental/cdc.rs:190:34: replace && with || in InitialScan::index
+src/incremental/cdc.rs:198:9: replace InitialScan::prefix -> Vec<u8> with vec![]
+src/incremental/cdc.rs:198:9: replace InitialScan::prefix -> Vec<u8> with vec![0]
+src/incremental/cdc.rs:198:9: replace InitialScan::prefix -> Vec<u8> with vec![1]
+src/incremental/cdc.rs:211:5: replace initial_scans -> Vec<InitialScan> with vec![]
+src/incremental/cdc.rs:221:13: delete ! in initial_scans
+src/incremental/cdc.rs:223:45: replace && with || in initial_scans
+src/incremental/cdc.rs:223:36: replace != with == in initial_scans
+src/incremental/cdc.rs:235:5: replace keep_latest with ()
+src/incremental/cdc.rs:237:49: replace >= with < in keep_latest
+src/incremental/cdc.rs:251:5: replace scan_latest_triples -> Result<HashMap<EncodedTriple, (i64, u8)>> with Ok(HashMap::new())
+src/incremental/cdc.rs:251:5: replace scan_latest_triples -> Result<HashMap<EncodedTriple, (i64, u8)>> with Ok(HashMap::from_iter([(Default::default(), (0, 0))]))
+src/incremental/cdc.rs:251:5: replace scan_latest_triples -> Result<HashMap<EncodedTriple, (i64, u8)>> with Ok(HashMap::from_iter([(Default::default(), (0, 1))]))
+src/incremental/cdc.rs:251:5: replace scan_latest_triples -> Result<HashMap<EncodedTriple, (i64, u8)>> with Ok(HashMap::from_iter([(Default::default(), (1, 0))]))
+src/incremental/cdc.rs:251:5: replace scan_latest_triples -> Result<HashMap<EncodedTriple, (i64, u8)>> with Ok(HashMap::from_iter([(Default::default(), (1, 1))]))
+src/incremental/cdc.rs:251:5: replace scan_latest_triples -> Result<HashMap<EncodedTriple, (i64, u8)>> with Ok(HashMap::from_iter([(Default::default(), (-1, 0))]))
+src/incremental/cdc.rs:251:5: replace scan_latest_triples -> Result<HashMap<EncodedTriple, (i64, u8)>> with Ok(HashMap::from_iter([(Default::default(), (-1, 1))]))
+src/incremental/cdc.rs:266:19: replace > with == in scan_latest_triples
+src/incremental/cdc.rs:266:19: replace > with < in scan_latest_triples
+src/incremental/cdc.rs:266:19: replace > with >= in scan_latest_triples
+src/incremental/cdc.rs:306:5: replace scan_current_triples -> Result<Vec<Tup2<EncodedTriple, ZWeight>>> with Ok(vec![])
+src/incremental/cdc.rs:306:5: replace scan_current_triples -> Result<Vec<Tup2<EncodedTriple, ZWeight>>> with Ok(vec![Default::default()])
+src/incremental/cdc.rs:323:51: replace == with != in scan_current_triples
+src/incremental/circuit.rs:38:5: replace slot_matches -> bool with true
+src/incremental/circuit.rs:40:64: replace == with != in slot_matches
+src/incremental/circuit.rs:46:5: replace pattern_row -> Option<EncodedRow> with Some(Default::default())
+src/incremental/circuit.rs:77:5: replace positions -> Vec<usize> with vec![0]
+src/incremental/circuit.rs:77:5: replace positions -> Vec<usize> with vec![1]
+src/incremental/circuit.rs:81:37: replace == with != in positions
+src/incremental/circuit.rs:132:55: replace == with != in join_pattern_streams
+src/incremental/circuit.rs:138:65: replace == with != in join_pattern_streams
+src/incremental/circuit.rs:184:20: replace == with != in project_stream
+src/incremental/circuit.rs:193:5: replace assert_incoming_layout with ()
+src/incremental/circuit.rs:202:5: replace expression_variable_positions -> Vec<(Variable, usize)> with vec![]
+src/incremental/circuit.rs:207:49: replace == with != in expression_variable_positions
+src/incremental/circuit.rs:219:5: replace update_expression_bindings with ()
+src/incremental/circuit.rs:236:5: replace evaluate_row_expression -> Option<DataType> with None
+src/incremental/circuit.rs:264:39: replace == with != in apply_function_stream
+src/incremental/circuit.rs:271:57: replace == with != in apply_function_stream
+src/incremental/circuit.rs:453:5: replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 0)])
+src/incremental/circuit.rs:453:5: replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 1)])
+src/incremental/circuit.rs:488:5: replace storage_circuit_config -> Result<CircuitConfig> with Ok(Default::default())
+src/incremental/circuit.rs:559:9: replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 0)])
+src/incremental/circuit.rs:559:9: replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 1)])
+src/incremental/circuit.rs:559:9: replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], -1)])
+src/incremental/circuit.rs:572:9: replace QueryCircuit::prime -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![])
+src/incremental/circuit.rs:572:9: replace QueryCircuit::prime -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 0)])
+src/incremental/circuit.rs:572:9: replace QueryCircuit::prime -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 1)])
+src/incremental/circuit.rs:572:9: replace QueryCircuit::prime -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], -1)])
+src/incremental/circuit.rs:578:9: replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 0)])
+src/incremental/circuit.rs:578:9: replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], 1)])
+src/incremental/circuit.rs:578:9: replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![], -1)])
+src/incremental/subscription.rs:49:9: replace SubscriptionDeltas::finish -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from(None)
+src/incremental/subscription.rs:56:9: replace SubscriptionDeltas::poll_recv -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from(None)
+src/incremental/subscription.rs:76:55: replace && with || in SubscriptionDeltas::poll_recv
+src/incremental/subscription.rs:87:9: replace SubscriptionDeltas::recv -> Option<Result<IncrementalQueryDelta>> with None
+src/incremental/worker.rs:56:9: replace Batch::triples -> &[Tup2<EncodedTriple, ZWeight>] with Vec::leak(Vec::new())
+src/incremental/worker.rs:56:9: replace Batch::triples -> &[Tup2<EncodedTriple, ZWeight>] with Vec::leak(vec![Default::default()])
+src/incremental/worker.rs:62:65: replace < with == in Batch::attribute_triples
+src/incremental/worker.rs:62:65: replace < with > in Batch::attribute_triples
+src/incremental/worker.rs:64:13: replace + with - in Batch::attribute_triples
+src/incremental/worker.rs:64:13: replace + with * in Batch::attribute_triples
+src/incremental/worker.rs:74:29: replace > with == in Batch::after
+src/incremental/worker.rs:74:29: replace > with < in Batch::after
+src/incremental/worker.rs:74:29: replace > with >= in Batch::after
+src/incremental/worker.rs:81:41: replace > with == in Batch::after
+src/incremental/worker.rs:81:41: replace > with < in Batch::after
+src/incremental/worker.rs:81:41: replace > with >= in Batch::after
+src/incremental/worker.rs:102:9: replace <impl Circuit for SnapshotCircuit>::prime -> Result<Rows> with Ok(Default::default())
+src/incremental/worker.rs:164:5: replace serve -> Result<()> with Ok(())
+src/incremental/worker.rs:211:9: replace Worker<C>::run -> Result<()> with Ok(())
+src/incremental/worker.rs:252:17: delete match arm Ok(Err(lag)) in Worker<C>::run
+src/incremental/worker.rs:270:31: replace match guard error.kind() == ErrorKind::NotFound with true in Worker<C>::run
+src/incremental/worker.rs:270:44: replace == with != in Worker<C>::run
+src/iterator/slate_iterator.rs:71:9: replace <impl Index for SlateIterator<M>>::count -> Result<u64, Error> with Ok(0)
+src/iterator/slate_iterator.rs:71:9: replace <impl Index for SlateIterator<M>>::count -> Result<u64, Error> with Ok(1)
+src/iterator/slate_iterator.rs:78:9: replace <impl Index for SlateIterator<M>>::seek -> Result<(), Error> with Ok(())
+src/iterator/slate_iterator.rs:85:30: replace match guard current.as_ref() >= full_key.as_ref() with true in <impl Index for SlateIterator<M>>::seek
+src/iterator/slate_iterator.rs:85:30: replace match guard current.as_ref() >= full_key.as_ref() with false in <impl Index for SlateIterator<M>>::seek
+src/iterator/slate_iterator.rs:85:47: replace >= with < in <impl Index for SlateIterator<M>>::seek
+src/iterator/slate_iterator.rs:116:9: replace <impl Index for SlateIterator<M>>::has_next -> bool with true
+src/iterator/slate_iterator.rs:116:9: replace <impl Index for SlateIterator<M>>::has_next -> bool with false
+src/iterator/slate_iterator.rs:134:9: replace <impl Index for VecIterator>::count -> Result<u64, Error> with Ok(0)
+src/iterator/slate_iterator.rs:134:9: replace <impl Index for VecIterator>::count -> Result<u64, Error> with Ok(1)
+src/iterator/slate_iterator.rs:138:9: replace <impl Index for VecIterator>::seek -> Result<(), Error> with Ok(())
+src/iterator/slate_iterator.rs:147:9: replace <impl Index for VecIterator>::next -> Result<Option<Bytes>, Error> with Ok(None)
+src/iterator/slate_iterator.rs:147:9: replace <impl Index for VecIterator>::next -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+src/iterator/slate_iterator.rs:147:23: replace < with == in <impl Index for VecIterator>::next
+src/iterator/slate_iterator.rs:147:23: replace < with > in <impl Index for VecIterator>::next
+src/iterator/slate_iterator.rs:147:23: replace < with <= in <impl Index for VecIterator>::next
+src/iterator/slate_iterator.rs:149:24: replace += with -= in <impl Index for VecIterator>::next
+src/iterator/slate_iterator.rs:149:24: replace += with *= in <impl Index for VecIterator>::next
+src/iterator/slate_iterator.rs:157:9: replace <impl Index for VecIterator>::get_value -> Result<Option<Bytes>, Error> with Ok(None)
+src/iterator/slate_iterator.rs:157:9: replace <impl Index for VecIterator>::get_value -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+src/iterator/slate_iterator.rs:157:23: replace < with == in <impl Index for VecIterator>::get_value
+src/iterator/slate_iterator.rs:157:23: replace < with > in <impl Index for VecIterator>::get_value
+src/iterator/slate_iterator.rs:157:23: replace < with <= in <impl Index for VecIterator>::get_value
+src/iterator/slate_iterator.rs:165:9: replace <impl Index for VecIterator>::has_next -> bool with true
+src/iterator/slate_iterator.rs:165:9: replace <impl Index for VecIterator>::has_next -> bool with false
+src/iterator/slate_iterator.rs:165:20: replace < with == in <impl Index for VecIterator>::has_next
+src/iterator/slate_iterator.rs:165:20: replace < with > in <impl Index for VecIterator>::has_next
+src/iterator/slate_iterator.rs:165:20: replace < with <= in <impl Index for VecIterator>::has_next
+src/iterator/slate_key_iterator.rs:22:33: replace >= with < in SlateKeyIterator::seek
+src/iterator/slate_key_iterator.rs:33:9: replace SlateKeyIterator::next -> Result<Option<Bytes>> with Ok(None)
+src/iterator/slate_key_iterator.rs:33:9: replace SlateKeyIterator::next -> Result<Option<Bytes>> with Ok(Some(Default::default()))
+src/iterator/slate_key_iterator.rs:38:9: replace SlateKeyIterator::peek -> Option<&Bytes> with None
+src/iterator/slate_key_iterator.rs:38:9: replace SlateKeyIterator::peek -> Option<&Bytes> with Some(Box::leak(Box::new(Default::default())))
+src/iterator/temporal_filter_iterator.rs:41:5: replace logical_key -> &[u8] with Vec::leak(Vec::new())
+src/iterator/temporal_filter_iterator.rs:41:5: replace logical_key -> &[u8] with Vec::leak(vec![0])
+src/iterator/temporal_filter_iterator.rs:41:5: replace logical_key -> &[u8] with Vec::leak(vec![1])
+src/iterator/temporal_filter_iterator.rs:41:22: replace - with / in logical_key
+src/iterator/temporal_filter_iterator.rs:83:9: replace TemporalFilterIterator<M>::seek_past_logical_key -> Result<bool, Error> with Ok(true)
+src/iterator/temporal_filter_iterator.rs:83:9: replace TemporalFilterIterator<M>::seek_past_logical_key -> Result<bool, Error> with Ok(false)
+src/iterator/temporal_filter_iterator.rs:95:9: replace TemporalFilterIterator<M>::advance_to_next_valid -> Result<(), Error> with Ok(())
+src/iterator/temporal_filter_iterator.rs:112:40: replace - with + in TemporalFilterIterator<M>::advance_to_next_valid
+src/iterator/temporal_filter_iterator.rs:112:40: replace - with / in TemporalFilterIterator<M>::advance_to_next_valid
+src/iterator/temporal_filter_iterator.rs:112:77: replace - with + in TemporalFilterIterator<M>::advance_to_next_valid
+src/iterator/temporal_filter_iterator.rs:113:27: replace >= with < in TemporalFilterIterator<M>::advance_to_next_valid
+src/iterator/temporal_filter_iterator.rs:114:48: replace - with + in TemporalFilterIterator<M>::advance_to_next_valid
+src/iterator/temporal_filter_iterator.rs:114:48: replace - with / in TemporalFilterIterator<M>::advance_to_next_valid
+src/iterator/temporal_filter_iterator.rs:116:32: delete ! in TemporalFilterIterator<M>::advance_to_next_valid
+src/iterator/temporal_filter_iterator.rs:138:12: delete ! in TemporalFilterIterator<M>::advance_past_current_group
+src/iterator/temporal_filter_iterator.rs:151:9: replace <impl Index for TemporalFilterIterator<M>>::count -> Result<u64, Error> with Ok(0)
+src/iterator/temporal_filter_iterator.rs:151:9: replace <impl Index for TemporalFilterIterator<M>>::count -> Result<u64, Error> with Ok(1)
+src/iterator/temporal_filter_iterator.rs:158:9: replace <impl Index for TemporalFilterIterator<M>>::seek -> Result<(), Error> with Ok(())
+src/iterator/temporal_filter_iterator.rs:165:32: replace >= with < in <impl Index for TemporalFilterIterator<M>>::seek
+src/main.rs:12:5: replace load_config -> Result<Config> with Ok(Default::default())
+src/aggregate.rs:29:9: replace <impl Accumulator for CountAccumulator>::finalize -> Result<DataType> with Ok(Default::default())
+src/aggregate.rs:45:9: replace <impl Accumulator for CountDistinctAccumulator>::finalize -> Result<DataType> with Ok(Default::default())
+src/aggregate.rs:67:9: replace <impl Accumulator for SumAccumulator>::finalize -> Result<DataType> with Ok(Default::default())
+src/aggregate.rs:86:9: replace <impl Accumulator for AvgAccumulator>::finalize -> Result<DataType> with Ok(Default::default())
+src/aggregate.rs:114:9: replace <impl Accumulator for MinAccumulator>::finalize -> Result<DataType> with Ok(Default::default())
+src/aggregate.rs:141:9: replace <impl Accumulator for MaxAccumulator>::finalize -> Result<DataType> with Ok(Default::default())
+src/aggregate.rs:148:5: replace make_accumulator -> Box<dyn Accumulator> with Box::new(Default::default())
+src/bootstrap.rs:85:5: replace init_db -> Result<Metadata> with Ok(Default::default())
+src/codec.rs:85:9: replace <impl From<String> for DecodeError>::from -> Self with Default::default()
+src/codec.rs:91:9: replace <impl From<&str> for DecodeError>::from -> Self with Default::default()
+src/codec.rs:308:5: replace decode_instant -> Result<DateTime<Utc>, DecodeError> with Ok(DateTime::new())
+src/codec.rs:308:5: replace decode_instant -> Result<DateTime<Utc>, DecodeError> with Ok(DateTime::from_iter([Default::default()]))
+src/codec.rs:308:5: replace decode_instant -> Result<DateTime<Utc>, DecodeError> with Ok(DateTime::new(Default::default()))
+src/codec.rs:308:5: replace decode_instant -> Result<DateTime<Utc>, DecodeError> with Ok(DateTime::from(Default::default()))
+src/codec.rs:332:5: replace decode_keyword -> Result<Keyword, DecodeError> with Ok(Default::default())
+src/codec.rs:380:5: replace decode_datatype -> Result<DataType, DecodeError> with Ok(Default::default())
+src/codec.rs:389:5: replace decode_datatype_payload -> Result<DataType, DecodeError> with Ok(Default::default())
+src/codec.rs:407:5: replace decode_composite -> Result<Vec<DataType>, DecodeError> with Ok(vec![Default::default()])
+src/codec.rs:421:5: replace decode_map -> Result<BTreeMap<String, DataType>, DecodeError> with Ok(BTreeMap::from_iter([(String::new(), Default::default())]))
+src/codec.rs:421:5: replace decode_map -> Result<BTreeMap<String, DataType>, DecodeError> with Ok(BTreeMap::from_iter([("xyzzy".into(), Default::default())]))
+src/codec.rs:541:9: replace <impl Decode for DataType>::decode -> Result<Self, DecodeError> with Ok(Default::default())
+src/db_value.rs:31:9: replace <impl Clone for DB<D, M>>::clone -> Self with Default::default()
+src/db_value.rs:64:9: replace DB<D, M>::tx_key -> TxKey with Default::default()
+src/db_value.rs:68:9: replace DB<D, M>::sdb -> &D with Box::leak(Box::new(Default::default()))
+src/db_value.rs:76:9: replace DB<D, M>::handle -> &Handle with Box::leak(Box::new(Default::default()))
+src/db_value.rs:84:9: replace DB<D, M>::range_stats -> &Arc<slatedb_estimates::RangeStats<M>> with Box::leak(Box::new(Arc::new(RangeStats::new())))
+src/db_value.rs:84:9: replace DB<D, M>::range_stats -> &Arc<slatedb_estimates::RangeStats<M>> with Box::leak(Box::new(Arc::new(RangeStats::from_iter([Default::default()]))))
+src/db_value.rs:84:9: replace DB<D, M>::range_stats -> &Arc<slatedb_estimates::RangeStats<M>> with Box::leak(Box::new(Arc::new(RangeStats::new(Default::default()))))
+src/db_value.rs:84:9: replace DB<D, M>::range_stats -> &Arc<slatedb_estimates::RangeStats<M>> with Box::leak(Box::new(Arc::new(RangeStats::from(Default::default()))))
+src/expr.rs:107:5: replace expr_variables -> Vec<Variable> with vec![Default::default()]
+src/expr.rs:154:9: replace EvalContext<'a>::resolve -> Option<&DataType> with Some(Box::leak(Box::new(Default::default())))
+src/expr.rs:163:5: replace evaluate -> Option<Cow<'a, DataType>> with Some(Cow::Borrowed(Default::default()))
+src/expr.rs:163:5: replace evaluate -> Option<Cow<'a, DataType>> with Some(Cow::Owned(Default::default().to_owned()))
+src/expr.rs:207:5: replace eval_binary_op -> Option<DataType> with Some(Default::default())
+src/expr.rs:241:5: replace eval_arithmetic -> Option<DataType> with Some(Default::default())
+src/expr.rs:255:5: replace eval_unary_op -> Option<DataType> with Some(Default::default())
+src/expr.rs:258:60: delete ! in eval_unary_op
+src/file_log.rs:77:5: replace read_records_blocking -> Result<Vec<Record>> with Ok(vec![Default::default()])
+src/file_log.rs:106:9: replace <impl TxLogReader for FileLog>::read_txs_after -> Result<Vec<Record>> with Ok(vec![Default::default()])
+src/file_log.rs:115:9: replace <impl TxLogReader for FileLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::new()
+src/file_log.rs:115:9: replace <impl TxLogReader for FileLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::from_iter([Default::default()])
+src/file_log.rs:115:9: replace <impl TxLogReader for FileLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::new(Default::default())
+src/file_log.rs:115:9: replace <impl TxLogReader for FileLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::from(Default::default())
+src/file_log.rs:121:9: replace <impl TxLogWriter for FileLog>::append_tx -> Result<TxKey> with Ok(Default::default())
+src/inc_query.rs:27:9: replace IncrementalQueryPlan::leaf_patterns -> Vec<&PatternPlan> with vec![Box::leak(Box::new(Default::default()))]
+src/inc_query.rs:34:5: replace plan_query -> Result<IncrementalQueryPlan> with Ok(Default::default())
+src/incremental.rs:144:5: replace start_pool -> Result<RuntimePool> with Ok(Default::default())
+src/incremental.rs:188:9: replace IncrementalQueryService::new_with_batch_sender -> Result<(Self, mpsc::UnboundedSender<CdcBatch>)> with Ok((Default::default(), UnboundedSender::new()))
+src/incremental.rs:188:9: replace IncrementalQueryService::new_with_batch_sender -> Result<(Self, mpsc::UnboundedSender<CdcBatch>)> with Ok((Default::default(), UnboundedSender::from_iter([Default::default()])))
+src/incremental.rs:188:9: replace IncrementalQueryService::new_with_batch_sender -> Result<(Self, mpsc::UnboundedSender<CdcBatch>)> with Ok((Default::default(), UnboundedSender::new(Default::default())))
+src/incremental.rs:188:9: replace IncrementalQueryService::new_with_batch_sender -> Result<(Self, mpsc::UnboundedSender<CdcBatch>)> with Ok((Default::default(), UnboundedSender::from(Default::default())))
+src/incremental.rs:245:9: replace IncrementalQueryService::register_query -> Result<IncrementalQuerySubscription> with Ok(Default::default())
+src/indexer.rs:160:5: replace latest_tx_key_from_sdb -> Result<TxKey> with Ok(Default::default())
+src/indexer.rs:203:5: replace build_tx_entity_datoms -> Vec<Datom> with vec![Default::default()]
+src/indexer.rs:259:9: replace Indexer::metadata -> &Metadata with Box::leak(Box::new(Default::default()))
+src/indexer.rs:263:9: replace Indexer::latest_tx_key -> TxKey with Default::default()
+src/indexer.rs:273:9: replace Indexer::transact_tx -> Result<TxKey, Error> with Ok(Default::default())
+src/indexer.rs:309:9: replace Indexer::transact_tx_inner -> Result<TxKey, Error> with Ok(Default::default())
+src/indexer.rs:389:9: replace Indexer::finalize_datoms_for_commit -> Result<Vec<Datom>, Error> with Ok(vec![Default::default()])
+src/indexer.rs:550:9: replace Indexer::tx_waiter -> TxWaiter with Default::default()
+src/indexer.rs:559:9: replace Indexer::write_aborted_tx -> Result<TxKey, Error> with Ok(Default::default())
+src/indexer.rs:595:9: replace TxWaiter::await_tx -> Result<TxCompletion, Error> with Ok(Default::default())
+src/indexer.rs:654:9: replace TxWaiter::completion_from_storage -> Result<TxCompletion, Error> with Ok(Default::default())
+src/indexer.rs:705:22: replace + with - in strip_temporal_key
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 0, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 0, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 1, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 1, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), -1, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), -1, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 0, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 0, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 1, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 1, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), -1, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), -1, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 0, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 0, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 1, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 1, 1))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), -1, 0))
+src/indexer.rs:731:5: replace eav_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), -1, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 0, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 0, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 1, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 1, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), -1, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), -1, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 0, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 0, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 1, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 1, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), -1, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), -1, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 0, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 0, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 1, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 1, 1))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), -1, 0))
+src/indexer.rs:740:5: replace ave_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), -1, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 0, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 0, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 1, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), 1, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), -1, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((0, Default::default(), Default::default(), -1, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 0, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 0, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 1, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), 1, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), -1, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((1, Default::default(), Default::default(), -1, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 0, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 0, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 1, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), 1, 1))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), -1, 0))
+src/indexer.rs:749:5: replace aev_key_to_parts -> Result<(i64, DataType, DataType, i64, u8), Error> with Ok((-1, Default::default(), Default::default(), -1, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 0, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 0, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 1, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), 1, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), -1, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 0, Default::default(), -1, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 0, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 0, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 1, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), 1, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), -1, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), 1, Default::default(), -1, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 0, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 0, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 1, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), 1, 1))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), -1, 0))
+src/indexer.rs:758:5: replace vae_key_to_parts -> Result<(DataType, i64, DataType, i64, u8), Error> with Ok((Default::default(), -1, Default::default(), -1, 1))
+src/indexer.rs:767:5: replace ae_key_to_parts -> Result<(i64, DataType), Error> with Ok((0, Default::default()))
+src/indexer.rs:767:5: replace ae_key_to_parts -> Result<(i64, DataType), Error> with Ok((1, Default::default()))
+src/indexer.rs:767:5: replace ae_key_to_parts -> Result<(i64, DataType), Error> with Ok((-1, Default::default()))
+src/indexer.rs:775:5: replace av_key_to_parts -> Result<(i64, DataType), Error> with Ok((0, Default::default()))
+src/indexer.rs:775:5: replace av_key_to_parts -> Result<(i64, DataType), Error> with Ok((1, Default::default()))
+src/indexer.rs:775:5: replace av_key_to_parts -> Result<(i64, DataType), Error> with Ok((-1, Default::default()))
+src/indexer_runtime.rs:18:9: replace IndexerRuntime::start -> Result<Self> with Ok(Default::default())
+src/log.rs:90:57: replace * with + in catch_up_transactions
+src/memory_log.rs:31:9: replace MemoryLog::with_channel_capacity -> Self with Default::default()
+src/memory_log.rs:58:9: replace <impl TxLogReader for MemoryLog>::read_txs_after -> Result<Vec<Record>> with Ok(vec![Default::default()])
+src/memory_log.rs:71:9: replace <impl TxLogReader for MemoryLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::new()
+src/memory_log.rs:71:9: replace <impl TxLogReader for MemoryLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::from_iter([Default::default()])
+src/memory_log.rs:71:9: replace <impl TxLogReader for MemoryLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::new(Default::default())
+src/memory_log.rs:71:9: replace <impl TxLogReader for MemoryLog>::subscribe_txs -> broadcast::Receiver<Record> with Receiver::from(Default::default())
+src/memory_log.rs:77:9: replace <impl TxLogWriter for MemoryLog>::append_tx -> Result<TxKey> with Ok(Default::default())
+src/numeric.rs:19:9: replace NumericValue::from_expression -> Option<Self> with Some(Default::default())
+src/numeric.rs:27:9: replace NumericValue::from_aggregate -> Result<Self> with Ok(Default::default())
+src/numeric.rs:47:9: replace NumericValue::checked_add -> Option<Self> with Some(Default::default())
+src/numeric.rs:54:9: replace NumericValue::checked_sub -> Option<Self> with Some(Default::default())
+src/numeric.rs:61:9: replace NumericValue::checked_mul -> Option<Self> with Some(Default::default())
+src/numeric.rs:68:9: replace NumericValue::checked_div -> Option<Self> with Some(Default::default())
+src/numeric.rs:78:9: replace NumericValue::checked_rem -> Option<Self> with Some(Default::default())
+src/numeric.rs:88:9: replace NumericValue::into_data_type -> DataType with Default::default()
+src/query.rs:71:5: replace parse_aggregate_func -> Result<AggregateFunc, Error> with Ok(Default::default())
+src/query.rs:97:9: replace FnExpr::input_variables -> Vec<Variable> with vec![Default::default()]
+src/query.rs:107:5: replace pattern_variables -> Vec<Variable> with vec![Default::default()]
+src/query.rs:137:5: replace non_value_place_to_datatype -> Option<DataType> with Some(Default::default())
+src/query.rs:146:5: replace value_place_to_datatype -> Option<DataType> with Some(Default::default())
+src/query.rs:156:5: replace non_integer_constant_to_datatype -> Option<DataType> with Some(Default::default())
+src/query.rs:174:5: replace convert_binary_op -> Result<BinaryOp, Error> with Ok(Default::default())
+src/query.rs:192:5: replace convert_unary_op -> Result<UnaryOp, Error> with Ok(Default::default())
+src/query.rs:207:5: replace convert_sexpr -> Result<Expr, Error> with Ok(Default::default())
+src/query.rs:257:5: replace convert_fn_arg -> Result<Expr, Error> with Ok(Default::default())
+src/query.rs:283:5: replace build_regexp_like -> Result<Expr, Error> with Ok(Default::default())
+src/query.rs:308:5: replace convert_predicate -> Result<Expr, Error> with Ok(Default::default())
+src/query.rs:319:5: replace convert_where_fn -> Result<FnExpr, Error> with Ok(Default::default())
+src/query.rs:338:5: replace or_branch_clauses -> &[WhereClause] with Vec::leak(vec![Default::default()])
+src/query.rs:346:5: replace or_branch_bound_variables -> Vec<Variable> with vec![Default::default()]
+src/query.rs:354:5: replace or_branch_mentioned_variables -> Vec<Variable> with vec![Default::default()]
+src/query.rs:365:5: replace clause_bound_variables -> Vec<Variable> with vec![Default::default()]
+src/query.rs:399:5: replace clause_mentioned_variables -> Vec<Variable> with vec![Default::default()]
+src/query.rs:434:5: replace query_variable_order -> Vec<Variable> with vec![Default::default()]
+src/query.rs:469:5: replace build_var_index -> HashMap<&Variable, usize> with HashMap::from_iter([(Box::leak(Box::new(Default::default())), 0)])
+src/query.rs:469:5: replace build_var_index -> HashMap<&Variable, usize> with HashMap::from_iter([(Box::leak(Box::new(Default::default())), 1)])
+src/query.rs:509:5: replace compile_find_plan -> Result<FindPlan, Error> with Ok(Default::default())
+src/query.rs:510:9: delete match arm FindSpec::FindRel(elements) in compile_find_plan
+src/query.rs:652:5: replace find_var_positions -> Result<HashMap<&Variable, usize>, Error> with Ok(HashMap::from_iter([(Box::leak(Box::new(Default::default())), 0)]))
+src/query.rs:652:5: replace find_var_positions -> Result<HashMap<&Variable, usize>, Error> with Ok(HashMap::from_iter([(Box::leak(Box::new(Default::default())), 1)]))
+src/query.rs:653:9: delete match arm FindSpec::FindRel(elements) in find_var_positions
+src/query.rs:676:5: replace resolve_order_columns -> Result<Vec<(usize, Direction)>, Error> with Ok(vec![(0, Default::default())])
+src/query.rs:676:5: replace resolve_order_columns -> Result<Vec<(usize, Direction)>, Error> with Ok(vec![(1, Default::default())])
+src/query.rs:753:5: replace resolve_limit -> Limit with Default::default()
+src/query_validation.rs:184:9: delete match arm FindSpec::FindRel(elements) in validate_aggregate_clauses
+src/rewrite.rs:14:9: replace Rewriter::fresh_variable -> Variable with Default::default()
+src/rewrite.rs:75:5: replace rewrite_query -> ParsedQuery with Default::default()
+src/schema.rs:207:9: replace ValueType::from_entity_id -> Result<Self> with Ok(Default::default())
+src/schema.rs:257:5: replace value_type_of -> ValueType with Default::default()
+src/schema.rs:291:9: replace Cardinality::from_entity_id -> Result<Self> with Ok(Default::default())
+src/schema.rs:324:9: replace Unique::from_entity_id -> Result<Self> with Ok(Default::default())
+src/schema.rs:383:9: replace AttributeBuilder::build -> Attribute with Default::default()
+src/schema.rs:465:9: replace Schema::get_attribute -> Option<(Entid, &Attribute)> with Some((Default::default(), Box::leak(Box::new(Default::default()))))
+src/schema.rs:472:9: replace Schema::get_ident -> Option<&Keyword> with Some(Box::leak(Box::new(Default::default())))
+src/schema.rs:654:9: replace Schema::type_mismatches -> Vec<ValidationConflict> with vec![Default::default()]
+src/schema.rs:678:9: replace Schema::add_retract_conflicts -> Vec<ValidationConflict> with vec![Default::default()]
+src/schema.rs:707:9: replace Schema::cardinality_conflicts -> Vec<ValidationConflict> with vec![Default::default()]
+src/schema.rs:798:5: replace bootstrap_schema_tx -> Vec<TxOp> with vec![Default::default()]
+src/schema.rs:947:5: replace schema_attribute_with_cardinality -> TxOp with Default::default()
+src/schema.rs:957:5: replace schema_attribute_with_cardinality_and_unique -> TxOp with Default::default()
+src/schema.rs:979:5: replace schema_attribute -> TxOp with Default::default()
+src/schema.rs:984:5: replace unique_identity_schema_attribute -> TxOp with Default::default()
+src/schema.rs:989:5: replace unique_value_schema_attribute -> TxOp with Default::default()
+src/schema.rs:996:5: replace test_schema_tx -> Vec<TxOp> with vec![Default::default()]
+src/schema.rs:207:9: replace ValueType::from_entity_id -> Result<Self> with Ok(Default::default())
+src/schema.rs:257:5: replace value_type_of -> ValueType with Default::default()
+src/schema.rs:291:9: replace Cardinality::from_entity_id -> Result<Self> with Ok(Default::default())
+src/schema.rs:324:9: replace Unique::from_entity_id -> Result<Self> with Ok(Default::default())
+src/schema.rs:383:9: replace AttributeBuilder::build -> Attribute with Default::default()
+src/schema.rs:465:9: replace Schema::get_attribute -> Option<(Entid, &Attribute)> with Some((Default::default(), Box::leak(Box::new(Default::default()))))
+src/schema.rs:472:9: replace Schema::get_ident -> Option<&Keyword> with Some(Box::leak(Box::new(Default::default())))
+src/schema.rs:654:9: replace Schema::type_mismatches -> Vec<ValidationConflict> with vec![Default::default()]
+src/schema.rs:678:9: replace Schema::add_retract_conflicts -> Vec<ValidationConflict> with vec![Default::default()]
+src/schema.rs:707:9: replace Schema::cardinality_conflicts -> Vec<ValidationConflict> with vec![Default::default()]
+src/schema.rs:798:5: replace bootstrap_schema_tx -> Vec<TxOp> with vec![Default::default()]
+src/schema.rs:947:5: replace schema_attribute_with_cardinality -> TxOp with Default::default()
+src/schema.rs:957:5: replace schema_attribute_with_cardinality_and_unique -> TxOp with Default::default()
+src/schema.rs:979:5: replace schema_attribute -> TxOp with Default::default()
+src/schema.rs:984:5: replace unique_identity_schema_attribute -> TxOp with Default::default()
+src/schema.rs:989:5: replace unique_value_schema_attribute -> TxOp with Default::default()
+src/schema.rs:996:5: replace test_schema_tx -> Vec<TxOp> with vec![Default::default()]
+src/slate/mod.rs:70:5: replace default_db_cache -> Arc<dyn DbCache> with Arc::new(Default::default())
+src/slate/mod.rs:87:5: replace default_range_stats_cache -> Arc<dyn DbCache> with Arc::new(Default::default())
+src/slate/mod.rs:114:5: replace build_in_memory_slate -> SlateComponents with Default::default()
+src/slate/mod.rs:142:5: replace in_memory_slate -> SlateComponents with Default::default()
+src/slate/mod.rs:147:5: replace in_memory_slate_with_write_runtime -> SlateComponents with Default::default()
+src/slate/mod.rs:151:5: replace local_slate -> SlateComponents with Default::default()
+src/slate/mod.rs:190:5: replace remote_slate -> Result<SlateComponents, anyhow::Error> with Ok(Default::default())
+src/tempids.rs:20:5: replace conflicting_upserts -> anyhow::Error with Default::default()
+src/tempids.rs:122:5: replace resolve_tempids -> Result<Vec<Datom>> with Ok(vec![Default::default()])
+src/tx.rs:82:5: replace resolve_entity_ref -> Result<EntityExpanded> with Ok(Default::default())
+src/tx.rs:103:5: replace expand_retract_entity_ref -> Result<EntityExpanded> with Ok(Default::default())
+src/tx.rs:122:5: replace resolve_db_id -> Result<EntityExpanded> with Ok(Default::default())
+src/tx.rs:154:5: replace resolve_value -> Result<ValueExpanded> with Ok(Default::default())
+src/tx.rs:197:5: replace expand_tx_ops_unresolved -> Result<(Vec<DatomExpanded>, Vec<EntityExpanded>)> with Ok((vec![], vec![Default::default()]))
+src/tx.rs:197:5: replace expand_tx_ops_unresolved -> Result<(Vec<DatomExpanded>, Vec<EntityExpanded>)> with Ok((vec![Default::default()], vec![]))
+src/tx.rs:197:5: replace expand_tx_ops_unresolved -> Result<(Vec<DatomExpanded>, Vec<EntityExpanded>)> with Ok((vec![Default::default()], vec![Default::default()]))
+src/tx.rs:263:5: replace lookup_ref_not_found -> anyhow::Error with Default::default()
+src/tx.rs:352:5: replace batch_lookup_unique_eids -> Result<HashMap<(Entid, DataType), Entid>> with Ok(HashMap::from_iter([((Default::default(), Default::default()), Default::default())]))
+src/tx.rs:400:5: replace batch_lookup_active_entity_datoms -> Result<Vec<DatomWithTempids>> with Ok(vec![Default::default()])
+src/tx.rs:466:5: replace resolve_lookup_refs -> Result<(Vec<DatomWithTempids>, Vec<Entid>)> with Ok((vec![Default::default()], vec![]))
+src/tx.rs:466:5: replace resolve_lookup_refs -> Result<(Vec<DatomWithTempids>, Vec<Entid>)> with Ok((vec![Default::default()], vec![Default::default()]))
+src/tx.rs:562:5: replace expand_tx_ops -> Result<Vec<DatomWithTempids>> with Ok(vec![Default::default()])
+src/tx.rs:577:5: replace unallocated_entity_id_error -> anyhow::Error with Default::default()
+src/tx.rs:624:5: replace lookup_tx_completion -> Result<Option<TxCompletion>, Error> with Ok(Some(Default::default()))
+src/upsert_resolution.rs:82:5: replace substitute_datom -> Result<EitherDatom> with Ok(Default::default())
+src/upsert_resolution.rs:127:9: replace Generation::from -> Result<(Self, Vec<Datom>)> with Ok((Default::default(), vec![Default::default()]))
+src/upsert_resolution.rs:174:9: replace Generation::temp_id_avs -> Vec<(String, UniqueLookup)> with vec![(String::new(), Default::default())]
+src/upsert_resolution.rs:174:9: replace Generation::temp_id_avs -> Vec<(String, UniqueLookup)> with vec![("xyzzy".into(), Default::default())]
+src/util.rs:55:5: replace get_slice -> T with Default::default()
+src/util.rs:64:9: replace <impl StripPrefix for T>::strip_prefix -> Self with Default::default()
+src/util.rs:69:5: replace strip_prefix -> T with Default::default()
+src/util.rs:78:9: replace <impl StripSuffix for T>::strip_suffix -> Self with Default::default()
+src/util.rs:83:5: replace strip_suffix -> T with Default::default()
+src/util.rs:110:41: replace + with - in make_extractor
+src/util.rs:113:41: replace + with - in make_extractor
+src/util.rs:114:41: replace + with - in make_extractor
+src/util.rs:117:41: replace + with - in make_extractor
+src/util.rs:124:41: replace + with - in make_extractor
+src/util.rs:127:41: replace + with - in make_extractor
+src/util.rs:138:41: replace + with - in make_extractor
+src/util.rs:141:41: replace + with - in make_extractor
+src/util.rs:142:41: replace + with - in make_extractor
+src/util.rs:145:41: replace + with - in make_extractor
+src/util.rs:173:41: replace + with - in make_extractor
+src/util.rs:175:45: replace + with - in make_extractor
+src/util.rs:180:41: replace + with - in make_extractor
+src/util.rs:182:45: replace + with - in make_extractor
+src/util.rs:190:5: replace extract_value -> T with Default::default()
+src/util.rs:204:42: replace + with - in prefix_extractor
+src/util.rs:205:44: replace + with - in prefix_extractor
+src/util.rs:209:42: replace + with - in prefix_extractor
+src/util.rs:214:42: replace + with - in prefix_extractor
+src/util.rs:215:44: replace + with - in prefix_extractor
+src/util.rs:229:44: replace + with - in prefix_extractor
+src/util.rs:233:44: replace + with - in prefix_extractor
+src/util.rs:241:5: replace extract_prefix -> T with Default::default()
+src/config.rs:199:9: replace Config::resolve -> Result<NodeConfig> with Ok(Default::default())
+src/node.rs:61:9: replace Node<L>::from_slate_and_tx_log -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:123:9: replace Node<MemoryLog>::memory_node -> Self with Default::default()
+src/node.rs:127:9: replace Node<MemoryLog>::memory_node_with_incremental -> Self with Default::default()
+src/node.rs:182:9: replace Node<FileLog>::from_slate_and_log -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:195:9: replace Node<FileLog>::local_node -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:204:9: replace Node<FileLog>::local_node_with_incremental -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:229:9: replace Node<FileLog>::remote_node -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:237:9: replace Node<FileLog>::remote_node_with_incremental -> Result<Self, Error> with Ok(Default::default())
+src/node.rs:318:9: replace Node<L>::db_as_of_with_timeout -> Result<DB, Error> with Ok(Default::default())
+src/node.rs:350:9: replace Node<L>::register_incremental_query -> Result<IncrementalQuerySubscription, Error> with Ok(Default::default())
+src/node.rs:380:9: replace <impl SubmitNode for Node<L>>::submit_tx -> Result<TxKey, Error> with Ok(Default::default())
+src/node.rs:386:9: replace <impl SubmitNode for Node<L>>::execute_tx -> Result<TransactionResult, Error> with Ok(Default::default())
+src/node.rs:412:9: replace <impl QueryNode for Node<L>>::db -> Result<DB, Error> with Ok(Default::default())
+src/node.rs:431:9: replace <impl QueryNode for Node<L>>::db_as_of -> Result<DB, Error> with Ok(Default::default())
+src/server.rs:85:9: replace ApiError::bad_request -> Self with Default::default()
+src/server.rs:89:9: replace ApiError::not_found -> Self with Default::default()
+src/server.rs:93:9: replace ApiError::internal -> Self with Default::default()
+src/server.rs:98:5: replace open_db_error -> ApiError with Default::default()
+src/algo/trie.rs:50:9: replace Trie<T>::node -> Option<&TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::new())))
+src/algo/trie.rs:50:9: replace Trie<T>::node -> Option<&TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::from_iter([Default::default()]))))
+src/algo/trie.rs:50:9: replace Trie<T>::node -> Option<&TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::new(Default::default()))))
+src/algo/trie.rs:63:9: replace Trie<T>::node_mut -> Option<&mut TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::new())))
+src/algo/trie.rs:63:9: replace Trie<T>::node_mut -> Option<&mut TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::from_iter([Default::default()]))))
+src/algo/trie.rs:63:9: replace Trie<T>::node_mut -> Option<&mut TrieNode<T>> with Some(Box::leak(Box::new(TrieNode::new(Default::default()))))
+src/algo/trie.rs:85:9: replace TrieNode<T>::children -> impl Iterator<Item =(&T, &TrieNode<T>)> with ::std::iter::once((Box::leak(Box::new(Default::default())), Box::leak(Box::new(TrieNode::new()))))
+src/algo/trie.rs:85:9: replace TrieNode<T>::children -> impl Iterator<Item =(&T, &TrieNode<T>)> with ::std::iter::once((Box::leak(Box::new(Default::default())), Box::leak(Box::new(TrieNode::from_iter([Default::default()])))))
+src/algo/trie.rs:85:9: replace TrieNode<T>::children -> impl Iterator<Item =(&T, &TrieNode<T>)> with ::std::iter::once((Box::leak(Box::new(Default::default())), Box::leak(Box::new(TrieNode::new(Default::default())))))
+src/algo/trie.rs:85:9: replace TrieNode<T>::children -> impl Iterator<Item =(&T, &TrieNode<T>)> with ::std::iter::once((Box::leak(Box::new(Default::default())), Box::leak(Box::new(TrieNode::from(Default::default())))))
+src/algo/trie.rs:94:9: replace TrieNode<T>::insert -> &mut TrieNode<T> with Box::leak(Box::new(TrieNode::new()))
+src/algo/trie.rs:94:9: replace TrieNode<T>::insert -> &mut TrieNode<T> with Box::leak(Box::new(TrieNode::from_iter([Default::default()])))
+src/algo/trie.rs:94:9: replace TrieNode<T>::insert -> &mut TrieNode<T> with Box::leak(Box::new(TrieNode::new(Default::default())))
+src/inc_query/descriptor.rs:53:5: replace non_value_slot -> PatternSlot with Default::default()
+src/inc_query/descriptor.rs:69:5: replace value_slot -> Result<PatternSlot> with Ok(Default::default())
+src/inc_query/descriptor.rs:90:5: replace pattern_descriptor -> Result<PatternDescriptor> with Ok(Default::default())
+src/inc_query/descriptor.rs:111:5: replace pattern_variables -> Vec<Variable> with vec![Default::default()]
+src/inc_query/descriptor.rs:122:5: replace ordered_union -> Vec<Variable> with vec![Default::default()]
+src/inc_query/descriptor.rs:133:5: replace describe_predicate -> Result<Descriptor> with Ok(Default::default())
+src/inc_query/descriptor.rs:143:5: replace describe_function -> Result<Descriptor> with Ok(Default::default())
+src/inc_query/descriptor.rs:166:5: replace describe_where_clause -> Result<Descriptor> with Ok(Default::default())
+src/inc_query/descriptor.rs:187:5: replace describe_not -> Result<Descriptor> with Ok(Default::default())
+src/inc_query/descriptor.rs:200:5: replace describe_or_branch -> Result<ScopeDescriptor> with Ok(Default::default())
+src/inc_query/descriptor.rs:209:5: replace describe_or -> Result<Descriptor> with Ok(Default::default())
+src/inc_query/descriptor.rs:242:5: replace describe_where_clauses -> Result<ScopeDescriptor> with Ok(Default::default())
+src/inc_query/planner.rs:50:5: replace append_new_variables -> Vec<Variable> with vec![Default::default()]
+src/inc_query/planner.rs:61:5: replace required_variables -> Vec<Variable> with vec![Default::default()]
+src/inc_query/planner.rs:79:5: replace order_descriptors -> Result<Vec<&'a Descriptor>> with Ok(vec![Box::leak(Box::new(Default::default()))])
+src/inc_query/planner.rs:138:5: replace plan_pattern -> RelPlan with Default::default()
+src/inc_query/planner.rs:157:5: replace plan_filter -> Result<RelPlan> with Ok(Default::default())
+src/inc_query/planner.rs:171:5: replace plan_function -> Result<RelPlan> with Ok(Default::default())
+src/inc_query/planner.rs:190:5: replace plan_union -> Result<RelPlan> with Ok(Default::default())
+src/inc_query/planner.rs:221:5: replace plan_difference -> Result<RelPlan> with Ok(Default::default())
+src/inc_query/planner.rs:248:5: replace plan_descriptor -> Result<RelPlan> with Ok(Default::default())
+src/inc_query/planner.rs:263:5: replace plan_scope -> Result<RelPlan> with Ok(Default::default())
+src/incremental/cdc.rs:60:5: replace tx_key_from_datoms -> Result<TxKey> with Ok(Default::default())
+src/incremental/cdc.rs:78:5: replace batch_from_datoms -> Result<Batch> with Ok(Default::default())
+src/incremental/cdc.rs:101:5: replace spawn_cdc_loop -> JoinHandle<Result<()>> with JoinHandle::new()
+src/incremental/cdc.rs:101:5: replace spawn_cdc_loop -> JoinHandle<Result<()>> with JoinHandle::from_iter([Ok(())])
+src/incremental/cdc.rs:101:5: replace spawn_cdc_loop -> JoinHandle<Result<()>> with JoinHandle::new(Ok(()))
+src/incremental/cdc.rs:101:5: replace spawn_cdc_loop -> JoinHandle<Result<()>> with JoinHandle::from(Ok(()))
+src/incremental/cdc.rs:166:9: replace InitialScan::from_pattern -> Self with Default::default()
+src/incremental/cdc.rs:211:5: replace initial_scans -> Vec<InitialScan> with vec![Default::default()]
+src/incremental/circuit.rs:120:5: replace join_pattern_streams -> Stream<RootCircuit, RowZSet> with Default::default()
+src/incremental/circuit.rs:170:5: replace pattern_stream -> Stream<RootCircuit, RowZSet> with Default::default()
+src/incremental/circuit.rs:184:5: replace project_stream -> Stream<RootCircuit, RowZSet> with Default::default()
+src/incremental/circuit.rs:202:5: replace expression_variable_positions -> Vec<(Variable, usize)> with vec![(Default::default(), 0)]
+src/incremental/circuit.rs:202:5: replace expression_variable_positions -> Vec<(Variable, usize)> with vec![(Default::default(), 1)]
+src/incremental/circuit.rs:236:5: replace evaluate_row_expression -> Option<DataType> with Some(Default::default())
+src/incremental/circuit.rs:245:5: replace filter_predicate_stream -> Stream<RootCircuit, RowZSet> with Default::default()
+src/incremental/circuit.rs:261:5: replace apply_function_stream -> Stream<RootCircuit, RowZSet> with Default::default()
+src/incremental/circuit.rs:293:5: replace difference_stream -> Stream<RootCircuit, RowZSet> with Default::default()
+src/incremental/circuit.rs:316:5: replace rel_stream -> PlannedWhereStream with Default::default()
+src/incremental/circuit.rs:412:5: replace query_where_stream -> PlannedWhereStream with Default::default()
+src/incremental/circuit.rs:419:5: replace project_find_stream -> Stream<RootCircuit, OutputZSet> with Default::default()
+src/incremental/circuit.rs:442:5: replace query_find_stream -> Stream<RootCircuit, OutputZSet> with Default::default()
+src/incremental/circuit.rs:453:5: replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 0)])
+src/incremental/circuit.rs:453:5: replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 1)])
+src/incremental/circuit.rs:453:5: replace decode_output_rows -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], -1)])
+src/incremental/circuit.rs:523:9: replace QueryCircuit::build -> Result<Self> with Ok(Default::default())
+src/incremental/circuit.rs:559:9: replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 0)])
+src/incremental/circuit.rs:559:9: replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 1)])
+src/incremental/circuit.rs:559:9: replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], -1)])
+src/incremental/circuit.rs:572:9: replace QueryCircuit::prime -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 0)])
+src/incremental/circuit.rs:572:9: replace QueryCircuit::prime -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 1)])
+src/incremental/circuit.rs:572:9: replace QueryCircuit::prime -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], -1)])
+src/incremental/circuit.rs:578:9: replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 0)])
+src/incremental/circuit.rs:578:9: replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], 1)])
+src/incremental/circuit.rs:578:9: replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![(vec![Default::default()], -1)])
+src/incremental/subscription.rs:49:9: replace SubscriptionDeltas::finish -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::new()
+src/incremental/subscription.rs:49:9: replace SubscriptionDeltas::finish -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from_iter([None])
+src/incremental/subscription.rs:49:9: replace SubscriptionDeltas::finish -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::new(None)
+src/incremental/subscription.rs:49:9: replace SubscriptionDeltas::finish -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from_iter([Some(Ok(Default::default()))])
+src/incremental/subscription.rs:49:9: replace SubscriptionDeltas::finish -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::new(Some(Ok(Default::default())))
+src/incremental/subscription.rs:49:9: replace SubscriptionDeltas::finish -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from(Some(Ok(Default::default())))
+src/incremental/subscription.rs:56:9: replace SubscriptionDeltas::poll_recv -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::new()
+src/incremental/subscription.rs:56:9: replace SubscriptionDeltas::poll_recv -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from_iter([None])
+src/incremental/subscription.rs:56:9: replace SubscriptionDeltas::poll_recv -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::new(None)
+src/incremental/subscription.rs:56:9: replace SubscriptionDeltas::poll_recv -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from_iter([Some(Ok(Default::default()))])
+src/incremental/subscription.rs:56:9: replace SubscriptionDeltas::poll_recv -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::new(Some(Ok(Default::default())))
+src/incremental/subscription.rs:56:9: replace SubscriptionDeltas::poll_recv -> Poll<Option<Result<IncrementalQueryDelta>>> with Poll::from(Some(Ok(Default::default())))
+src/incremental/subscription.rs:87:9: replace SubscriptionDeltas::recv -> Option<Result<IncrementalQueryDelta>> with Some(Ok(Default::default()))
+src/incremental/subscription.rs:93:9: replace SubscriptionDeltas::try_recv -> Result<Result<IncrementalQueryDelta>, mpsc::error::TryRecvError> with Ok(Ok(Default::default()))
+src/incremental/worker.rs:71:9: replace Batch::after -> Option<Arc<Self>> with Some(Arc::new(Default::default()))
+src/iterator/slate_key_iterator.rs:13:9: replace SlateKeyIterator::scan_prefix -> Result<Self> with Ok(Default::default())

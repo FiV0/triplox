@@ -1,0 +1,21 @@
+--- src/incremental.rs
++++ delete ! in IncrementalQueryServiceInner::run
+@@ -417,17 +417,17 @@
+         }
+         commands.close();
+         batches.close();
+         self.cancel.cancel();
+         // A build cannot be interrupted, so a worker that builds retires after its build.
+         for query in self.queries.values() {
+             query.stop.terminate(None);
+         }
+-        while !self.queries.is_empty() {
++        while  /* ~ changed by cargo-mutants ~ */self.queries.is_empty() {
+             if let Some(completion) = self.completions.recv().await {
+                 if let Err(error) = self.retire(completion) {
+                     warn!("{error:#}");
+                     if cleanup.is_ok() {
+                         cleanup = Err(error);
+                     }
+                 }
+             }

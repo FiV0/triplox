@@ -1,0 +1,21 @@
+--- src/incremental/worker.rs
++++ replace <= with > in Batch::attribute_triples
+@@ -57,17 +57,17 @@
+     }
+ 
+     pub fn attribute_triples(&self, attribute: i64) -> &[Tup2<EncodedTriple, ZWeight>] {
+         let start = self
+             .triples
+             .partition_point(|Tup2(triple, _)| triple.attribute < attribute);
+         let end = start
+             + self.triples[start..]
+-                .partition_point(|Tup2(triple, _)| triple.attribute <= attribute);
++                .partition_point(|Tup2(triple, _)| triple.attribute > /* ~ changed by cargo-mutants ~ */ attribute);
+         &self.triples[start..end]
+     }
+ 
+     /// The transactions of this batch after `basis`, or `None` if there are none.
+     pub fn after(self: &Arc<Self>, basis: i64) -> Option<Arc<Self>> {
+         if self.tx_key.tx_id <= basis {
+             return None;
+         }

@@ -1,0 +1,29 @@
+--- src/query/patterns/triple.rs
++++ replace TriplePattern<D, M>::attr_var_pair_iterator -> Result<Box<dyn Index>> with Ok(Box::new(Default::default()))
+@@ -151,25 +151,17 @@
+         );
+         let prefix = Bytes::from(self.base_prefix(index_type)?);
+         let extractor: Extractor = Box::new(move |key| make_extractor(1, index_type)(key));
+         self.create_iterator(prefix, index_type, extractor)
+     }
+ 
+     // serves to iterate AVE/AEV indexes
+     fn attr_var_pair_iterator(&self, index_type: IndexType) -> Result<Box<dyn Index>> {
+-        ensure!(
+-            matches!(index_type, IndexType::AEV | IndexType::AVE),
+-            "Pair iterator requires an AEV or AVE index"
+-        );
+-        let prefix = Bytes::from(self.base_prefix(index_type)?);
+-        let prefix_len = prefix.len();
+-        let extractor: Extractor =
+-            Box::new(move |key| key.slice(prefix_len..key.len() - codec::TX_EID_OP_SUFFIX));
+-        self.create_iterator(prefix, index_type, extractor)
++        Ok(Box::new(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn candidate_extensions(
+         &self,
+         input: &BindingBag,
+         position: TriplePosition,
+     ) -> Result<Vec<Vec<BindingRow>>> {
+         if input.rows.is_empty() {

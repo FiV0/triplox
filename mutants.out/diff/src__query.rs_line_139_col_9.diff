@@ -1,0 +1,21 @@
+--- src/query.rs
++++ delete match arm PatternNonValuePlace::Ident(ref kw) in non_value_place_to_datatype
+@@ -131,17 +131,17 @@
+         _ => Err(anyhow::anyhow!("Attribute must be a keyword or entid")),
+     }
+ }
+ 
+ /// Convert a PatternNonValuePlace to a DataType (for constant positions).
+ fn non_value_place_to_datatype(place: &PatternNonValuePlace) -> Option<DataType> {
+     match place {
+         PatternNonValuePlace::Entid(id) => Some(DataType::Long(*id)),
+-        PatternNonValuePlace::Ident(ref kw) => Some(DataType::Keyword((**kw).clone())),
++         /* ~ changed by cargo-mutants ~ */
+         _ => None,
+     }
+ }
+ 
+ /// Convert a PatternValuePlace to a DataType (for constant positions).
+ fn value_place_to_datatype(place: &PatternValuePlace) -> Option<DataType> {
+     match place {
+         PatternValuePlace::EntidOrInteger(i) => Some(DataType::Long(*i)),

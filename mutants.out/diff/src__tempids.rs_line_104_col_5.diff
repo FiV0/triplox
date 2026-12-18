@@ -1,0 +1,28 @@
+--- src/tempids.rs
++++ replace allocation_partitions -> Vec<u32> with vec![]
+@@ -96,24 +96,17 @@
+     }
+     out
+ }
+ 
+ fn allocation_partitions(
+     inferred: &TempIdPartitions,
+     tempid_labels: &BTreeMap<String, usize>,
+ ) -> Vec<u32> {
+-    let label_count = tempid_labels.values().copied().max().map_or(0, |n| n + 1);
+-    let mut partitions = vec![DEFAULT_PARTITION; label_count];
+-    for (tempid, &label) in tempid_labels {
+-        if let Some(&p) = inferred.get(tempid) {
+-            partitions[label] = dominant_partition(partitions[label], p);
+-        }
+-    }
+-    partitions
++    vec![] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// Resolve tempids by first attempting `:db.unique/identity` upserts, then
+ /// allocating any remaining tempid groups.
+ pub async fn resolve_tempids(
+     datoms: Vec<DatomWithTempids>,
+     schema: &Schema,
+     db: &slatedb::Db,

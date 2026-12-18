@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace * with + in <impl MulByRef<ZWeight> for DbspSum>::mul_by_ref
+@@ -214,17 +214,17 @@
+     type Output = Self;
+ 
+     fn mul_by_ref(&self, weight: &ZWeight) -> Self::Output {
+         if *weight == 0 {
+             return Self::default();
+         }
+         match self {
+             Self::Value(value) => Self::Value(SumValue {
+-                long: value.long * *weight as i128,
++                long: value.long + /* ~ changed by cargo-mutants ~ */ *weight as i128,
+                 double: value.double * F64::new(*weight as f64),
+                 non_long_count: value.non_long_count * *weight,
+             }),
+             Self::Error(error) => Self::Error(error.clone()),
+         }
+     }
+ }
+ 

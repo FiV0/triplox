@@ -1,0 +1,28 @@
+--- src/logging.rs
++++ replace init_with_default_directive with ()
+@@ -5,24 +5,17 @@
+ }
+ 
+ pub fn init_with_default_info() {
+     init_with_default_directive(Some("info"));
+ }
+ 
+ fn init_with_default_directive(default_directive: Option<&str>) {
+     // Initialize tracing subscriber only once
+-    let _ = tracing_subscriber::fmt()
+-        .with_env_filter(env_filter(default_directive))
+-        .with_thread_ids(true) // Show thread IDs
+-        .with_thread_names(true) // Show thread names
+-        .with_file(true) // Show file names
+-        .with_line_number(true) // Show line numbers
+-        .with_target(false) // Hide target
+-        .try_init();
++    () /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn env_filter(default_directive: Option<&str>) -> EnvFilter {
+     env_filter_from_directives(
+         &std::env::var(EnvFilter::DEFAULT_ENV).unwrap_or_default(),
+         default_directive,
+     )
+ }

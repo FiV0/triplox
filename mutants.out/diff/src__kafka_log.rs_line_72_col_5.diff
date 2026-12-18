@@ -1,0 +1,65 @@
+--- src/kafka_log.rs
++++ replace ensure_tx_log_topic -> Result<()> with Ok(())
+@@ -64,61 +64,17 @@
+             "Kafka topic {} must expose {}=-1 to retain the full tx log",
+             topic,
+             key
+         ),
+     }
+ }
+ 
+ async fn ensure_tx_log_topic(bootstrap_servers: &str, topic: &str) -> Result<()> {
+-    let admin_client: AdminClient<DefaultClientContext> = ClientConfig::new()
+-        .set("bootstrap.servers", bootstrap_servers)
+-        .create()
+-        .context("Failed to create Kafka admin client")?;
+-
+-    let resources = [ResourceSpecifier::Topic(topic)];
+-    let mut configs = admin_client
+-        .describe_configs(&resources, &AdminOptions::new())
+-        .await
+-        .context("Failed to describe Kafka topic config")?;
+-    let config = configs
+-        .pop()
+-        .context("Kafka describe configs returned no topic config")?
+-        .map_err(|e| {
+-            anyhow::anyhow!("Failed to describe Kafka topic config for {}: {}", topic, e)
+-        })?;
+-    let timestamp_type = config
+-        .get(MESSAGE_TIMESTAMP_TYPE_CONFIG)
+-        .and_then(|entry| entry.value.as_deref());
+-    validate_log_append_time_config(topic, timestamp_type)?;
+-    for key in [RETENTION_MS_CONFIG, RETENTION_BYTES_CONFIG] {
+-        let value = config.get(key).and_then(|entry| entry.value.as_deref());
+-        validate_infinite_retention_config(topic, key, value)?;
+-    }
+-
+-    let metadata = admin_client
+-        .inner()
+-        .fetch_metadata(Some(topic), Duration::from_secs(5))
+-        .context("Failed to fetch Kafka topic metadata")?;
+-    let partition_count = metadata
+-        .topics()
+-        .iter()
+-        .find(|t| t.name() == topic)
+-        .with_context(|| format!("Kafka metadata missing topic {}", topic))?
+-        .partitions()
+-        .len();
+-    // tx_ids are offsets of partition 0; extra partitions would break total ordering.
+-    if partition_count != 1 {
+-        bail!(
+-            "Kafka topic {} must have exactly 1 partition, got {}",
+-            topic,
+-            partition_count
+-        );
+-    }
+-    Ok(())
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn timestamp_to_system_time(offset: i64, timestamp: Timestamp) -> Result<DateTime<Utc>> {
+     let timestamp_ms = match timestamp {
+         Timestamp::LogAppendTime(ms) => ms,
+         _ => {
+             // Transaction time must be broker append time
+             bail!(

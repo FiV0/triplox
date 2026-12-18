@@ -1,0 +1,21 @@
+--- src/config.rs
++++ replace default_host -> String with String::new()
+@@ -110,17 +110,17 @@
+ #[serde(deny_unknown_fields)]
+ pub struct KafkaLogConfig {
+     pub bootstrap_servers: String,
+     #[serde(default = "default_kafka_topic")]
+     pub topic: String,
+ }
+ 
+ fn default_host() -> String {
+-    "127.0.0.1".to_string()
++    String::new() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn default_port() -> u16 {
+     5490
+ }
+ 
+ #[derive(Debug, Deserialize)]
+ #[serde(deny_unknown_fields)]

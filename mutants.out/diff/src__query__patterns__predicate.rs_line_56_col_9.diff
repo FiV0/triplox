@@ -1,0 +1,47 @@
+--- src/query/patterns/predicate.rs
++++ replace <impl ExecPattern for PredicatePattern>::join -> Result<BindingBag> with Ok(Default::default())
+@@ -48,43 +48,17 @@
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {
+-        ensure!(
+-            added.is_empty(),
+-            "Predicate pattern {} cannot propose variables: {added:?}",
+-            self.id
+-        );
+-        ensure!(
+-            target_variables == input.variables,
+-            "Predicate pattern {} validation must preserve the input layout",
+-            self.id
+-        );
+-        for variable in &self.variables {
+-            ensure!(
+-                input.variables.contains(variable),
+-                "Predicate pattern {} requires bound variable {variable}",
+-                self.id
+-            );
+-        }
+-
+-        let mut matches = Vec::new();
+-        let positions = binding_positions(input, &self.variables)?;
+-        let mut bindings = HashMap::with_capacity(positions.len());
+-        for (row_index, row) in input.rows.iter().enumerate() {
+-            if self.matches(row, &positions, &mut bindings)? {
+-                matches.push(row_index);
+-            }
+-        }
+-        input.select_rows(&matches)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use bytes::Bytes;
+     use edn::query::ToVariable;
+ 

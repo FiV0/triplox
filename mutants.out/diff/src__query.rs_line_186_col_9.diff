@@ -1,0 +1,21 @@
+--- src/query.rs
++++ delete match arm "concat" in convert_binary_op
+@@ -178,17 +178,17 @@
+         ">=" => Ok(BinaryOp::GtEq),
+         "=" => Ok(BinaryOp::Eq),
+         "not=" | "!=" => Ok(BinaryOp::NotEq),
+         "+" => Ok(BinaryOp::Add),
+         "-" => Ok(BinaryOp::Sub),
+         "*" => Ok(BinaryOp::Mul),
+         "/" | "quot" => Ok(BinaryOp::Div),
+         "mod" => Ok(BinaryOp::Mod),
+-        "concat" => Ok(BinaryOp::Concat),
++         /* ~ changed by cargo-mutants ~ */
+         _ => Err(anyhow::anyhow!("Unsupported operator: {}", name)),
+     }
+ }
+ 
+ fn convert_unary_op(name: &str) -> Result<UnaryOp, Error> {
+     match name {
+         "identity" => Ok(UnaryOp::Identity),
+         "not" => Ok(UnaryOp::Not),

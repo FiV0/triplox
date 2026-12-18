@@ -1,0 +1,21 @@
+--- src/query/engine.rs
++++ replace != with == in GenericJoinEngine::execute_proposing_stage
+@@ -56,17 +56,17 @@
+                 .expect("proposing stages have at least one proposer");
+             let proposed = proposer
+                 .join(input, stage.added(), stage.target_variables())
+                 .with_context(|| format!("Pattern {} failed during proposal", proposer.id()))?;
+             Self::verify_proposed_layout(proposer.id(), &proposed, stage)?;
+             let validators = stage
+                 .participants()
+                 .iter()
+-                .filter(|participant| participant.id() != proposer.id())
++                .filter(|participant| participant.id() == /* ~ changed by cargo-mutants ~ */ proposer.id())
+                 .map(|participant| participant.as_ref());
+             return Self::validate_all(proposed, validators);
+         }
+ 
+         let mut proposals = vec![Proposal::default(); input.rows.len()];
+         for proposer in stage.proposers() {
+             proposer
+                 .count(input, stage.added(), &mut proposals)

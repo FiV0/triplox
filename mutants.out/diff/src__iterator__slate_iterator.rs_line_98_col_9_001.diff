@@ -1,0 +1,28 @@
+--- src/iterator/slate_iterator.rs
++++ replace <impl Index for SlateIterator<M>>::next -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+@@ -90,24 +90,17 @@
+ 
+         // Update current_key so get_value() reflects the new position.
+         let next_entry = self.handle.block_on(self.inner.next())?;
+         self.current_key = next_entry.map(|e| e.key.clone());
+         Ok(())
+     }
+ 
+     fn next(&mut self) -> Result<Option<Bytes>, Error> {
+-        let next_key = self.handle.block_on(self.inner.next())?;
+-        if let Some(next_key) = next_key {
+-            self.current_key = Some(next_key.key.clone());
+-            Ok(Some((self.extractor)(next_key.key)))
+-        } else {
+-            self.current_key = None;
+-            Ok(None)
+-        }
++        Ok(Some(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn get_value(&self) -> Result<Option<Bytes>, Error> {
+         match &self.current_key {
+             Some(key) => Ok(Some((self.extractor)(key.clone()))),
+             None => Ok(None),
+         }
+     }

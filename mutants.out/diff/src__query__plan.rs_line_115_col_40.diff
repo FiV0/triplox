@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in Descriptor::groundable
+@@ -107,17 +107,17 @@
+                 } else {
+                     Vec::new()
+                 }
+             }
+             DescriptorKind::Or { branches } => {
+                 let missing: Vec<Variable> = self
+                     .variables
+                     .iter()
+-                    .filter(|variable| !bound.contains(*variable))
++                    .filter(|variable|  /* ~ changed by cargo-mutants ~ */bound.contains(*variable))
+                     .cloned()
+                     .collect();
+                 let incoming = bound
+                     .iter()
+                     .filter(|variable| self.variables.contains(variable))
+                     .cloned()
+                     .collect();
+                 if missing.is_empty()

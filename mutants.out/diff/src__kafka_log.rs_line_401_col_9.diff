@@ -1,0 +1,35 @@
+--- src/kafka_log.rs
++++ replace <impl TxLogReader for KafkaLog>::read_txs_after -> Result<Vec<Record>> with Ok(vec![])
+@@ -393,31 +393,17 @@
+         }
+     }
+ 
+     Ok(records)
+ }
+ 
+ impl TxLogReader for KafkaLog {
+     async fn read_txs_after(&self, after_tx_id: Option<TxId>, limit: u16) -> Result<Vec<Record>> {
+-        let start_offset = match after_tx_id {
+-            None => 0i64,
+-            Some(id) => id + 1,
+-        };
+-
+-        let consumer_config = self.consumer_config.clone();
+-        let topic = self.topic.clone();
+-        let next_offset = self.next_offset.clone();
+-
+-        // BaseConsumer::poll blocks, so run the read off the async runtime.
+-        tokio::task::spawn_blocking(move || {
+-            read_records_blocking(&consumer_config, &topic, start_offset, limit, &next_offset)
+-        })
+-        .await
+-        .context("Kafka read task failed")?
++        Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     async fn subscribe_txs(&self) -> broadcast::Receiver<Record> {
+         self.tx_sender.subscribe()
+     }
+ }
+ 
+ impl TxLogWriter for KafkaLog {

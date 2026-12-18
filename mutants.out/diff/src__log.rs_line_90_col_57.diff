@@ -1,0 +1,21 @@
+--- src/log.rs
++++ replace * with / in catch_up_transactions
+@@ -82,17 +82,17 @@
+                 error!(
+                     "Error reading txs during catch-up; retrying in {:?}: {}",
+                     retry_delay, e
+                 );
+                 tokio::select! {
+                     _ = task_token.cancelled() => break,
+                     _ = tokio::time::sleep(retry_delay) => {}
+                 }
+-                retry_delay = std::cmp::min(retry_delay * 2, CATCH_UP_RETRY_MAX_DELAY);
++                retry_delay = std::cmp::min(retry_delay / /* ~ changed by cargo-mutants ~ */ 2, CATCH_UP_RETRY_MAX_DELAY);
+             }
+         }
+     }
+ }
+ 
+ // Runs the subscriber loop as a task on `runtime`.
+ pub(crate) async fn subscribe_on<L: TxLogReader, S: Subscriber + 'static>(
+     runtime: &Handle,

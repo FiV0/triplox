@@ -1,0 +1,21 @@
+--- src/partition.rs
++++ replace << with >>
+@@ -7,17 +7,17 @@
+ /// ```text
+ ///  63  62   61                    42  41                              0
+ /// +----+----+---------------------+---+-------------------------------+
+ /// | S  | 0  | partition (20 bits) |          counter (42 bits)        |
+ /// +----+----+---------------------+---+-------------------------------+
+ /// ```
+ pub const COUNTER_BITS: u32 = 42;
+ pub const COUNTER_MASK: i64 = (1i64 << 42) - 1;
+-pub const PARTITION_MASK: i64 = ((1i64 << 20) - 1) << 42;
++pub const PARTITION_MASK: i64 = ((1i64 >> /* ~ changed by cargo-mutants ~ */ 20) - 1) << 42;
+ 
+ pub const DB_PARTITION: u32 = 0;
+ pub const TX_PARTITION: u32 = 1;
+ pub const USER_PARTITION: u32 = 2;
+ 
+ /// Default partition for tempids that don't otherwise specify one.
+ pub const DEFAULT_PARTITION: u32 = USER_PARTITION;
+ 

@@ -1,0 +1,23 @@
+--- src/query/plan.rs
++++ replace DescriptorBuilder::allocate_id -> PatternId with Default::default()
+@@ -165,19 +165,17 @@
+ }
+ 
+ impl DescriptorBuilder {
+     fn new() -> Self {
+         Self { next_id: 0 }
+     }
+ 
+     fn allocate_id(&mut self) -> PatternId {
+-        let id = self.next_id;
+-        self.next_id += 1;
+-        id
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn relation(&mut self, binding: &Binding, argument: &QueryArg) -> Descriptor {
+         let (variable, rows) = match (binding, argument) {
+             (Binding::BindScalar(variable), QueryArg::Scalar(value)) => {
+                 (variable.clone(), vec![vec![value.clone()]])
+             }
+             (Binding::BindColl(variable), QueryArg::Collection(values)) => (

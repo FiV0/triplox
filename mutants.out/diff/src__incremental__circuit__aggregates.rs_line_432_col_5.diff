@@ -1,0 +1,29 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace comparable_family -> u8 with 0
+@@ -424,25 +424,17 @@
+         match &self.error {
+             Some(error) => AggregateOutput::Error(error.clone()),
+             None => AggregateOutput::Value(self.encoded.clone()),
+         }
+     }
+ }
+ 
+ fn comparable_family(encoded: &[u8]) -> u8 {
+-    match DataType::decode(encoded) {
+-        Ok(DataType::Long(_) | DataType::BigInt(_)) => 1,
+-        Ok(DataType::Double(value)) if !value.is_nan() => 1,
+-        Ok(DataType::Float(value)) if !value.is_nan() => 1,
+-        Ok(DataType::String(_)) => 2,
+-        Ok(DataType::Boolean(_)) => 3,
+-        Ok(DataType::Instant(_)) => 4,
+-        _ => u8::MAX,
+-    }
++    0 /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // TODO: The DBSP min/max implementations can only produce values from the left or right side, not an error.
+ // This is the reason we need the family and actual comparison above. We find different families in a
+ // second pass. See #474 for more complete explanation and options.
+ fn validate_comparable_aggregate(
+     grouped: &GroupedRows,
+     aggregate: AggregateStream,

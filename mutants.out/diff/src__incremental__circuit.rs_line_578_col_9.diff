@@ -1,0 +1,30 @@
+--- src/incremental/circuit.rs
++++ replace QueryCircuit::apply -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![])
+@@ -570,26 +570,17 @@
+         triples: Vec<Tup2<EncodedTriple, ZWeight>>,
+     ) -> Result<Vec<(Vec<DataType>, isize)>> {
+         self.step(triples).await
+     }
+ 
+     // Applies a transaction after priming, copying only the triples the plan's attributes can match.
+     // Once priming has stepped, an empty input changes nothing, so the step is skipped.
+     pub(super) async fn apply(&mut self, batch: &Batch) -> Result<Vec<(Vec<DataType>, isize)>> {
+-        let triples = self
+-            .attribute_ids
+-            .iter()
+-            .flat_map(|attribute| batch.attribute_triples(*attribute))
+-            .cloned()
+-            .collect::<Vec<_>>();
+-        if triples.is_empty() {
+-            return Ok(Vec::new());
+-        }
+-        self.step(triples).await
++        Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use dbsp::{
+         utils::Tup2, DBSPHandle, OrdZSet, OutputHandle, PoolConfig, RootCircuit, Runtime,
+         RuntimePool, ZSetHandle, ZWeight,

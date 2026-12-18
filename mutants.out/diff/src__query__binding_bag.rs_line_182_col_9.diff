@@ -1,0 +1,25 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::shared_variables -> Vec<Variable> with vec![]
+@@ -174,21 +174,17 @@
+         for (row_index, row) in self.rows.iter().enumerate() {
+             let key = indexes.iter().map(|index| row[*index].clone()).collect();
+             result.entry(key).or_default().push(row_index);
+         }
+         Ok(result)
+     }
+ 
+     fn shared_variables(&self, other: &Self) -> Vec<Variable> {
+-        self.variables
+-            .iter()
+-            .filter(|variable| other.column_indexes.contains_key(*variable))
+-            .cloned()
+-            .collect()
++        vec![] /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn row_key(row: &BindingRow, indexes: &[usize]) -> BindingRow {
+         indexes.iter().map(|index| row[*index].clone()).collect()
+     }
+ 
+     fn joined_row(
+         left_row: &BindingRow,

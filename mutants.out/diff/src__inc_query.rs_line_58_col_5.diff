@@ -1,0 +1,29 @@
+--- src/inc_query.rs
++++ replace reject_unsupported_or_branch -> Result<()> with Ok(())
+@@ -50,25 +50,17 @@
+ fn reject_unsupported_or_join(or: &OrJoin) -> Result<()> {
+     for branch in &or.clauses {
+         reject_unsupported_or_branch(branch)?;
+     }
+     Ok(())
+ }
+ 
+ fn reject_unsupported_or_branch(branch: &OrWhereClause) -> Result<()> {
+-    match branch {
+-        OrWhereClause::Clause(clause) => reject_unsupported_where_clause(clause),
+-        OrWhereClause::And(children) => {
+-            for child in children {
+-                reject_unsupported_where_clause(child)?;
+-            }
+-            Ok(())
+-        }
+-    }
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn reject_unsupported_pattern_shape(pattern: &Pattern) -> Result<()> {
+     if pattern.source.is_some() {
+         bail!("Incremental query patterns do not support source variables");
+     }
+     if !matches!(pattern.tx, PatternNonValuePlace::Placeholder) {
+         bail!("Incremental query patterns do not support tx positions");

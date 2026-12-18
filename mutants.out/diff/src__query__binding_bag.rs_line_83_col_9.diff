@@ -1,0 +1,30 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::select_rows -> Result<Self> with Ok(Default::default())
+@@ -75,26 +75,17 @@
+                     "Projection variables must be unique: {variable}"
+                 );
+                 self.column_index(variable)
+             })
+             .collect()
+     }
+ 
+     pub(crate) fn select_rows(&self, row_indexes: &[usize]) -> Result<Self> {
+-        let rows = row_indexes
+-            .iter()
+-            .map(|row_index| {
+-                self.rows
+-                    .get(*row_index)
+-                    .cloned()
+-                    .ok_or_else(|| anyhow::anyhow!("Unknown BindingBag row index: {row_index}"))
+-            })
+-            .collect::<Result<Vec<_>>>()?;
+-        Ok(self.with_rows(rows))
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn extend_rows(
+         &self,
+         added_variables: Vec<Variable>,
+         extensions: Vec<Vec<BindingRow>>,
+     ) -> Result<Self> {
+         ensure!(

@@ -1,0 +1,36 @@
+--- src/kafka_log.rs
++++ replace validate_log_append_time_config -> Result<()> with Ok(())
+@@ -27,32 +27,17 @@
+ const MESSAGE_TIMESTAMP_TYPE_CONFIG: &str = "message.timestamp.type";
+ const LOG_APPEND_TIME: &str = "LogAppendTime";
+ const RETENTION_MS_CONFIG: &str = "retention.ms";
+ const RETENTION_BYTES_CONFIG: &str = "retention.bytes";
+ // Per-message stall budget for reads below the high watermark; generous to cover AutoMQ S3 reads.
+ const READ_POLL_STALL_TIMEOUT: Duration = Duration::from_secs(10);
+ 
+ fn validate_log_append_time_config(topic: &str, timestamp_type: Option<&str>) -> Result<()> {
+-    match timestamp_type {
+-        Some(LOG_APPEND_TIME) => Ok(()),
+-        Some(other) => bail!(
+-            "Kafka topic {} must set {}={}, got {}",
+-            topic,
+-            MESSAGE_TIMESTAMP_TYPE_CONFIG,
+-            LOG_APPEND_TIME,
+-            other
+-        ),
+-        None => bail!(
+-            "Kafka topic {} must expose {}={}",
+-            topic,
+-            MESSAGE_TIMESTAMP_TYPE_CONFIG,
+-            LOG_APPEND_TIME
+-        ),
+-    }
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // Kafka's default 7-day retention would silently delete tx log history.
+ fn validate_infinite_retention_config(topic: &str, key: &str, value: Option<&str>) -> Result<()> {
+     match value {
+         Some("-1") => Ok(()),
+         Some(other) => bail!(
+             "Kafka topic {} must set {}=-1 to retain the full tx log, got {}",

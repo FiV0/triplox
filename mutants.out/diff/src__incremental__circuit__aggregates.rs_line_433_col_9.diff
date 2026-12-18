@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ delete match arm Ok(DataType::Long(_) | DataType::BigInt(_)) in comparable_family
+@@ -425,17 +425,17 @@
+             Some(error) => AggregateOutput::Error(error.clone()),
+             None => AggregateOutput::Value(self.encoded.clone()),
+         }
+     }
+ }
+ 
+ fn comparable_family(encoded: &[u8]) -> u8 {
+     match DataType::decode(encoded) {
+-        Ok(DataType::Long(_) | DataType::BigInt(_)) => 1,
++         /* ~ changed by cargo-mutants ~ */
+         Ok(DataType::Double(value)) if !value.is_nan() => 1,
+         Ok(DataType::Float(value)) if !value.is_nan() => 1,
+         Ok(DataType::String(_)) => 2,
+         Ok(DataType::Boolean(_)) => 3,
+         Ok(DataType::Instant(_)) => 4,
+         _ => u8::MAX,
+     }
+ }

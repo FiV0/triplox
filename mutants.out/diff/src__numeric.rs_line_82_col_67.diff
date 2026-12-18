@@ -1,0 +1,21 @@
+--- src/numeric.rs
++++ replace % with / in NumericValue::checked_rem
+@@ -74,17 +74,17 @@
+         }
+     }
+ 
+     pub(crate) fn checked_rem(self, other: Self) -> Option<Self> {
+         match (self, other) {
+             (Self::Long(left), Self::Long(right)) => left.checked_rem(right).map(Self::Long),
+             (left, right) => {
+                 let right = right.as_f64();
+-                (right != 0.0).then(|| Self::Double(left.as_f64() % right))
++                (right != 0.0).then(|| Self::Double(left.as_f64() / /* ~ changed by cargo-mutants ~ */ right))
+             }
+         }
+     }
+ 
+     pub(crate) fn into_data_type(self) -> DataType {
+         match self {
+             Self::Long(value) => DataType::Long(value),
+             Self::Double(value) => DataType::Double(value),

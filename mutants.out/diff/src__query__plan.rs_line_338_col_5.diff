@@ -1,0 +1,31 @@
+--- src/query/plan.rs
++++ replace entity_term -> Result<TripleTerm> with Ok(Default::default())
+@@ -330,27 +330,17 @@
+     stages: Vec<LogicalStage>,
+ }
+ 
+ fn encoded_term(value: DataType) -> TripleTerm {
+     TripleTerm::Constant(Bytes::from(value.encode()))
+ }
+ 
+ fn entity_term(place: &PatternNonValuePlace) -> Result<TripleTerm> {
+-    match place {
+-        PatternNonValuePlace::Variable(variable) => Ok(TripleTerm::Variable(variable.clone())),
+-        PatternNonValuePlace::Placeholder => {
+-            bail!("Triple entity placeholders are not executable")
+-        }
+-        PatternNonValuePlace::Entid(_) | PatternNonValuePlace::Ident(_) => {
+-            non_value_place_to_datatype(place)
+-                .map(encoded_term)
+-                .ok_or_else(|| anyhow::anyhow!("Unsupported triple entity term: {place:?}"))
+-        }
+-    }
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn value_term(place: &PatternValuePlace) -> Result<TripleTerm> {
+     match place {
+         PatternValuePlace::Variable(variable) => Ok(TripleTerm::Variable(variable.clone())),
+         PatternValuePlace::Placeholder => {
+             bail!("Triple value placeholders are not executable")
+         }

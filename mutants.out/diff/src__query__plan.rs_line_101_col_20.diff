@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in Descriptor::groundable
+@@ -93,17 +93,17 @@
+                 .collect(),
+             DescriptorKind::Relation { .. } => relation_groundable(&self.variables, bound),
+             DescriptorKind::Predicate { .. } | DescriptorKind::Not { .. } => Vec::new(),
+             DescriptorKind::Function {
+                 input_variables,
+                 output,
+                 ..
+             } => {
+-                if !bound.contains(output)
++                if  /* ~ changed by cargo-mutants ~ */bound.contains(output)
+                     && input_variables
+                         .iter()
+                         .all(|variable| bound.contains(variable))
+                 {
+                     vec![output.clone()]
+                 } else {
+                     Vec::new()
+                 }

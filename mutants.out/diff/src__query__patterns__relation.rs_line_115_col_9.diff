@@ -1,0 +1,21 @@
+--- src/query/patterns/relation.rs
++++ replace <impl ExecPattern for RelationPattern>::variables -> &[Variable] with Vec::leak(Vec::new())
+@@ -107,17 +107,17 @@
+ }
+ 
+ impl ExecPattern for RelationPattern {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+-        &self.variables
++        Vec::leak(Vec::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn count(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         proposals: &mut [Proposal],
+     ) -> Result<()> {

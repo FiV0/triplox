@@ -1,0 +1,22 @@
+--- src/index.rs
++++ replace remove_index_type -> bytes::Bytes with Default::default()
+@@ -5,18 +5,16 @@
+     AVE,
+     AEV,
+     VAE,
+     AE,
+     AV,
+ }
+ 
+ pub(crate) fn remove_index_type(bytes: bytes::Bytes) -> bytes::Bytes {
+-    let mut bytes = bytes.to_vec();
+-    let _ = bytes.split_off(1);
+-    bytes::Bytes::from(bytes)
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ pub(crate) fn add_index_type(bytes: bytes::Bytes, index_type: IndexType) -> bytes::Bytes {
+     let mut bytes = bytes.to_vec();
+     bytes.insert(0, index_type as u8);
+     bytes::Bytes::from(bytes)
+ }

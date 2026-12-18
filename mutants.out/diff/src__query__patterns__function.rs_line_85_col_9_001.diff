@@ -1,0 +1,21 @@
+--- src/query/patterns/function.rs
++++ replace <impl ExecPattern for FunctionPattern>::variables -> &[Variable] with Vec::leak(vec![Default::default()])
+@@ -77,17 +77,17 @@
+ }
+ 
+ impl ExecPattern for FunctionPattern {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+-        &self.variables
++        Vec::leak(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn count(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         proposals: &mut [Proposal],
+     ) -> Result<()> {

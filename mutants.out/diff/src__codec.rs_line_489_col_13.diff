@@ -1,0 +1,26 @@
+--- src/codec.rs
++++ delete match arm 0x01 in skip_terminated
+@@ -481,22 +481,17 @@
+     loop {
+         if cursor.is_empty() {
+             return Err("unexpected end of input skipping terminated bytes".into());
+         }
+         let b = cursor[0];
+         *cursor = &cursor[1..];
+         match b {
+             0x00 => return Ok(()),
+-            0x01 => {
+-                if cursor.is_empty() {
+-                    return Err("unexpected end of input after escape byte".into());
+-                }
+-                *cursor = &cursor[1..];
+-            }
++             /* ~ changed by cargo-mutants ~ */
+             _ => {}
+         }
+     }
+ }
+ 
+ fn skip_composite(cursor: &mut &[u8]) -> Result<(), DecodeError> {
+     loop {
+         if cursor.is_empty() {

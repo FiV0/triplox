@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace == with != in TriplePattern<D, M>::validate
+@@ -307,17 +307,17 @@
+                 let mut iterator =
+                     self.create_iterator(Bytes::from(prefix), IndexType::AVE, extractor)?;
+                 let mut matches = vec![false; input.rows.len()];
+                 for (expected, row_indexes) in groups {
+                     if !iterator.has_next() {
+                         break;
+                     }
+                     iterator.seek(expected.clone())?;
+-                    if iterator.get_value()?.as_ref() == Some(expected) {
++                    if iterator.get_value()?.as_ref() != /* ~ changed by cargo-mutants ~ */ Some(expected) {
+                         for row_index in row_indexes {
+                             matches[row_index] = true;
+                         }
+                     }
+                 }
+                 matches
+             }
+ 

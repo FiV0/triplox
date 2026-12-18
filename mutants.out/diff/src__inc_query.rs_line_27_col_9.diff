@@ -1,0 +1,23 @@
+--- src/inc_query.rs
++++ replace IncrementalQueryPlan::leaf_patterns -> Vec<&PatternPlan> with vec![]
+@@ -19,19 +19,17 @@
+ #[derive(Clone, Debug, PartialEq)]
+ pub(crate) struct IncrementalQueryPlan {
+     pub find_plan: FindPlan,
+     pub where_plan: RelPlan,
+ }
+ 
+ impl IncrementalQueryPlan {
+     pub(crate) fn leaf_patterns(&self) -> Vec<&PatternPlan> {
+-        let mut patterns = Vec::new();
+-        planner::collect_leaf_patterns(&self.where_plan, &mut patterns);
+-        patterns
++        vec![] /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ pub(crate) fn plan_query(query: &ParsedQuery, schema: &Schema) -> Result<IncrementalQueryPlan> {
+     let rewritten = rewrite_query(query);
+     let query = &rewritten;
+     reject_unsupported_query_shape(query)?;
+     validate_query(query, &[])?;

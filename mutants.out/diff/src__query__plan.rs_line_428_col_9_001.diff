@@ -1,0 +1,39 @@
+--- src/query/plan.rs
++++ replace LogicalStage::proposer_positions -> Result<Vec<usize>> with Ok(vec![0])
+@@ -420,35 +420,17 @@
+ }
+ 
+ impl LogicalStage {
+     pub(crate) fn target_variables(&self) -> &[Variable] {
+         &self.target_variables
+     }
+ 
+     fn proposer_positions(&self) -> Result<Vec<usize>> {
+-        let mut proposers = HashSet::with_capacity(self.proposers.len());
+-        for proposer in &self.proposers {
+-            ensure!(
+-                proposers.insert(*proposer),
+-                "Logical stage contains duplicate proposer {proposer:?}"
+-            );
+-            ensure!(
+-                self.participants.contains(proposer),
+-                "Logical stage proposer {proposer:?} is not a participant"
+-            );
+-        }
+-        Ok(self
+-            .participants
+-            .iter()
+-            .enumerate()
+-            .filter_map(|(position, participant)| {
+-                proposers.contains(participant).then_some(position)
+-            })
+-            .collect())
++        Ok(vec![0]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn materialize(
+         &self,
+         patterns: &HashMap<PatternId, Arc<dyn ExecPattern>>,
+         incoming: Option<&Arc<dyn ExecPattern>>,
+     ) -> Result<Stage> {
+         let participants = self

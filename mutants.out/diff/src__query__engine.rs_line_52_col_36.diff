@@ -1,0 +1,21 @@
+--- src/query/engine.rs
++++ replace == with != in GenericJoinEngine::execute_proposing_stage
+@@ -44,17 +44,17 @@
+             "Pattern {proposer} proposed layout {:?}, expected {:?}",
+             proposed.variables,
+             stage.target_variables()
+         );
+         Ok(())
+     }
+ 
+     fn execute_proposing_stage(stage: &Stage, input: &BindingBag) -> Result<BindingBag> {
+-        if stage.proposers().len() == 1 {
++        if stage.proposers().len() != /* ~ changed by cargo-mutants ~ */ 1 {
+             let proposer = stage
+                 .proposers()
+                 .next()
+                 .expect("proposing stages have at least one proposer");
+             let proposed = proposer
+                 .join(input, stage.added(), stage.target_variables())
+                 .with_context(|| format!("Pattern {} failed during proposal", proposer.id()))?;
+             Self::verify_proposed_layout(proposer.id(), &proposed, stage)?;

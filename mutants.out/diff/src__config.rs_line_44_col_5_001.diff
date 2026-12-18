@@ -1,0 +1,21 @@
+--- src/config.rs
++++ replace default_kafka_topic -> String with "xyzzy".into()
+@@ -36,17 +36,17 @@
+             merger_threads: NonZeroU16::MIN,
+             cache_mib: NonZeroUsize::new(256).unwrap(),
+         }
+     }
+ }
+ 
+ #[cfg(feature = "kafka")]
+ fn default_kafka_topic() -> String {
+-    "triplox-tx-log".to_string()
++    "xyzzy".into() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn default_region() -> String {
+     "eu-central-1".to_string()
+ }
+ 
+ fn default_wal_flush_interval_us() -> NonZeroU64 {
+     NonZeroU64::new(200_000).unwrap()

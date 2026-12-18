@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace != with == in KafkaLog::produce
+@@ -312,17 +312,17 @@
+                     .payload(payload),
+                 Timeout::After(Duration::from_secs(5)),
+             )
+             .await;
+ 
+         let delivery = delivery_result
+             .map_err(|(e, _message)| e)
+             .context("Kafka produce failed")?;
+-        if delivery.partition != PARTITION {
++        if delivery.partition == /* ~ changed by cargo-mutants ~ */ PARTITION {
+             bail!(
+                 "Kafka produced to unexpected partition: expected {}, got {}",
+                 PARTITION,
+                 delivery.partition
+             );
+         }
+         Ok(delivery)
+     }

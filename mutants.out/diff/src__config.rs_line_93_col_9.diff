@@ -1,0 +1,21 @@
+--- src/config.rs
++++ replace <impl std::fmt::Debug for RemoteStorageConfig>::fmt -> std::fmt::Result with Ok(Default::default())
+@@ -85,17 +85,17 @@
+     pub wal_flush_interval_us: NonZeroU64,
+     /// CDC poll interval when caught up, in microseconds; must be positive.
+     #[serde(default = "default_cdc_poll_interval_us")]
+     pub cdc_poll_interval_us: NonZeroU64,
+ }
+ 
+ impl std::fmt::Debug for RemoteStorageConfig {
+     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+-        formatter.write_str("RemoteStorageConfig([REDACTED])")
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[derive(Debug, Deserialize)]
+ #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+ pub enum LogConfig {
+     Memory,
+     File {

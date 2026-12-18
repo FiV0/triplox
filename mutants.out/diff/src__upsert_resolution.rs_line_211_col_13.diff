@@ -1,0 +1,21 @@
+--- src/upsert_resolution.rs
++++ delete field resolved from struct Generation expression in Generation::evolve_one_step
+@@ -203,17 +203,17 @@
+     /// get re-allocated a fresh entid.
+     pub(crate) fn evolve_one_step(
+         self,
+         temp_id_map: &TempIdMap,
+         resolved_tempids: &BTreeMap<String, Entid>,
+         schema: &Schema,
+     ) -> Result<Generation> {
+         let mut next = Generation {
+-            resolved: self.resolved,
++             /* ~ changed by cargo-mutants ~ */
+             ..Generation::default()
+         };
+ 
+         for UpsertE(t, a, v) in self.upserts_e {
+             let attr = schema
+                 .entid_map
+                 .get(&a)
+                 .cloned()

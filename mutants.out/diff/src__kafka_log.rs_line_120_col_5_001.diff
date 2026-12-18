@@ -1,0 +1,38 @@
+--- src/kafka_log.rs
++++ replace timestamp_to_system_time -> Result<DateTime<Utc>> with Ok(DateTime::from_iter([Default::default()]))
+@@ -112,34 +112,17 @@
+             topic,
+             partition_count
+         );
+     }
+     Ok(())
+ }
+ 
+ fn timestamp_to_system_time(offset: i64, timestamp: Timestamp) -> Result<DateTime<Utc>> {
+-    let timestamp_ms = match timestamp {
+-        Timestamp::LogAppendTime(ms) => ms,
+-        _ => {
+-            // Transaction time must be broker append time
+-            bail!(
+-                "Triplox Kafka log requires LogAppendTime at offset {}",
+-                offset
+-            );
+-        }
+-    };
+-
+-    // Never fall back to wall-clock time: system_time must be identical on every replay.
+-    DateTime::from_timestamp_millis(timestamp_ms).with_context(|| {
+-        format!(
+-            "Kafka timestamp {} out of range at offset {}",
+-            timestamp_ms, offset
+-        )
+-    })
++    Ok(DateTime::from_iter([Default::default()])) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn message_to_record(msg: &BorrowedMessage<'_>) -> Result<Record> {
+     let offset = msg.offset();
+     let system_time = timestamp_to_system_time(offset, msg.timestamp())?;
+     let payload = msg.payload().unwrap_or_default().to_vec();
+ 
+     Ok(Record {

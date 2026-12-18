@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace + with * in DbspSum::encode_result
+@@ -160,17 +160,17 @@
+ 
+     fn encode_result(&self) -> AggregateOutput {
+         let value = match self {
+             Self::Value(value) => value,
+             Self::Error(error) => return AggregateOutput::Error(error.clone()),
+         };
+         if value.non_long_count != 0 {
+             return AggregateOutput::Value(
+-                DataType::Double(value.long as f64 + value.double.into_inner()).encode(),
++                DataType::Double(value.long as f64 * /* ~ changed by cargo-mutants ~ */ value.double.into_inner()).encode(),
+             );
+         }
+         match i64::try_from(value.long) {
+             Ok(value) => AggregateOutput::Value(DataType::Long(value).encode()),
+             Err(_) => AggregateOutput::Error(AggregateError::SumOverflow),
+         }
+     }
+ }

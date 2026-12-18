@@ -1,0 +1,42 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace ComparableValue::from_encoded -> Self with Default::default()
+@@ -380,38 +380,17 @@
+     rank: u8,
+     sort_key: Vec<u8>,
+     encoded: Vec<u8>,
+     error: Option<AggregateError>,
+ }
+ 
+ impl ComparableValue {
+     fn from_encoded(encoded: &[u8], minimum: bool) -> Self {
+-        let Ok(value) = DataType::decode(encoded) else {
+-            return Self::invalid(encoded, minimum, AggregateError::Decode);
+-        };
+-        let (family, sort_key) = match &value {
+-            DataType::Long(_) | DataType::Double(_) | DataType::Float(_) | DataType::BigInt(_) => {
+-                let numeric = NumericValue::from_aggregate(&value).expect("numeric value");
+-                if numeric.as_f64().is_nan() {
+-                    return Self::invalid(encoded, minimum, AggregateError::NanComparison);
+-                }
+-                (1, DataType::Double(numeric.as_f64()).encode())
+-            }
+-            DataType::String(_) => (2, encoded.to_vec()),
+-            DataType::Boolean(_) => (3, encoded.to_vec()),
+-            DataType::Instant(_) => (4, encoded.to_vec()),
+-            _ => return Self::invalid(encoded, minimum, AggregateError::UnsupportedComparison),
+-        };
+-        Self {
+-            rank: family,
+-            sort_key,
+-            encoded: encoded.to_vec(),
+-            error: None,
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // invalid only carries the information that a single value is non comparable. Not
+     // that two values are incomparable.
+     fn invalid(encoded: &[u8], minimum: bool, error: AggregateError) -> Self {
+         Self {
+             rank: if minimum { 0 } else { u8::MAX },
+             sort_key: Vec::new(),

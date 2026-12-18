@@ -1,0 +1,21 @@
+--- src/schema.rs
++++ replace == with != in load_schema_from_indices
+@@ -925,17 +925,17 @@
+                 .unwrap_or_else(|e| panic!("Invalid cardinality: {}", e)),
+             other => panic!("Expected Long for cardinality, got {:?}", other),
+         };
+ 
+         schema.attribute_map.insert(
+             entity_id,
+             Attribute {
+                 value_type,
+-                multival: cardinality == Cardinality::Many,
++                multival: cardinality != /* ~ changed by cargo-mutants ~ */ Cardinality::Many,
+                 unique: unique_map.remove(&entity_id),
+             },
+         );
+     }
+ 
+     schema
+ }
+ 

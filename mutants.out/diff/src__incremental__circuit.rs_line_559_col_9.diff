@@ -1,0 +1,26 @@
+--- src/incremental/circuit.rs
++++ replace QueryCircuit::step -> Result<Vec<(Vec<DataType>, isize)>> with Ok(vec![])
+@@ -551,22 +551,17 @@
+         })
+     }
+ 
+     // The step runs on the circuit's pool thread; awaiting it holds no caller thread.
+     async fn step(
+         &mut self,
+         mut triples: Vec<Tup2<EncodedTriple, ZWeight>>,
+     ) -> Result<Vec<(Vec<DataType>, isize)>> {
+-        self.input.append(&mut triples);
+-        self.handle
+-            .transaction_async()
+-            .await
+-            .map_err(anyhow::Error::from)?;
+-        decode_output_rows(&self.output.concat())
++        Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // Priming always steps, even when the initial input is empty.
+     pub(super) async fn prime(
+         &mut self,
+         triples: Vec<Tup2<EncodedTriple, ZWeight>>,
+     ) -> Result<Vec<(Vec<DataType>, isize)>> {
+         self.step(triples).await

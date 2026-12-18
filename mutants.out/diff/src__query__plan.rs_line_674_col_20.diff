@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in proposing_stage_for
+@@ -666,17 +666,17 @@
+             }
+             let target_variables: Vec<Variable> = bound.iter().chain(&added).cloned().collect();
+             let target_set: HashSet<Variable> = target_variables.iter().cloned().collect();
+             let mut participants = vec![participant];
+             let mut newly_completed = vec![participant];
+ 
+             if let Some(incoming_variables) = incoming_variables {
+                 let incoming = ParticipantRef::Incoming;
+-                if !completed.contains(&incoming)
++                if  /* ~ changed by cargo-mutants ~ */completed.contains(&incoming)
+                     && relation_can_validate_grouped_or_addition(
+                         incoming_variables,
+                         &bound_set,
+                         &added,
+                         &target_set,
+                     )
+                 {
+                     participants.push(incoming);

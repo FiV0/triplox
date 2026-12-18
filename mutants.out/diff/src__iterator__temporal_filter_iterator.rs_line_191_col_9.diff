@@ -1,0 +1,21 @@
+--- src/iterator/temporal_filter_iterator.rs
++++ replace <impl Index for TemporalFilterIterator<M>>::has_next -> bool with true
+@@ -183,17 +183,17 @@
+     fn get_value(&self) -> Result<Option<Bytes>, Error> {
+         match &self.current_key {
+             Some(key) => Ok(Some((self.extractor)(key.clone()))),
+             None => Ok(None),
+         }
+     }
+ 
+     fn has_next(&self) -> bool {
+-        self.current_key.is_some()
++        true /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use std::collections::BTreeMap;
+ 
+     use super::*;

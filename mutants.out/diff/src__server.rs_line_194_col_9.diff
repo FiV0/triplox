@@ -1,0 +1,21 @@
+--- src/server.rs
++++ delete match arm edn::query::FindSpec::FindRel(elements) in query
+@@ -186,17 +186,17 @@
+ 
+     let parsed = query_request
+         .query
+         .into_query()
+         .map_err(|e| ApiError::bad_request(ErrorCode::ParseError, e.to_string()))?;
+ 
+     // Extract find variable names for RowDescription
+     let find_vars: Vec<String> = match &parsed.find_spec {
+-        edn::query::FindSpec::FindRel(elements) => elements.iter().map(|e| e.to_string()).collect(),
++         /* ~ changed by cargo-mutants ~ */
+         _ => vec![],
+     };
+ 
+     let result = db
+         .query_with_args(&parsed, &query_request.args)
+         .await
+         .map_err(|e| ApiError::internal(ErrorCode::QueryError, format!("{e:#}")))?;
+ 

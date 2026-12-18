@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace == with != in TriplePattern<D, M>::validate
+@@ -372,17 +372,17 @@
+                 for (expected, row_indexes) in groups {
+                     if !iterator.has_next() {
+                         break;
+                     }
+                     iterator.seek(expected.clone())?;
+                     if iterator
+                         .get_value()?
+                         .as_ref()
+-                        .is_some_and(|actual| actual == expected)
++                        .is_some_and(|actual| actual != /* ~ changed by cargo-mutants ~ */ expected)
+                     {
+                         for row_index in row_indexes {
+                             matches[row_index] = true;
+                         }
+                     }
+                 }
+                 matches
+             }

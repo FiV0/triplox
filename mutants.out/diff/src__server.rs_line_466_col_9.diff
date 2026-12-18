@@ -1,0 +1,22 @@
+--- src/server.rs
++++ replace Server<L>::listen -> Result<()> with Ok(())
+@@ -458,18 +458,17 @@
+     pub fn new(node: Arc<Node<L>>) -> Self {
+         Server {
+             node,
+             shutdown: CancellationToken::new(),
+         }
+     }
+ 
+     pub async fn listen(&self, addr: &str, token: CancellationToken) -> Result<()> {
+-        let listener = TcpListener::bind(addr).await?;
+-        self.listen_on(listener, token).await
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub async fn listen_on(&self, listener: TcpListener, token: CancellationToken) -> Result<()> {
+         let app_state = Arc::new(Server {
+             node: self.node.clone(),
+             shutdown: token.clone(),
+         });
+ 

@@ -1,0 +1,19 @@
+--- src/main.rs
++++ replace main -> Result<()> with Ok(())
+@@ -97,15 +97,10 @@
+     info!("Starting triplox in {} mode", node_config.mode());
+ 
+     info!(?incremental, "Incremental query runtime configuration");
+     run_server(bind_addr, node_config, incremental).await
+ }
+ 
+ fn main() -> Result<()> {
+     // #[tokio::main] cannot name its threads.
+-    tokio::runtime::Builder::new_multi_thread()
+-        .thread_name("tpx-rt-worker")
+-        .enable_all()
+-        .build()
+-        .context("Failed to start the Tokio runtime")?
+-        .block_on(run())
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }

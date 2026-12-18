@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace += with -= in DescriptorBuilder::allocate_id
+@@ -166,17 +166,17 @@
+ 
+ impl DescriptorBuilder {
+     fn new() -> Self {
+         Self { next_id: 0 }
+     }
+ 
+     fn allocate_id(&mut self) -> PatternId {
+         let id = self.next_id;
+-        self.next_id += 1;
++        self.next_id -= /* ~ changed by cargo-mutants ~ */ 1;
+         id
+     }
+ 
+     fn relation(&mut self, binding: &Binding, argument: &QueryArg) -> Descriptor {
+         let (variable, rows) = match (binding, argument) {
+             (Binding::BindScalar(variable), QueryArg::Scalar(value)) => {
+                 (variable.clone(), vec![vec![value.clone()]])
+             }

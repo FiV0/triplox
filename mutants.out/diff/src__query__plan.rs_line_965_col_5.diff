@@ -1,0 +1,31 @@
+--- src/query/plan.rs
++++ replace build_logical_plan -> Result<LogicalPlan> with Ok(Default::default())
+@@ -957,27 +957,17 @@
+         stages,
+     })
+ }
+ 
+ pub(crate) fn build_logical_plan(
+     query: &edn::query::ParsedQuery,
+     arguments: &[QueryArg],
+ ) -> Result<LogicalPlan> {
+-    let variable_order = query_variable_order(&query.in_bindings, &query.where_clauses);
+-    let mut builder = DescriptorBuilder::new();
+-    let mut descriptors: Vec<Descriptor> = query
+-        .in_bindings
+-        .iter()
+-        .zip(arguments)
+-        .map(|(binding, argument)| builder.relation(binding, argument))
+-        .collect();
+-    descriptors.extend(builder.where_clauses(&query.where_clauses)?);
+-
+-    plan_scope(descriptors, &variable_order, None)
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use std::collections::HashSet;
+     use std::sync::Arc;
+ 
+     use bytes::Bytes;

@@ -1,0 +1,21 @@
+--- src/schema.rs
++++ replace Schema::is_empty -> bool with true
+@@ -738,17 +738,17 @@
+         }
+     }
+ 
+     pub fn len(&self) -> usize {
+         self.attribute_map.len()
+     }
+ 
+     pub fn is_empty(&self) -> bool {
+-        self.attribute_map.is_empty()
++        true /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ // --- Bootstrap ---
+ 
+ /// Build a complete Schema directly from V1_IDENTS + V1_ATTRIBUTES, before any transaction.
+ pub fn bootstrap_schema() -> Schema {
+     let mut schema = Schema::default();

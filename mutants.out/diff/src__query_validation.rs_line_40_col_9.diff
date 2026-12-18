@@ -1,0 +1,26 @@
+--- src/query_validation.rs
++++ delete match arm WhereClause::OrJoin(oj) in validate_where_clause_recursively
+@@ -32,22 +32,17 @@
+     clause: &WhereClause,
+     validate_clause: &mut F,
+ ) -> Result<(), Error>
+ where
+     F: FnMut(&WhereClause) -> Result<(), Error>,
+ {
+     validate_clause(clause)?;
+     match clause {
+-        WhereClause::OrJoin(oj) => {
+-            for branch in &oj.clauses {
+-                validate_where_clauses_recursively(or_branch_clauses(branch), validate_clause)?;
+-            }
+-            Ok(())
+-        }
++         /* ~ changed by cargo-mutants ~ */
+         WhereClause::NotJoin(nj) => {
+             validate_where_clauses_recursively(&nj.clauses, validate_clause)
+         }
+         _ => Ok(()),
+     }
+ }
+ 
+ fn validate_supported_where_clauses(where_clauses: &[WhereClause]) -> Result<(), Error> {

@@ -1,0 +1,21 @@
+--- src/query/patterns/function.rs
++++ replace <impl ExecPattern for FunctionPattern>::id -> PatternId with Default::default()
+@@ -73,17 +73,17 @@
+     ) -> Result<Option<DataType>> {
+         update_bindings(row, positions, bindings)?;
+         Ok(evaluate(&self.expression, &EvalContext::new(bindings)).map(|value| value.into_owned()))
+     }
+ }
+ 
+ impl ExecPattern for FunctionPattern {
+     fn id(&self) -> PatternId {
+-        self.id
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+         &self.variables
+     }
+ 
+     fn count(
+         &self,

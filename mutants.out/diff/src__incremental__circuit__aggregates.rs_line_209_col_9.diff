@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace <impl HasZero for DbspSum>::zero -> Self with Default::default()
+@@ -201,17 +201,17 @@
+ }
+ 
+ impl HasZero for DbspSum {
+     fn is_zero(&self) -> bool {
+         matches!(self, Self::Value(value) if value == &SumValue::default())
+     }
+ 
+     fn zero() -> Self {
+-        Self::default()
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl MulByRef<ZWeight> for DbspSum {
+     type Output = Self;
+ 
+     fn mul_by_ref(&self, weight: &ZWeight) -> Self::Output {
+         if *weight == 0 {

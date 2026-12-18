@@ -1,0 +1,28 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::distinct -> Self with Default::default()
+@@ -150,24 +150,17 @@
+         ensure!(
+             variables.len() == self.variables.len(),
+             "Reordered layout must contain exactly the current variables"
+         );
+         self.project(variables)
+     }
+ 
+     pub(crate) fn distinct(&self) -> Self {
+-        let mut seen = HashSet::with_capacity(self.rows.len());
+-        let rows = self
+-            .rows
+-            .iter()
+-            .filter(|row| seen.insert(*row))
+-            .cloned()
+-            .collect();
+-        self.with_rows(rows)
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn index_by(
+         &self,
+         variables: &[Variable],
+     ) -> Result<HashMap<BindingRow, Vec<usize>>> {
+         let indexes = self.projection_indexes(variables)?;
+         let mut result: HashMap<BindingRow, Vec<usize>> = HashMap::new();

@@ -1,0 +1,38 @@
+--- src/inc_query/planner.rs
++++ replace collect_leaf_patterns with ()
+@@ -286,34 +286,17 @@
+     Ok(RelPlan {
+         incoming_vars,
+         output_vars,
+         kind: RelPlanKind::Chain { children },
+     })
+ }
+ 
+ pub(super) fn collect_leaf_patterns<'a>(plan: &'a RelPlan, patterns: &mut Vec<&'a PatternPlan>) {
+-    match &plan.kind {
+-        RelPlanKind::Pattern(pattern) => patterns.push(pattern),
+-        RelPlanKind::Filter { .. } => {}
+-        RelPlanKind::Function { .. } => {}
+-        RelPlanKind::Chain { children } => {
+-            for child in children {
+-                collect_leaf_patterns(child, patterns);
+-            }
+-        }
+-        RelPlanKind::Difference { negative, .. } => {
+-            collect_leaf_patterns(negative, patterns);
+-        }
+-        RelPlanKind::Union { branches, .. } => {
+-            for branch in branches {
+-                collect_leaf_patterns(branch, patterns);
+-            }
+-        }
+-    }
++    () /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use edn::query::ToVariable;
+ 
+     use super::*;
+ 

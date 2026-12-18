@@ -1,0 +1,25 @@
+--- src/query/patterns/triple.rs
++++ replace TriplePattern<D, M>::estimate_count -> Result<usize> with Ok(0)
+@@ -104,21 +104,17 @@
+             (TriplePosition::Entity, false) => IndexType::AE,
+             (TriplePosition::Entity, true) => IndexType::AVE,
+             (TriplePosition::Value, false) => IndexType::AV,
+             (TriplePosition::Value, true) => IndexType::AEV,
+         }
+     }
+ 
+     fn estimate_count(&self, prefix: &[u8]) -> Result<usize> {
+-        let count = self
+-            .db
+-            .handle()
+-            .block_on(self.db.range_stats().estimate_key_count_with_prefix(prefix))?;
+-        Ok(usize::try_from(count)?)
++        Ok(0) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn create_iterator(
+         &self,
+         prefix: Bytes,
+         index_type: IndexType,
+         extractor: Extractor,
+     ) -> Result<Box<dyn Index>> {

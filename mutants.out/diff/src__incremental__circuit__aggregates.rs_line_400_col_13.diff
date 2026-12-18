@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ delete match arm DataType::Boolean(_) in ComparableValue::from_encoded
+@@ -392,17 +392,17 @@
+             DataType::Long(_) | DataType::Double(_) | DataType::Float(_) | DataType::BigInt(_) => {
+                 let numeric = NumericValue::from_aggregate(&value).expect("numeric value");
+                 if numeric.as_f64().is_nan() {
+                     return Self::invalid(encoded, minimum, AggregateError::NanComparison);
+                 }
+                 (1, DataType::Double(numeric.as_f64()).encode())
+             }
+             DataType::String(_) => (2, encoded.to_vec()),
+-            DataType::Boolean(_) => (3, encoded.to_vec()),
++             /* ~ changed by cargo-mutants ~ */
+             DataType::Instant(_) => (4, encoded.to_vec()),
+             _ => return Self::invalid(encoded, minimum, AggregateError::UnsupportedComparison),
+         };
+         Self {
+             rank: family,
+             sort_key,
+             encoded: encoded.to_vec(),
+             error: None,

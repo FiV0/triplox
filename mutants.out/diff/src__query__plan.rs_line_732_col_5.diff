@@ -1,0 +1,95 @@
+--- src/query/plan.rs
++++ replace plan_stages -> Result<Vec<LogicalStage>> with Ok(vec![])
+@@ -724,91 +724,17 @@
+     }
+ }
+ 
+ fn plan_stages(
+     descriptors: &[Descriptor],
+     variable_order: &[Variable],
+     incoming_variables: Option<&[Variable]>,
+ ) -> Result<Vec<LogicalStage>> {
+-    let relevant: HashSet<&Variable> = descriptors
+-        .iter()
+-        .flat_map(|descriptor| &descriptor.variables)
+-        .collect();
+-    let order: Vec<Variable> = variable_order
+-        .iter()
+-        .filter(|variable| relevant.contains(*variable))
+-        .cloned()
+-        .collect();
+-    ensure!(
+-        order.len() == relevant.len(),
+-        "Scope contains variables missing from its variable order"
+-    );
+-    let incoming_variables = incoming_variables.map(|variables| {
+-        variables
+-            .iter()
+-            .filter(|variable| relevant.contains(*variable))
+-            .cloned()
+-            .collect::<Vec<_>>()
+-    });
+-    let incoming_variables = incoming_variables.as_deref();
+-    let participant_count = descriptors.len() + usize::from(incoming_variables.is_some());
+-    let mut bound = Vec::new();
+-    let mut completed = HashSet::new();
+-    let mut stages = Vec::new();
+-
+-    loop {
+-        add_validation_stage(
+-            descriptors,
+-            incoming_variables,
+-            &bound,
+-            &mut completed,
+-            &mut stages,
+-        );
+-
+-        let bound_set: HashSet<&Variable> = bound.iter().collect();
+-        let remaining: Vec<&Variable> = order
+-            .iter()
+-            .filter(|variable| !bound_set.contains(*variable))
+-            .collect();
+-        if remaining.is_empty() {
+-            if completed.len() == participant_count {
+-                return Ok(stages);
+-            }
+-            let mut unplaced = Vec::new();
+-            if incoming_variables.is_some() && !completed.contains(&ParticipantRef::Incoming) {
+-                unplaced.push(ParticipantRef::Incoming);
+-            }
+-            unplaced.extend(descriptors.iter().filter_map(|descriptor| {
+-                let participant = ParticipantRef::Pattern(descriptor.id);
+-                (!completed.contains(&participant)).then_some(participant)
+-            }));
+-            bail!("Unable to place query participants: {unplaced:?}");
+-        }
+-
+-        let mut proposed = None;
+-        for variable in &remaining {
+-            if let Some(stage) = proposing_stage_for(
+-                variable,
+-                descriptors,
+-                incoming_variables,
+-                &bound,
+-                &completed,
+-            ) {
+-                proposed = Some(stage);
+-                break;
+-            }
+-        }
+-        let Some((stage, newly_completed)) = proposed else {
+-            bail!("Insufficient binding to ground variable {}", remaining[0]);
+-        };
+-        completed.extend(newly_completed);
+-        bound = stage.target_variables.clone();
+-        stages.push(stage);
+-    }
++    Ok(vec![]) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn plan_descriptor(
+     descriptor: Descriptor,
+     incoming_variables: Option<Vec<Variable>>,
+     variable_order: &[Variable],
+ ) -> Result<LogicalDescriptor> {
+     let kind = match descriptor.kind {

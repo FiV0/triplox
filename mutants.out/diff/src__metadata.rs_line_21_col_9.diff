@@ -1,0 +1,24 @@
+--- src/metadata.rs
++++ replace PartitionMap::allocate_counter -> i64 with -1
+@@ -13,20 +13,17 @@
+ impl PartitionMap {
+     pub fn new() -> Self {
+         Self::default()
+     }
+ 
+     /// Allocate the next counter value for the given partition.
+     /// Returns the current counter and increments it.
+     pub fn allocate_counter(&mut self, partition: u32) -> i64 {
+-        let counter = self.0.entry(partition).or_insert(0);
+-        let value = *counter;
+-        *counter += 1;
+-        value
++        -1 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Allocate a new entity ID in the given partition.
+     pub fn allocate_entid(&mut self, partition: u32) -> i64 {
+         let counter = self.allocate_counter(partition);
+         make_entity_id(partition, counter)
+     }
+ 

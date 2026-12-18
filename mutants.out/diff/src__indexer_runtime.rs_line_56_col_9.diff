@@ -1,0 +1,28 @@
+--- src/indexer_runtime.rs
++++ replace IndexerRuntime::shutdown -> Result<()> with Ok(())
+@@ -48,24 +48,17 @@
+             handle,
+             stop,
+             thread: Some(thread),
+         })
+     }
+ 
+     // Drops the tasks still on the runtime and joins the thread.
+     pub(crate) async fn shutdown(mut self) -> Result<()> {
+-        self.stop.cancel();
+-        let Some(thread) = self.thread.take() else {
+-            return Ok(());
+-        };
+-        tokio::task::spawn_blocking(move || thread.join())
+-            .await
+-            .context("Indexer thread join task panicked")?
+-            .map_err(|_| anyhow!("Indexer thread panicked"))
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl Drop for IndexerRuntime {
+     fn drop(&mut self) {
+         self.stop.cancel();
+     }
+ }

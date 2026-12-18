@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace == with != in TriplePattern<D, M>::validate
+@@ -275,17 +275,17 @@
+                 let mut prefix = self.base_prefix(IndexType::AEV)?;
+                 prefix.extend_from_slice(entity);
+                 let extractor: Extractor =
+                     Box::new(move |key| make_extractor(2, IndexType::AEV)(key));
+                 let mut iterator =
+                     self.create_iterator(Bytes::from(prefix), IndexType::AEV, extractor)?;
+                 let has_match = if iterator.has_next() {
+                     iterator.seek(value.clone())?;
+-                    iterator.get_value()?.as_ref() == Some(value)
++                    iterator.get_value()?.as_ref() != /* ~ changed by cargo-mutants ~ */ Some(value)
+                 } else {
+                     false
+                 };
+                 vec![has_match; input.rows.len()]
+             }
+ 
+             // Bound entity variable, constant value.
+             (TripleTerm::Variable(entity_var), TripleTerm::Constant(value))

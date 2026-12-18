@@ -1,0 +1,21 @@
+--- src/node.rs
++++ replace == with != in Node<L>::from_slate_and_tx_log
+@@ -56,17 +56,17 @@
+         incremental_storage_path: PathBuf,
+         cdc_poll_interval: Duration,
+         indexer_runtime: IndexerRuntime,
+         incremental_config: IncrementalConfig,
+     ) -> Result<Self, Error> {
+         let metadata = crate::bootstrap::init_db(&slate).await?;
+ 
+         let latest_indexed = latest_tx_key_from_sdb(slate.db.as_ref()).await?;
+-        if latest_indexed == *crate::bootstrap::BOOTSTRAP_TX_KEY {
++        if latest_indexed != /* ~ changed by cargo-mutants ~ */ *crate::bootstrap::BOOTSTRAP_TX_KEY {
+             log.ensure_bootstrap_record().await?;
+         }
+         let indexer = Arc::new(tokio::sync::RwLock::new(Indexer::new(
+             slate.db.clone(),
+             metadata,
+             latest_indexed,
+             DEFAULT_TX_COMPLETION_CAPACITY,
+         )));

@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in plan_stages
+@@ -774,17 +774,17 @@
+                 return Ok(stages);
+             }
+             let mut unplaced = Vec::new();
+             if incoming_variables.is_some() && !completed.contains(&ParticipantRef::Incoming) {
+                 unplaced.push(ParticipantRef::Incoming);
+             }
+             unplaced.extend(descriptors.iter().filter_map(|descriptor| {
+                 let participant = ParticipantRef::Pattern(descriptor.id);
+-                (!completed.contains(&participant)).then_some(participant)
++                ( /* ~ changed by cargo-mutants ~ */completed.contains(&participant)).then_some(participant)
+             }));
+             bail!("Unable to place query participants: {unplaced:?}");
+         }
+ 
+         let mut proposed = None;
+         for variable in &remaining {
+             if let Some(stage) = proposing_stage_for(
+                 variable,

@@ -1,0 +1,25 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::reorder -> Result<Self> with Ok(Default::default())
+@@ -142,21 +142,17 @@
+                 .iter()
+                 .map(|row| indexes.iter().map(|index| row[*index].clone()).collect())
+                 .collect();
+             Self::new(variables.to_vec(), rows)
+         }
+     }
+ 
+     pub(crate) fn reorder(&self, variables: &[Variable]) -> Result<Self> {
+-        ensure!(
+-            variables.len() == self.variables.len(),
+-            "Reordered layout must contain exactly the current variables"
+-        );
+-        self.project(variables)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn distinct(&self) -> Self {
+         let mut seen = HashSet::with_capacity(self.rows.len());
+         let rows = self
+             .rows
+             .iter()
+             .filter(|row| seen.insert(*row))

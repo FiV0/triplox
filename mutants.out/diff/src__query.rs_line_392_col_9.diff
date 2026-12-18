@@ -1,0 +1,21 @@
+--- src/query.rs
++++ delete match arm WhereClause::NotJoin(_) | WhereClause::Pred(_) in clause_bound_variables
+@@ -384,17 +384,17 @@
+         }
+         WhereClause::WhereFn(wf) => {
+             // The output variable is the one contributed.
+             match &wf.binding {
+                 edn::query::Binding::BindScalar(v) => vec![v.clone()],
+                 _ => vec![],
+             }
+         }
+-        WhereClause::NotJoin(_) | WhereClause::Pred(_) => vec![],
++         /* ~ changed by cargo-mutants ~ */
+         _ => vec![],
+     }
+ }
+ 
+ /// Variables mentioned at a clause's boundary.
+ pub(crate) fn clause_mentioned_variables(clause: &WhereClause) -> Vec<Variable> {
+     match clause {
+         WhereClause::OrJoin(or) => match &or.unify_vars {

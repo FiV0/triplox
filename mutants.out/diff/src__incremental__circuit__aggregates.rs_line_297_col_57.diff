@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace / with % in DbspAverage::encode_result
+@@ -289,17 +289,17 @@
+             }),
+             Err(_) => Self::Error(AggregateError::NonNumeric),
+         }
+     }
+ 
+     fn encode_result(&self) -> AggregateOutput {
+         match self {
+             Self::Value(value) => AggregateOutput::Value(
+-                DataType::Double(value.sum.into_inner() / value.count as f64).encode(),
++                DataType::Double(value.sum.into_inner() % /* ~ changed by cargo-mutants ~ */ value.count as f64).encode(),
+             ),
+             Self::Error(error) => AggregateOutput::Error(error.clone()),
+         }
+     }
+ }
+ 
+ impl<'a> Add<&'a DbspAverage> for &'a DbspAverage {
+     type Output = DbspAverage;

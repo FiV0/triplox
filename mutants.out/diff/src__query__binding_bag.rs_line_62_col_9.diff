@@ -1,0 +1,24 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::column_index -> Result<usize> with Ok(0)
+@@ -54,20 +54,17 @@
+         }
+     }
+ 
+     pub(crate) fn empty(variables: Vec<Variable>) -> Result<Self> {
+         Self::new(variables, Vec::new())
+     }
+ 
+     pub(crate) fn column_index(&self, variable: &Variable) -> Result<usize> {
+-        self.column_indexes
+-            .get(variable)
+-            .copied()
+-            .ok_or_else(|| anyhow::anyhow!("Unknown BindingBag variable: {variable}"))
++        Ok(0) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn projection_indexes(&self, variables: &[Variable]) -> Result<Vec<usize>> {
+         let mut seen = HashSet::with_capacity(variables.len());
+         variables
+             .iter()
+             .map(|variable| {
+                 ensure!(

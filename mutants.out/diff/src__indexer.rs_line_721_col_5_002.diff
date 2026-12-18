@@ -1,0 +1,27 @@
+--- src/indexer.rs
++++ replace strip_atemporal_key -> Result<&'a[u8], Error> with Ok(Vec::leak(vec![1]))
+@@ -713,23 +713,17 @@
+ }
+ 
+ /// Strip an atemporal index key, returning data bytes after the prefix.
+ fn strip_atemporal_key<'a>(
+     key: &'a [u8],
+     expected_prefix: u8,
+     name: &str,
+ ) -> Result<&'a [u8], Error> {
+-    if key.first() != Some(&expected_prefix) {
+-        return Err(anyhow::anyhow!("Not a {} key", name));
+-    }
+-    if key.len() < 2 {
+-        return Err(anyhow::anyhow!("Key too short"));
+-    }
+-    Ok(&key[1..])
++    Ok(Vec::leak(vec![1])) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ pub fn eav_key_to_parts(key: Bytes) -> Result<(DataType, i64, DataType, i64, u8), Error> {
+     let (data, tx_eid, op) = strip_temporal_key(key.as_ref(), codec::EAV, "EAV")?;
+     let mut cursor = data;
+     let entity_id = decode_datatype(&mut cursor)?;
+     let attribute = decode_i64(&mut cursor)?;
+     let value = decode_datatype(&mut cursor)?;

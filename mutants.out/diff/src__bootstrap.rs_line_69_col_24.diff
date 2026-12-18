@@ -1,0 +1,21 @@
+--- src/bootstrap.rs
++++ replace < with <= in scan_partition_counters
+@@ -61,17 +61,17 @@
+             };
+             let counter = extract_counter(eid);
+             pm.insert(partition, counter + 1);
+         }
+     }
+ 
+     // Reserve space for future bootstrap entities
+     if let Some(db_counter) = pm.get_mut(&crate::partition::DB_PARTITION) {
+-        if *db_counter < DB_PARTITION_COUNTER_FLOOR {
++        if *db_counter <= /* ~ changed by cargo-mutants ~ */ DB_PARTITION_COUNTER_FLOOR {
+             *db_counter = DB_PARTITION_COUNTER_FLOOR;
+         }
+     }
+ 
+     Ok(pm)
+ }
+ 
+ /// Initialize the database and return ready `Metadata`.

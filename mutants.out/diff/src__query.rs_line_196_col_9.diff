@@ -1,0 +1,21 @@
+--- src/query.rs
++++ delete match arm "upper" in convert_unary_op
+@@ -188,17 +188,17 @@
+     }
+ }
+ 
+ fn convert_unary_op(name: &str) -> Result<UnaryOp, Error> {
+     match name {
+         "identity" => Ok(UnaryOp::Identity),
+         "not" => Ok(UnaryOp::Not),
+         "abs" => Ok(UnaryOp::Abs),
+-        "upper" => Ok(UnaryOp::Upper),
++         /* ~ changed by cargo-mutants ~ */
+         "lower" => Ok(UnaryOp::Lower),
+         "strlen" => Ok(UnaryOp::Strlen),
+         "str" => Ok(UnaryOp::Str),
+         "year" => Ok(UnaryOp::Year),
+         "month" => Ok(UnaryOp::Month),
+         _ => Err(anyhow::anyhow!("Unsupported unary operator: {}", name)),
+     }
+ }

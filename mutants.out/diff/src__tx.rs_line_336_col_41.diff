@@ -1,0 +1,21 @@
+--- src/tx.rs
++++ replace - with + in find_live_key_under_prefix
+@@ -328,17 +328,17 @@
+             key.len() >= codec::TX_EID_OP_SUFFIX,
+             "Key too short ({} bytes) to contain tx_eid + op suffix",
+             key.len()
+         );
+         if key[key.len() - 1] != codec::RETRACT {
+             return Ok(Some(key.clone()));
+         }
+ 
+-        let logical_key_end = key.len() - codec::TX_EID_OP_SUFFIX;
++        let logical_key_end = key.len() + /* ~ changed by cargo-mutants ~ */ codec::TX_EID_OP_SUFFIX;
+         let Some(next_group) = next_prefix(&key[..logical_key_end]) else {
+             return Ok(None);
+         };
+         iter.seek(&next_group).await?;
+     }
+ }
+ 
+ /// Batch-resolve `[attribute, value]` pairs to entity IDs via the unique-only

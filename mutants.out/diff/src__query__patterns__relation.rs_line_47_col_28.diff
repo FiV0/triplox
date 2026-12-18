@@ -1,0 +1,21 @@
+--- src/query/patterns/relation.rs
++++ replace match guard saw_unbound with true in RelationPattern::prefix_indexes
+@@ -39,17 +39,17 @@
+     }
+ 
+     fn prefix_indexes(&self, input: &BindingBag, added: &[Variable]) -> Option<Vec<usize>> {
+         let mut indexes = Vec::new();
+         let mut saw_unbound = false;
+ 
+         for variable in &self.variables {
+             match input.column_indexes.get(variable).copied() {
+-                Some(_) if saw_unbound => return None,
++                Some(_) if true /* ~ changed by cargo-mutants ~ */ => return None,
+                 Some(index) => indexes.push(index),
+                 None => saw_unbound = true,
+             }
+         }
+ 
+         self.variables[indexes.len()..]
+             .starts_with(added)
+             .then_some(indexes)

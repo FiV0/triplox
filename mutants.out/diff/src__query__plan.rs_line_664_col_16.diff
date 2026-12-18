@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in proposing_stage_for
+@@ -656,17 +656,17 @@
+         ))
+     } else {
+         descriptors.iter().find_map(|descriptor| {
+             let participant = ParticipantRef::Pattern(descriptor.id);
+             if completed.contains(&participant) || !descriptor.is_or() {
+                 return None;
+             }
+             let added = descriptor.groundable(&bound_set);
+-            if !added.contains(variable) {
++            if  /* ~ changed by cargo-mutants ~ */added.contains(variable) {
+                 return None;
+             }
+             let target_variables: Vec<Variable> = bound.iter().chain(&added).cloned().collect();
+             let target_set: HashSet<Variable> = target_variables.iter().cloned().collect();
+             let mut participants = vec![participant];
+             let mut newly_completed = vec![participant];
+ 
+             if let Some(incoming_variables) = incoming_variables {

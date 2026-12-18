@@ -1,0 +1,27 @@
+--- src/incremental/circuit.rs
++++ replace merge_rows -> EncodedRow with Default::default()
+@@ -95,23 +95,17 @@
+ #[derive(Clone)]
+ enum RowSource {
+     Left(usize),
+     Right(usize),
+ }
+ 
+ // Merges joined left and right rows into the planned output row order.
+ fn merge_rows(left: &EncodedRow, right: &EncodedRow, sources: &[RowSource]) -> EncodedRow {
+-    sources
+-        .iter()
+-        .map(|source| match source {
+-            RowSource::Left(position) => left[*position].clone(),
+-            RowSource::Right(position) => right[*position].clone(),
+-        })
+-        .collect()
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // Joins incoming and pattern streams using their planned row layouts.
+ fn join_pattern_streams(
+     incoming_stream: Stream<RootCircuit, RowZSet>,
+     incoming_vars: &[Variable],
+     pattern_stream: Stream<RootCircuit, RowZSet>,
+     pattern_vars: &[Variable],

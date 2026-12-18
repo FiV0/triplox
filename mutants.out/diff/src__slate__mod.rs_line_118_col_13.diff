@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ delete field flush_interval from struct Settings expression in build_in_memory_slate
+@@ -110,17 +110,17 @@
+     }
+ }
+ 
+ async fn build_in_memory_slate(write_runtime: Option<&Handle>) -> SlateComponents {
+     let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
+     let path = format!("tmp/triplox-{}", random_string(10));
+     let mut builder = Db::builder(path.clone(), object_store.clone())
+         .with_settings(Settings {
+-            flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
++             /* ~ changed by cargo-mutants ~ */
+             ..Settings::default()
+         })
+         .with_db_cache(default_db_cache(), 0);
+     if let Some(write_runtime) = write_runtime {
+         builder = builder.with_write_runtime(write_runtime.clone());
+     }
+     let db = Arc::new(builder.build().await.unwrap());
+     let range_stats = Arc::new(slatedb_estimates::RangeStats::new(

@@ -1,0 +1,21 @@
+--- src/incremental/circuit.rs
++++ replace != with == in pattern_row
+@@ -38,17 +38,17 @@
+     match slot {
+         PatternSlot::Variable(_) => true,
+         PatternSlot::Constant(constant) => constant.as_slice() == value,
+     }
+ }
+ 
+ // Converts one matching encoded triple into the row shape requested by a pattern.
+ fn pattern_row(pattern: &PatternPlan, triple: &EncodedTriple) -> Option<EncodedRow> {
+-    if triple.attribute != pattern.attribute {
++    if triple.attribute == /* ~ changed by cargo-mutants ~ */ pattern.attribute {
+         return None;
+     }
+     if !slot_matches(&pattern.entity, &triple.entity) {
+         return None;
+     }
+     if !slot_matches(&pattern.value, &triple.value) {
+         return None;
+     }

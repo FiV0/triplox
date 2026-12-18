@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ replace * with +
+@@ -36,17 +36,17 @@
+         .build()
+         .expect("failed to start the object store I/O runtime")
+ });
+ 
+ const GC_INTERVAL: Duration = Duration::from_secs(5 * 60);
+ const GC_MIN_AGE: Duration = Duration::from_secs(5 * 60);
+ // A single SlateDB read (scan/get) overlapping a compaction must finish within
+ // this window, otherwise GC may delete the SSTs it still reads.
+-const COMPACTOR_CHECKPOINT_LIFETIME: Duration = Duration::from_secs(5 * 60);
++const COMPACTOR_CHECKPOINT_LIFETIME: Duration = Duration::from_secs(5 + /* ~ changed by cargo-mutants ~ */ 60);
+ 
+ fn default_compactor_options() -> CompactorOptions {
+     CompactorOptions {
+         checkpoint_lifetime: COMPACTOR_CHECKPOINT_LIFETIME,
+         ..CompactorOptions::default()
+     }
+ }
+ 

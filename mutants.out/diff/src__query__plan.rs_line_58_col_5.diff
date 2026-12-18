@@ -1,0 +1,25 @@
+--- src/query/plan.rs
++++ replace relation_groundable -> Vec<Variable> with vec![]
+@@ -50,21 +50,17 @@
+         .any(|variable| bound.contains(variable))
+     {
+         return None;
+     }
+     Some(prefix_len)
+ }
+ 
+ fn relation_groundable(variables: &[Variable], bound: &HashSet<Variable>) -> Vec<Variable> {
+-    relation_bound_prefix_len(variables, bound)
+-        .and_then(|prefix_len| variables.get(prefix_len))
+-        .cloned()
+-        .into_iter()
+-        .collect()
++    vec![] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn branch_derives(
+     descriptors: &[Descriptor],
+     initial_bound: &HashSet<Variable>,
+     required: &[Variable],
+ ) -> bool {
+     let mut bound = initial_bound.clone();

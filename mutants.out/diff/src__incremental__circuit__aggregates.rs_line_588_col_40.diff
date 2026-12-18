@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace += with -= in aggregate_find_stream
+@@ -580,17 +580,17 @@
+         projections
+             .iter()
+             .map(|projection| match projection {
+                 Projection::GroupVar(group_position) => {
+                     AggregateOutput::Value(group[*group_position].clone())
+                 }
+                 Projection::Aggregate(_, _) => {
+                     let value = aggregate_values[aggregate_position].clone();
+-                    aggregate_position += 1;
++                    aggregate_position -= /* ~ changed by cargo-mutants ~ */ 1;
+                     value
+                 }
+             })
+             .collect()
+     })
+ }
+ 
+ #[cfg(test)]

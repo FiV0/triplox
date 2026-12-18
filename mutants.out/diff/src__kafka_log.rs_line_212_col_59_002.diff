@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace > with >= in spawn_live_consumer
+@@ -204,17 +204,17 @@
+     let handle = std::thread::Builder::new()
+         .name(thread_name)
+         .spawn(move || {
+             while !thread_stop.load(Ordering::Relaxed) {
+                 match consumer.poll(Timeout::After(Duration::from_millis(100))) {
+                     Some(Ok(msg)) => match message_to_record(&msg) {
+                         Ok(record) => {
+                             next_offset.fetch_max(record.tx_key.tx_id + 1, Ordering::Release);
+-                            if tx_sender.receiver_count() > 0 {
++                            if tx_sender.receiver_count() >= /* ~ changed by cargo-mutants ~ */ 0 {
+                                 if let Err(e) = tx_sender.send(record) {
+                                     warn!(
+                                         "Failed to send record from kafka log to subscribers: {}",
+                                         e
+                                     );
+                                 }
+                             }
+                         }

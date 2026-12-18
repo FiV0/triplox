@@ -1,0 +1,25 @@
+--- src/query/plan.rs
++++ replace DescriptorBuilder::triple -> Descriptor with Default::default()
+@@ -189,21 +189,17 @@
+         Descriptor {
+             id: self.allocate_id(),
+             variables: vec![variable],
+             kind: DescriptorKind::Relation { rows },
+         }
+     }
+ 
+     fn triple(&mut self, pattern: &Pattern) -> Descriptor {
+-        Descriptor {
+-            id: self.allocate_id(),
+-            variables: pattern_variables(pattern),
+-            kind: DescriptorKind::Triple(pattern.clone()),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn branch(&mut self, branch: &edn::query::OrWhereClause) -> Result<Vec<Descriptor>> {
+         match branch {
+             edn::query::OrWhereClause::Clause(clause) => Ok(vec![self.where_clause(clause)?]),
+             edn::query::OrWhereClause::And(children) => self.where_clauses(children),
+         }
+     }

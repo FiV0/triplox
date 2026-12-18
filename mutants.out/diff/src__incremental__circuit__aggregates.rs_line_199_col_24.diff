@@ -1,0 +1,21 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace + with - in <impl AddAssign<&DbspSum> for DbspSum>::add_assign
+@@ -191,17 +191,17 @@
+             (DbspSum::Error(error), DbspSum::Value(_))
+             | (DbspSum::Value(_), DbspSum::Error(error)) => DbspSum::Error(error.clone()),
+         }
+     }
+ }
+ 
+ impl AddAssign<&DbspSum> for DbspSum {
+     fn add_assign(&mut self, other: &DbspSum) {
+-        *self = &*self + other;
++        *self = &*self - /* ~ changed by cargo-mutants ~ */ other;
+     }
+ }
+ 
+ impl HasZero for DbspSum {
+     fn is_zero(&self) -> bool {
+         matches!(self, Self::Value(value) if value == &SumValue::default())
+     }
+ 

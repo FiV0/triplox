@@ -1,0 +1,24 @@
+--- src/inc_query.rs
++++ replace reject_unsupported_or_join -> Result<()> with Ok(())
+@@ -43,20 +43,17 @@
+ 
+     Ok(IncrementalQueryPlan {
+         find_plan,
+         where_plan,
+     })
+ }
+ 
+ fn reject_unsupported_or_join(or: &OrJoin) -> Result<()> {
+-    for branch in &or.clauses {
+-        reject_unsupported_or_branch(branch)?;
+-    }
+-    Ok(())
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn reject_unsupported_or_branch(branch: &OrWhereClause) -> Result<()> {
+     match branch {
+         OrWhereClause::Clause(clause) => reject_unsupported_where_clause(clause),
+         OrWhereClause::And(children) => {
+             for child in children {
+                 reject_unsupported_where_clause(child)?;

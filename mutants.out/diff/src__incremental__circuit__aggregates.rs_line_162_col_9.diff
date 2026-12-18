@@ -1,0 +1,33 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace DbspSum::encode_result -> AggregateOutput with Default::default()
+@@ -154,29 +154,17 @@
+                 non_long_count: 1,
+                 ..SumValue::default()
+             }),
+             Err(_) => Self::Error(AggregateError::SumNonNumeric),
+         }
+     }
+ 
+     fn encode_result(&self) -> AggregateOutput {
+-        let value = match self {
+-            Self::Value(value) => value,
+-            Self::Error(error) => return AggregateOutput::Error(error.clone()),
+-        };
+-        if value.non_long_count != 0 {
+-            return AggregateOutput::Value(
+-                DataType::Double(value.long as f64 + value.double.into_inner()).encode(),
+-            );
+-        }
+-        match i64::try_from(value.long) {
+-            Ok(value) => AggregateOutput::Value(DataType::Long(value).encode()),
+-            Err(_) => AggregateOutput::Error(AggregateError::SumOverflow),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<'a> Add<&'a DbspSum> for &'a DbspSum {
+     type Output = DbspSum;
+ 
+     fn add(self, other: &'a DbspSum) -> Self::Output {
+         match (self, other) {

@@ -1,0 +1,22 @@
+--- src/server.rs
++++ replace DevServer::listen -> Result<()> with Ok(())
+@@ -508,18 +508,17 @@
+         Self::with_incremental(crate::config::IncrementalConfig::default())
+     }
+ 
+     pub fn with_incremental(incremental: crate::config::IncrementalConfig) -> Self {
+         Self { incremental }
+     }
+ 
+     pub async fn listen(&self, addr: &str, token: CancellationToken) -> Result<()> {
+-        let listener = TcpListener::bind(addr).await?;
+-        self.listen_on(listener, token).await
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub async fn listen_on(&self, listener: TcpListener, token: CancellationToken) -> Result<()> {
+         let incremental = self.incremental;
+         accept_loop(
+             listener,
+             token,
+             "Dev HTTP",

@@ -1,0 +1,28 @@
+--- src/incremental/circuit.rs
++++ replace positions -> Vec<usize> with vec![]
+@@ -69,24 +69,17 @@
+                 }
+             })
+             .collect(),
+     )
+ }
+ 
+ // Finds the positions of selected variables in a row variable order.
+ fn positions(vars: &[Variable], selected: &[Variable]) -> Vec<usize> {
+-    selected
+-        .iter()
+-        .map(|selected_var| {
+-            vars.iter()
+-                .position(|var| var == selected_var)
+-                .expect("selected var must be present")
+-        })
+-        .collect()
++    vec![] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // Selects row values at the requested positions.
+ fn select_row_positions(row: &EncodedRow, positions: &[usize]) -> EncodedRow {
+     positions
+         .iter()
+         .map(|position| row[*position].clone())
+         .collect()

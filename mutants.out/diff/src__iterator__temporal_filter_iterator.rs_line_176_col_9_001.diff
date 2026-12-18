@@ -1,0 +1,25 @@
+--- src/iterator/temporal_filter_iterator.rs
++++ replace <impl Index for TemporalFilterIterator<M>>::next -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+@@ -168,21 +168,17 @@
+         }
+ 
+         self.handle.block_on(self.inner.seek(full_key))?;
+         self.advance_to_next_valid()
+     }
+ 
+     fn next(&mut self) -> Result<Option<Bytes>, Error> {
+         // Seek past current group, then find next valid entry
+-        self.advance_past_current_group()?;
+-        match &self.current_key {
+-            Some(key) => Ok(Some((self.extractor)(key.clone()))),
+-            None => Ok(None),
+-        }
++        Ok(Some(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn get_value(&self) -> Result<Option<Bytes>, Error> {
+         match &self.current_key {
+             Some(key) => Ok(Some((self.extractor)(key.clone()))),
+             None => Ok(None),
+         }
+     }

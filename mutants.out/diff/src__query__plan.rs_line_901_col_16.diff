@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in plan_scope
+@@ -893,17 +893,17 @@
+     let mut scope_order = variable_order
+         .iter()
+         .filter(|variable| relevant.contains(variable))
+         .cloned()
+         .collect::<Vec<_>>();
+     // Keep the inherited order, then append local variables in descriptor order.
+     for descriptor in &descriptors {
+         for variable in &descriptor.variables {
+-            if !scope_order.contains(variable) {
++            if  /* ~ changed by cargo-mutants ~ */scope_order.contains(variable) {
+                 scope_order.push(variable.clone());
+             }
+         }
+     }
+     let variable_order = scope_order.as_slice();
+     let stages = plan_stages(&descriptors, variable_order, incoming_variables.as_deref())?;
+     let mut descriptor_input_layouts = HashMap::new();
+     let mut previous_target: &[Variable] = &[];

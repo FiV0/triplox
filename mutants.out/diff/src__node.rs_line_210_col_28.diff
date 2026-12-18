@@ -1,0 +1,21 @@
+--- src/node.rs
++++ delete ! in Node<FileLog>::local_node_with_incremental
+@@ -202,17 +202,17 @@
+         incremental_config: IncrementalConfig,
+     ) -> Result<Self, Error> {
+         let indexer_runtime = IndexerRuntime::start().await?;
+         std::fs::create_dir_all(storage_path.join("db"))?;
+         let db_path = storage_path.join("db");
+         let slate = local_slate(&db_path, &indexer_runtime.handle).await;
+         if let Some(parent) = log_path
+             .parent()
+-            .filter(|path| !path.as_os_str().is_empty())
++            .filter(|path|  /* ~ changed by cargo-mutants ~ */path.as_os_str().is_empty())
+         {
+             std::fs::create_dir_all(parent)?;
+         }
+         Self::from_slate_and_log(
+             slate,
+             log_path,
+             storage_path.join("dbsp"),
+             DEFAULT_LOCAL_CDC_POLL_INTERVAL,

@@ -1,0 +1,22 @@
+--- src/query/patterns/function.rs
++++ replace FunctionPattern::compute -> Result<Option<DataType>> with Ok(None)
+@@ -66,18 +66,17 @@
+     }
+ 
+     fn compute(
+         &self,
+         row: &BindingRow,
+         positions: &[(Variable, usize)],
+         bindings: &mut HashMap<Variable, DataType>,
+     ) -> Result<Option<DataType>> {
+-        update_bindings(row, positions, bindings)?;
+-        Ok(evaluate(&self.expression, &EvalContext::new(bindings)).map(|value| value.into_owned()))
++        Ok(None) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl ExecPattern for FunctionPattern {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 

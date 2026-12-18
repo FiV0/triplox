@@ -1,0 +1,21 @@
+--- src/node.rs
++++ replace Node<L>::unregister_incremental_query -> Result<(), Error> with Ok(())
+@@ -355,17 +355,17 @@
+ 
+         self.incremental.register_query(query).await
+     }
+ 
+     pub(crate) async fn unregister_incremental_query(
+         &self,
+         handle: IncrementalQueryHandle,
+     ) -> Result<(), Error> {
+-        self.incremental.unregister(handle).await
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Flush the WAL to object storage. Writer-only.
+     pub(crate) async fn flush_db(&self) -> Result<(), Error> {
+         self.slate
+             .db
+             .flush_with_options(FlushOptions {
+                 flush_type: FlushType::Wal,

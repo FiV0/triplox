@@ -1,0 +1,83 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace aggregate_stream -> AggregateStream with Default::default()
+@@ -461,79 +461,17 @@
+     })
+ }
+ 
+ fn aggregate_stream(
+     grouped: &GroupedRows,
+     func: &AggregateFunc,
+     input_position: usize,
+ ) -> AggregateStream {
+-    match func {
+-        AggregateFunc::Count => grouped.weighted_count().map_index(|(group, count)| {
+-            (
+-                group.clone(),
+-                AggregateOutput::Value(DataType::Long(*count).encode()),
+-            )
+-        }),
+-
+-        AggregateFunc::CountDistinct => grouped
+-            .map_index(move |(group, row)| (group.clone(), row[input_position].clone()))
+-            .distinct_count()
+-            .map_index(|(group, count)| {
+-                (
+-                    group.clone(),
+-                    AggregateOutput::Value(DataType::Long(*count).encode()),
+-                )
+-            }),
+-
+-        AggregateFunc::Sum => grouped
+-            .map_index(move |(group, row)| {
+-                (group.clone(), DbspSum::from_encoded(&row[input_position]))
+-            })
+-            .aggregate_linear(|value| value.clone())
+-            .map_index(|(group, sum)| (group.clone(), sum.encode_result())),
+-
+-        AggregateFunc::Avg => grouped
+-            .map_index(move |(group, row)| {
+-                (
+-                    group.clone(),
+-                    DbspAverage::from_encoded(&row[input_position]),
+-                )
+-            })
+-            .aggregate_linear(|value| value.clone())
+-            .map_index(|(group, average)| (group.clone(), average.encode_result())),
+-
+-        AggregateFunc::Min => {
+-            let values = grouped.map_index(move |(group, row)| {
+-                (
+-                    group.clone(),
+-                    ComparableValue::from_encoded(&row[input_position], true),
+-                )
+-            });
+-            let minimum = values
+-                .aggregate(Min)
+-                .map_index(|(group, minimum)| (group.clone(), minimum.encode_result()));
+-            // TODO: This validate_comparable_aggregate looks smelly. We iterate the stream twice.
+-            // See #474
+-            validate_comparable_aggregate(grouped, minimum, input_position)
+-        }
+-
+-        AggregateFunc::Max => {
+-            let values = grouped.map_index(move |(group, row)| {
+-                (
+-                    group.clone(),
+-                    ComparableValue::from_encoded(&row[input_position], false),
+-                )
+-            });
+-            let maximum = values
+-                .aggregate(Max)
+-                .map_index(|(group, maximum)| (group.clone(), maximum.encode_result()));
+-            validate_comparable_aggregate(grouped, maximum, input_position)
+-        }
+-    }
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ pub(super) fn aggregate_find_stream(
+     where_stream: PlannedWhereStream,
+     plan: &FindPlan,
+ ) -> Stream<RootCircuit, OutputZSet> {
+     // Group complete input rows by the variables selected as the aggregate key.
+     let group_positions = plan.group_key_indices.clone();

@@ -1,0 +1,21 @@
+--- src/slate/cdc.rs
++++ replace + with - in CdcStream::next_batch
+@@ -89,17 +89,17 @@
+                         _ = self.cancel.cancelled() => return Ok(None),
+                     }
+                 }
+                 self.wal_files = files.into();
+                 continue;
+             };
+ 
+             let entries = self.read_entries(&file).await?;
+-            self.cursor.wal_id = file.id + 1;
++            self.cursor.wal_id = file.id - /* ~ changed by cargo-mutants ~ */ 1;
+             // Empty files are fencing markers or fully behind the cursor.
+             if let Some(last) = entries.last() {
+                 self.cursor.last_seq = last.seq;
+                 return Ok(Some(CdcBatch { entries }));
+             }
+         }
+     }
+ }

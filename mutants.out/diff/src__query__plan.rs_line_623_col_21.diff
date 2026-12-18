@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace || with && in proposing_stage_for
+@@ -615,17 +615,17 @@
+         let target_set: HashSet<Variable> = target_variables.iter().cloned().collect();
+         let mut participants = Vec::new();
+ 
+         // TODO: Could these fully bound checks become partially ground checks?
+         if let Some(incoming_variables) = incoming_variables {
+             let participant = ParticipantRef::Incoming;
+             if !completed.contains(&participant)
+                 && (proposers.contains(&participant)
+-                    || fully_bound(incoming_variables, &target_set))
++                    && /* ~ changed by cargo-mutants ~ */ fully_bound(incoming_variables, &target_set))
+             {
+                 participants.push(participant);
+             }
+         }
+         participants.extend(descriptors.iter().filter_map(|descriptor| {
+             let participant = ParticipantRef::Pattern(descriptor.id);
+             (!completed.contains(&participant)
+                 && (proposers.contains(&participant)

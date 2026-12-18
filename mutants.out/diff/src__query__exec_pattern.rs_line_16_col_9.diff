@@ -1,0 +1,21 @@
+--- src/query/exec_pattern.rs
++++ replace Proposal::proposer -> Option<PatternId> with None
+@@ -8,17 +8,17 @@
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub(crate) struct Proposal {
+     proposer: Option<PatternId>,
+     count: usize,
+ }
+ 
+ impl Proposal {
+     pub(crate) fn proposer(&self) -> Option<PatternId> {
+-        self.proposer
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn count(&self) -> usize {
+         self.count
+     }
+ 
+     pub(crate) fn consider(&mut self, proposer: PatternId, count: usize) {
+         if self.proposer.is_none() || count < self.count {

@@ -1,0 +1,42 @@
+--- src/indexer.rs
++++ replace <impl Subscriber for Indexer>::accept with ()
+@@ -663,38 +663,17 @@
+                 Err(anyhow::anyhow!(msg))
+             }
+         }
+     }
+ }
+ 
+ impl Subscriber for Indexer {
+     async fn accept(&mut self, record: Record) {
+-        let tx_ops: Vec<TxOp> = match bincode::deserialize(&record.record) {
+-            Ok(ops) => ops,
+-            Err(e) => {
+-                let err = anyhow::anyhow!("Failed to deserialize TxOps: {}", e);
+-                warn!(
+-                    "Transaction {} deserialization failed: {}",
+-                    record.tx_key.tx_id, err
+-                );
+-                let _ = self.tx_completion_sender.send(TxCompletion {
+-                    tx_key: record.tx_key,
+-                    outcome: TxOutcome::Failed(Arc::new(err)),
+-                });
+-                return;
+-            }
+-        };
+-        // TODO: Deal with proper error typing and escalation in case of non-recoverable errors. See #118.
+-        if let Err(e) = self.transact_tx(record.tx_key, tx_ops).await {
+-            error!("Transaction {} failed: {}", record.tx_key.tx_id, e);
+-            // TODO: an error in tx_transact_inner is currently always being treated as an aborted transaction.
+-            // There should likely be some seperation via types of semantic vs non-recoverable errors to
+-            // allow for proper escalation.
+-        }
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// Strip a temporal index key into (data_bytes, tx_eid, op).
+ fn strip_temporal_key<'a>(
+     key: &'a [u8],
+     expected_prefix: u8,
+     name: &str,

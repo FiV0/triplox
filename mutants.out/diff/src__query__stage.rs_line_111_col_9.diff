@@ -1,0 +1,35 @@
+--- src/query/stage.rs
++++ replace Stage::validate_input -> Result<()> with Ok(())
+@@ -103,31 +103,17 @@
+     }
+ 
+     pub(crate) fn target_variables(&self) -> &[Variable] {
+         &self.target_variables
+     }
+ 
+     // TODO: Is this necessary? Currently it's only used in tests.
+     pub(crate) fn validate_input(&self, input: &BindingBag) -> Result<()> {
+-        for variable in &self.added {
+-            ensure!(
+-                !input.variables.contains(variable),
+-                "Stage cannot add already-bound variable {variable}"
+-            );
+-        }
+-
+-        let expected: HashSet<&Variable> =
+-            input.variables.iter().chain(self.added.iter()).collect();
+-        let target: HashSet<&Variable> = self.target_variables.iter().collect();
+-        ensure!(
+-            expected == target,
+-            "Stage target layout must equal the input variables plus added variables"
+-        );
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use std::sync::Arc;
+ 
+     use anyhow::Result;

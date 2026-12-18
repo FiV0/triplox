@@ -1,0 +1,26 @@
+--- src/server.rs
++++ replace flush_db -> Result<Response, ApiError> with Ok(Default::default())
+@@ -273,22 +273,17 @@
+     let body = encode_tx_result_response(&resp)
+         .map_err(|e| ApiError::internal(ErrorCode::InternalError, e.to_string()))?;
+     Ok(ok_response(body))
+ }
+ 
+ async fn flush_db<L: TxLog + 'static>(
+     State(state): State<Arc<Server<L>>>,
+ ) -> Result<Response, ApiError> {
+-    state
+-        .node
+-        .flush_db()
+-        .await
+-        .map_err(|e| ApiError::internal(ErrorCode::InternalError, e.to_string()))?;
+-    Ok(ok_response(Vec::new()))
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ async fn subscribe<L: TxLog + 'static>(
+     State(state): State<Arc<Server<L>>>,
+     body: Bytes,
+ ) -> Result<Response, ApiError> {
+     let request = decode_subscribe_request(&body).map_err(|e| {
+         ApiError::bad_request(

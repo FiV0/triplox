@@ -1,0 +1,34 @@
+--- src/query/patterns/function.rs
++++ replace FunctionPattern::ensure_can_propose -> Result<()> with Ok(())
+@@ -44,30 +44,17 @@
+                 "Function pattern {} requires bound input {variable}",
+                 self.id
+             );
+         }
+         Ok(())
+     }
+ 
+     fn ensure_can_propose(&self, input: &BindingBag, added: &[Variable]) -> Result<()> {
+-        self.ensure_inputs_bound(input)?;
+-        ensure!(
+-            added == std::slice::from_ref(&self.output),
+-            "Function pattern {} can only propose output {}",
+-            self.id,
+-            self.output
+-        );
+-        ensure!(
+-            !input.variables.contains(&self.output),
+-            "Function pattern {} cannot add already-bound output {}",
+-            self.id,
+-            self.output
+-        );
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn compute(
+         &self,
+         row: &BindingRow,
+         positions: &[(Variable, usize)],
+         bindings: &mut HashMap<Variable, DataType>,
+     ) -> Result<Option<DataType>> {

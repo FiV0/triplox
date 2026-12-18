@@ -1,0 +1,32 @@
+--- src/query/engine.rs
++++ replace GenericJoinEngine::validate_all -> Result<BindingBag> with Ok(Default::default())
+@@ -15,28 +15,17 @@
+ 
+ pub(crate) struct GenericJoinEngine;
+ 
+ impl GenericJoinEngine {
+     fn validate_all<'a>(
+         mut input: BindingBag,
+         validators: impl IntoIterator<Item = &'a dyn ExecPattern>,
+     ) -> Result<BindingBag> {
+-        for validator in validators {
+-            let validated = validator
+-                .join(&input, &[], &input.variables)
+-                .with_context(|| format!("Pattern {} failed during validation", validator.id()))?;
+-            ensure!(
+-                validated.variables == input.variables,
+-                "Pattern {} changed the layout during validation",
+-                validator.id()
+-            );
+-            input = validated;
+-        }
+-        Ok(input)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn verify_proposed_layout(
+         proposer: PatternId,
+         proposed: &BindingBag,
+         stage: &Stage,
+     ) -> Result<()> {
+         ensure!(

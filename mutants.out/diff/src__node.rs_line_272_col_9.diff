@@ -1,0 +1,33 @@
+--- src/node.rs
++++ replace Node<KafkaLog>::kafka_node_with_incremental -> Result<Self, Error> with Ok(Default::default())
+@@ -264,29 +264,17 @@
+         Self::kafka_node_with_incremental(storage, log, IncrementalConfig::default()).await
+     }
+ 
+     pub async fn kafka_node_with_incremental(
+         storage: &RemoteStorageConfig,
+         log: &KafkaLogConfig,
+         incremental_config: IncrementalConfig,
+     ) -> Result<Self, Error> {
+-        let indexer_runtime = IndexerRuntime::start().await?;
+-        std::fs::create_dir_all(&storage.cache_path)?;
+-        let slate = remote_slate(storage, &indexer_runtime.handle).await?;
+-        let log = Arc::new(KafkaLog::new(&log.bootstrap_servers, log.topic.clone()).await?);
+-        Self::from_slate_and_tx_log(
+-            slate,
+-            log,
+-            storage.cache_path.join("dbsp"),
+-            Duration::from_micros(storage.cdc_poll_interval_us.get()),
+-            indexer_runtime,
+-            incremental_config,
+-        )
+-        .await
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<L: TxLog> Node<L> {
+     pub async fn close(self) -> Result<(), Error> {
+         let incremental_result = self.incremental.shutdown().await;
+         self.cancel.cancel();
+         // SlateDB's batch-writer runs on the indexer runtime, and db.close() waits

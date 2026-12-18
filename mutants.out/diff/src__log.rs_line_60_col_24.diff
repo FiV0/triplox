@@ -1,0 +1,21 @@
+--- src/log.rs
++++ replace match guard txs.is_empty() with false in catch_up_transactions
+@@ -52,17 +52,17 @@
+         let read_limit = match remaining {
+             Some(0) => break,
+             Some(count) => count.min(CATCH_UP_BATCH_SIZE as u64) as u16,
+             None => CATCH_UP_BATCH_SIZE,
+         };
+ 
+         let txs = log.read_txs_after(*last_tx_id, read_limit).await;
+         match txs {
+-            Ok(txs) if txs.is_empty() => break,
++            Ok(txs) if false /* ~ changed by cargo-mutants ~ */ => break,
+             Ok(txs) => {
+                 retry_delay = CATCH_UP_RETRY_INITIAL_DELAY;
+                 let read_count = txs.len();
+                 trace!("Processing {} txs catching up", read_count);
+                 for tx in txs {
+                     let tx_id = tx.tx_key.tx_id;
+                     // Lock per tx so readers aren't blocked for the whole catch-up.
+                     subscriber.write().await.accept(tx).await;

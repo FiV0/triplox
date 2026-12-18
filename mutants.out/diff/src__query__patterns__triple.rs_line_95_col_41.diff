@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace == with != in TriplePattern<D, M>::position_for_variable
+@@ -87,17 +87,17 @@
+         let mut prefix = vec![codec::index_type_to_prefix(index_type)?];
+         codec::encode_i64(self.attribute, &mut prefix);
+         Ok(prefix)
+     }
+ 
+     fn position_for_variable(&self, variable: &Variable) -> Option<TriplePosition> {
+         if self.entity.variable() == Some(variable) {
+             Some(TriplePosition::Entity)
+-        } else if self.value.variable() == Some(variable) {
++        } else if self.value.variable() != /* ~ changed by cargo-mutants ~ */ Some(variable) {
+             Some(TriplePosition::Value)
+         } else {
+             None
+         }
+     }
+ 
+     fn index_type(position: TriplePosition, other_resolved: bool) -> IndexType {
+         match (position, other_resolved) {

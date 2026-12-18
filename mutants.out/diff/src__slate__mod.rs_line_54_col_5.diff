@@ -1,0 +1,33 @@
+--- src/slate/mod.rs
++++ replace default_garbage_collector_options -> GarbageCollectorOptions with Default::default()
+@@ -46,29 +46,17 @@
+ fn default_compactor_options() -> CompactorOptions {
+     CompactorOptions {
+         checkpoint_lifetime: COMPACTOR_CHECKPOINT_LIFETIME,
+         ..CompactorOptions::default()
+     }
+ }
+ 
+ fn default_garbage_collector_options() -> GarbageCollectorOptions {
+-    let dir = GarbageCollectorDirectoryOptions {
+-        interval: Some(GC_INTERVAL),
+-        min_age: GC_MIN_AGE,
+-        dry_run: false,
+-    };
+-    // WAL fence GC keeps SlateDB's default (dry run), deleting fences can lose data.
+-    GarbageCollectorOptions {
+-        manifest_options: Some(dir),
+-        wal_options: Some(dir),
+-        compacted_options: Some(dir),
+-        compactions_options: Some(dir),
+-        ..GarbageCollectorOptions::default()
+-    }
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ pub fn default_db_cache() -> Arc<dyn DbCache> {
+     let block_cache = FoyerCache::new_with_opts(FoyerCacheOptions {
+         max_capacity: DEFAULT_BLOCK_CACHE_BYTES,
+         ..Default::default()
+     });
+     let meta_cache = FoyerCache::new_with_opts(FoyerCacheOptions {

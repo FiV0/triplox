@@ -1,0 +1,28 @@
+--- src/query/plan.rs
++++ delete match arm DescriptorKind::Relation{..} in proposing_stage_for
+@@ -684,24 +684,17 @@
+                         newly_completed.push(incoming);
+                     }
+                 }
+             }
+             for validator in descriptors {
+                 let validator_participant = ParticipantRef::Pattern(validator.id);
+                 if !(completed.contains(&validator_participant) || validator.is_or()) {
+                     let can_validate = match &validator.kind {
+-                        DescriptorKind::Relation { .. } => {
+-                            relation_can_validate_grouped_or_addition(
+-                                &validator.variables,
+-                                &bound_set,
+-                                &added,
+-                                &target_set,
+-                            )
+-                        }
++                         /* ~ changed by cargo-mutants ~ */
+                         _ => can_validate_grouped_or_addition(
+                             &validator.groundable(&bound_set),
+                             &added,
+                         ),
+                     };
+                     if can_validate {
+                         participants.push(validator_participant);
+                         if fully_bound(&validator.variables, &target_set) {

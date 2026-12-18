@@ -1,0 +1,21 @@
+--- src/clock.rs
++++ replace / with % in <impl SystemTimeSource for SystemClock>::now
+@@ -13,17 +13,17 @@
+ pub struct SystemClock;
+ 
+ impl SystemTimeSource for SystemClock {
+     fn now(&mut self) -> Instant {
+         // Truncate to microsecond precision — all persistent encodings
+         // (encode_timestamp, encode_instant) use microseconds, so sub-µs
+         // nanoseconds would be silently dropped on round-trip.
+         let now = Utc::now();
+-        now.with_nanosecond((now.timestamp_subsec_nanos() / 1_000) * 1_000)
++        now.with_nanosecond((now.timestamp_subsec_nanos() % /* ~ changed by cargo-mutants ~ */ 1_000) * 1_000)
+             .expect("truncated nanoseconds should always be valid")
+     }
+ }
+ 
+ pub struct MockClock {
+     sys_times: Vec<Instant>,
+ }
+ 

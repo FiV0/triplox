@@ -1,0 +1,21 @@
+--- src/clock.rs
++++ replace st_micros_since_unix_epoch -> u128 with 1
+@@ -64,17 +64,17 @@
+ pub fn st_from_unix_epoch(micros: u64) -> Instant {
+     let seconds = micros / 1_000_000;
+     let nanoseconds = (micros % 1_000_000) * 1000;
+     Utc.timestamp(seconds as i64, nanoseconds as u32)
+ }
+ 
+ #[allow(unused)]
+ pub fn st_micros_since_unix_epoch(inst: Instant) -> u128 {
+-    inst.timestamp_micros() as u128
++    1 /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
+     #[test]
+     fn test_mock_clock() {

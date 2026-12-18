@@ -1,0 +1,21 @@
+--- src/upsert_resolution.rs
++++ replace && with || in Generation::from
+@@ -133,17 +133,17 @@
+                 (IdOrTempId::TempId(t), ValueWithTempIds::Data(v))
+                     if d.op == DatomOp::Assert && identity =>
+                 {
+                     generation
+                         .upserts_e
+                         .push(UpsertE(t.clone(), attr_eid, v.clone()));
+                 }
+                 (IdOrTempId::TempId(t1), ValueWithTempIds::TempRef(t2))
+-                    if d.op == DatomOp::Assert && identity =>
++                    if d.op == DatomOp::Assert || /* ~ changed by cargo-mutants ~ */ identity =>
+                 {
+                     generation
+                         .upserts_ev
+                         .push(UpsertEV(t1.clone(), attr_eid, t2.clone()));
+                 }
+                 (IdOrTempId::Id(entity), ValueWithTempIds::Data(value)) => {
+                     inert.push(Datom {
+                         entity: *entity,

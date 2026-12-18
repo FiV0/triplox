@@ -1,0 +1,27 @@
+--- src/query/engine.rs
++++ replace GenericJoinEngine::verify_proposed_layout -> Result<()> with Ok(())
+@@ -34,23 +34,17 @@
+         Ok(input)
+     }
+ 
+     fn verify_proposed_layout(
+         proposer: PatternId,
+         proposed: &BindingBag,
+         stage: &Stage,
+     ) -> Result<()> {
+-        ensure!(
+-            proposed.variables == stage.target_variables(),
+-            "Pattern {proposer} proposed layout {:?}, expected {:?}",
+-            proposed.variables,
+-            stage.target_variables()
+-        );
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn execute_proposing_stage(stage: &Stage, input: &BindingBag) -> Result<BindingBag> {
+         if stage.proposers().len() == 1 {
+             let proposer = stage
+                 .proposers()
+                 .next()
+                 .expect("proposing stages have at least one proposer");

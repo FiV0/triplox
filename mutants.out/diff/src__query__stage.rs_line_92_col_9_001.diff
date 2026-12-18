@@ -1,0 +1,21 @@
+--- src/query/stage.rs
++++ replace Stage::added -> &[Variable] with Vec::leak(vec![Default::default()])
+@@ -84,17 +84,17 @@
+             added,
+             participants,
+             proposer_positions,
+             target_variables,
+         })
+     }
+ 
+     pub(crate) fn added(&self) -> &[Variable] {
+-        &self.added
++        Vec::leak(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn participants(&self) -> &[Arc<dyn ExecPattern>] {
+         &self.participants
+     }
+ 
+     pub(crate) fn proposers(&self) -> impl ExactSizeIterator<Item = &Arc<dyn ExecPattern>> {
+         self.proposer_positions

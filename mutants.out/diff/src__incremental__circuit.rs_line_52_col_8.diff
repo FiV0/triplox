@@ -1,0 +1,21 @@
+--- src/incremental/circuit.rs
++++ delete ! in pattern_row
+@@ -44,17 +44,17 @@
+ // Converts one matching encoded triple into the row shape requested by a pattern.
+ fn pattern_row(pattern: &PatternPlan, triple: &EncodedTriple) -> Option<EncodedRow> {
+     if triple.attribute != pattern.attribute {
+         return None;
+     }
+     if !slot_matches(&pattern.entity, &triple.entity) {
+         return None;
+     }
+-    if !slot_matches(&pattern.value, &triple.value) {
++    if  /* ~ changed by cargo-mutants ~ */slot_matches(&pattern.value, &triple.value) {
+         return None;
+     }
+ 
+     Some(
+         pattern
+             .pattern_vars
+             .iter()
+             .filter_map(|var| {

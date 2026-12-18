@@ -1,0 +1,21 @@
+--- src/log.rs
++++ replace < with > in catch_up_transactions
+@@ -66,17 +66,17 @@
+                     let tx_id = tx.tx_key.tx_id;
+                     // Lock per tx so readers aren't blocked for the whole catch-up.
+                     subscriber.write().await.accept(tx).await;
+                     *last_tx_id = Some(tx_id);
+                 }
+                 if let Some(count) = remaining.as_mut() {
+                     *count = count.saturating_sub(read_count as u64);
+                 }
+-                if read_count < read_limit as usize {
++                if read_count > /* ~ changed by cargo-mutants ~ */ read_limit as usize {
+                     break;
+                 }
+             }
+             // We retry until the node gets shut down. Dying here would mean that the node
+             // potentially starts with gap of transactions that are unprocessed. The
+             // live phase accepts any later tx_id.
+             Err(e) => {
+                 error!(

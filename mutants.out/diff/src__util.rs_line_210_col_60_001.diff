@@ -1,0 +1,21 @@
+--- src/util.rs
++++ replace - with / in prefix_extractor
+@@ -202,17 +202,17 @@
+             IndexType::EAV => match position {
+                 0 => codec::CODEC_LENGTH,
+                 1 => codec::CODEC_LENGTH + codec::ENTITY_LENGTH,
+                 2.. => codec::CODEC_LENGTH + codec::ENTITY_LENGTH + codec::ATTRIBUTE_LENGTH,
+             },
+             IndexType::AVE => match position {
+                 0 => codec::CODEC_LENGTH,
+                 1 => codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
+-                2.. => total_length - codec::ENTITY_LENGTH - codec::TX_EID_OP_SUFFIX,
++                2.. => total_length - codec::ENTITY_LENGTH / /* ~ changed by cargo-mutants ~ */ codec::TX_EID_OP_SUFFIX,
+             },
+             IndexType::AEV => match position {
+                 0 => codec::CODEC_LENGTH,
+                 1 => codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH,
+                 2.. => codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH + codec::ENTITY_LENGTH,
+             },
+             IndexType::VAE => match position {
+                 0 => codec::CODEC_LENGTH,

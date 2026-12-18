@@ -1,0 +1,21 @@
+--- src/query/patterns/relation.rs
++++ replace <impl ExecPattern for RelationPattern>::id -> PatternId with Default::default()
+@@ -103,17 +103,17 @@
+         let mut extensions = Vec::new();
+         Self::add_extensions(node, depth, &mut values, &mut extensions);
+         extensions
+     }
+ }
+ 
+ impl ExecPattern for RelationPattern {
+     fn id(&self) -> PatternId {
+-        self.id
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+         &self.variables
+     }
+ 
+     fn count(
+         &self,

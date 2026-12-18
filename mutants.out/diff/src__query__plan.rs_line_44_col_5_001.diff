@@ -1,0 +1,31 @@
+--- src/query/plan.rs
++++ replace relation_bound_prefix_len -> Option<usize> with Some(0)
+@@ -36,27 +36,17 @@
+ #[derive(Clone, Debug, PartialEq)]
+ struct Descriptor {
+     id: PatternId,
+     variables: Vec<Variable>,
+     kind: DescriptorKind,
+ }
+ 
+ fn relation_bound_prefix_len(variables: &[Variable], bound: &HashSet<Variable>) -> Option<usize> {
+-    let prefix_len = variables
+-        .iter()
+-        .take_while(|variable| bound.contains(*variable))
+-        .count();
+-    if variables[prefix_len..]
+-        .iter()
+-        .any(|variable| bound.contains(variable))
+-    {
+-        return None;
+-    }
+-    Some(prefix_len)
++    Some(0) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn relation_groundable(variables: &[Variable], bound: &HashSet<Variable>) -> Vec<Variable> {
+     relation_bound_prefix_len(variables, bound)
+         .and_then(|prefix_len| variables.get(prefix_len))
+         .cloned()
+         .into_iter()
+         .collect()

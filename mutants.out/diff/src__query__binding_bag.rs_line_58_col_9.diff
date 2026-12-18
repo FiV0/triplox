@@ -1,0 +1,21 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::empty -> Result<Self> with Ok(Default::default())
+@@ -50,17 +50,17 @@
+         Self {
+             variables: Vec::new(),
+             rows: vec![Vec::new()],
+             column_indexes: HashMap::new(),
+         }
+     }
+ 
+     pub(crate) fn empty(variables: Vec<Variable>) -> Result<Self> {
+-        Self::new(variables, Vec::new())
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn column_index(&self, variable: &Variable) -> Result<usize> {
+         self.column_indexes
+             .get(variable)
+             .copied()
+             .ok_or_else(|| anyhow::anyhow!("Unknown BindingBag variable: {variable}"))
+     }

@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ replace * with / in remote_slate
+@@ -200,17 +200,17 @@
+         .build()
+         .expect("failed to build S3 object store");
+ 
+     let object_store: Arc<dyn ObjectStore> = Arc::new(s3);
+     let cache_path = storage.cache_path.join("cache");
+     std::fs::create_dir_all(&cache_path)?;
+     let settings = Settings {
+         flush_interval: Some(Duration::from_micros(storage.wal_flush_interval_us.get())),
+-        max_unflushed_bytes: 2 * 1024 * 1024 * 1024,
++        max_unflushed_bytes: 2 * 1024 / /* ~ changed by cargo-mutants ~ */ 1024 * 1024,
+         l0_max_ssts: 16,
+         wal_enabled: true,
+         compactor_options: Some(default_compactor_options()),
+         garbage_collector_options: Some(default_garbage_collector_options()),
+         object_store_cache_options: ObjectStoreCacheOptions {
+             root_folder: Some(cache_path),
+             cache_on_flush: true,
+             cache_on_compaction: true,

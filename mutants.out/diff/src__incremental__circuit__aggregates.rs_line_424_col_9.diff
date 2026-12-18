@@ -1,0 +1,24 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace ComparableValue::encode_result -> AggregateOutput with Default::default()
+@@ -416,20 +416,17 @@
+             rank: if minimum { 0 } else { u8::MAX },
+             sort_key: Vec::new(),
+             encoded: encoded.to_vec(),
+             error: Some(error),
+         }
+     }
+ 
+     fn encode_result(&self) -> AggregateOutput {
+-        match &self.error {
+-            Some(error) => AggregateOutput::Error(error.clone()),
+-            None => AggregateOutput::Value(self.encoded.clone()),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ fn comparable_family(encoded: &[u8]) -> u8 {
+     match DataType::decode(encoded) {
+         Ok(DataType::Long(_) | DataType::BigInt(_)) => 1,
+         Ok(DataType::Double(value)) if !value.is_nan() => 1,
+         Ok(DataType::Float(value)) if !value.is_nan() => 1,

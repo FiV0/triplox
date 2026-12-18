@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace |= with &= in branch_derives
+@@ -67,17 +67,17 @@
+     initial_bound: &HashSet<Variable>,
+     required: &[Variable],
+ ) -> bool {
+     let mut bound = initial_bound.clone();
+     loop {
+         let mut changed = false;
+         for descriptor in descriptors {
+             for variable in descriptor.groundable(&bound) {
+-                changed |= bound.insert(variable);
++                changed &= /* ~ changed by cargo-mutants ~ */ bound.insert(variable);
+             }
+         }
+         if !changed {
+             break;
+         }
+     }
+     required.iter().all(|variable| bound.contains(variable))
+ }

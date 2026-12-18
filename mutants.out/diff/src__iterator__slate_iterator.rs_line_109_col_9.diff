@@ -1,0 +1,24 @@
+--- src/iterator/slate_iterator.rs
++++ replace <impl Index for SlateIterator<M>>::get_value -> Result<Option<Bytes>, Error> with Ok(Some(Default::default()))
+@@ -101,20 +101,17 @@
+             Ok(Some((self.extractor)(next_key.key)))
+         } else {
+             self.current_key = None;
+             Ok(None)
+         }
+     }
+ 
+     fn get_value(&self) -> Result<Option<Bytes>, Error> {
+-        match &self.current_key {
+-            Some(key) => Ok(Some((self.extractor)(key.clone()))),
+-            None => Ok(None),
+-        }
++        Ok(Some(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn has_next(&self) -> bool {
+         self.current_key.is_some()
+     }
+ }
+ 
+ // vec is assumed to be sorted

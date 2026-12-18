@@ -1,0 +1,39 @@
+--- src/query/patterns/triple.rs
++++ replace TriplePattern<D, M>::propose -> Result<BindingBag> with Ok(Default::default())
+@@ -466,35 +466,17 @@
+             .enumerate()
+             .filter_map(|(row_index, matches)| matches.then_some(row_index))
+             .collect();
+ 
+         input.select_rows(&matched)
+     }
+ 
+     fn propose(&self, input: &BindingBag, added: &[Variable]) -> Result<BindingBag> {
+-        ensure!(
+-            added.len() == 1,
+-            "Triple pattern {} can propose exactly one variable, got {added:?}",
+-            self.id
+-        );
+-        ensure!(
+-            !input.variables.contains(&added[0]),
+-            "Triple pattern {} cannot add already-bound variable {}",
+-            self.id,
+-            added[0]
+-        );
+-        let position = self.position_for_variable(&added[0]).ok_or_else(|| {
+-            anyhow::anyhow!(
+-                "Triple pattern {} cannot propose variable {}",
+-                self.id,
+-                added[0]
+-            )
+-        })?;
+-        input.extend_rows(added.to_vec(), self.candidate_extensions(input, position)?)
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<D, M> ExecPattern for TriplePattern<D, M>
+ where
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {

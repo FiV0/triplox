@@ -1,0 +1,21 @@
+--- src/query/patterns/predicate.rs
++++ replace <impl ExecPattern for PredicatePattern>::variables -> &[Variable] with Vec::leak(Vec::new())
+@@ -39,17 +39,17 @@
+ }
+ 
+ impl ExecPattern for PredicatePattern {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+-        &self.variables
++        Vec::leak(Vec::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {

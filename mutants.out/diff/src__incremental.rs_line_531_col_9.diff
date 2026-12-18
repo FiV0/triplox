@@ -1,0 +1,44 @@
+--- src/incremental.rs
++++ replace IncrementalQueryServiceInner::apply_batch with ()
+@@ -523,40 +523,17 @@
+                     scans,
+                 })
+             }),
+             response,
+         );
+     }
+ 
+     fn apply_batch(&self, batch: Arc<Batch>) {
+-        for query in self.queries.values() {
+-            if query.stop.token.is_cancelled() {
+-                continue;
+-            }
+-            if query.sender.is_closed() {
+-                query.stop.terminate(None);
+-                continue;
+-            }
+-            let Some(batch) = batch.after(query.basis.tx_id) else {
+-                continue;
+-            };
+-            match query.inbox.try_send(batch.clone()) {
+-                Ok(()) => {}
+-                Err(mpsc::error::TrySendError::Full(_)) => {
+-                    query
+-                        .stop
+-                        .terminate(Some(Termination::Lagged(SubscriptionLagged {
+-                            tx_key: batch.tx_key,
+-                            capacity: self.options.inbox_capacity.get(),
+-                        })));
+-                }
+-                Err(mpsc::error::TrySendError::Closed(_)) => query.stop.terminate(None),
+-            }
+-        }
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use std::path::Path;
+     use std::sync::Arc;
+     use std::time::Duration;

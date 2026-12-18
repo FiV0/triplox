@@ -1,0 +1,21 @@
+--- src/query/exec_pattern.rs
++++ replace Proposal::count -> usize with 0
+@@ -12,17 +12,17 @@
+ }
+ 
+ impl Proposal {
+     pub(crate) fn proposer(&self) -> Option<PatternId> {
+         self.proposer
+     }
+ 
+     pub(crate) fn count(&self) -> usize {
+-        self.count
++        0 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn consider(&mut self, proposer: PatternId, count: usize) {
+         if self.proposer.is_none() || count < self.count {
+             self.proposer = Some(proposer);
+             self.count = count;
+         }
+     }

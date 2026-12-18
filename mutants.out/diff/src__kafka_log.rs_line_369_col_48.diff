@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace - with + in read_records_blocking
+@@ -361,17 +361,17 @@
+         .context("Failed to assign partition")?;
+ 
+     let end_offset = std::cmp::min(start_offset.saturating_add(limit as i64), high);
+     let mut records = Vec::with_capacity((end_offset - start_offset) as usize);
+ 
+     // Offsets below `high` are known to exist, so a poll timeout is a stalled fetch,
+     // not end-of-log. Callers treat a short batch as having reached the end of the
+     // log, so a partial result here would make subscribers silently skip records.
+-    while (records.len() as i64) < (end_offset - start_offset) {
++    while (records.len() as i64) < (end_offset + /* ~ changed by cargo-mutants ~ */ start_offset) {
+         let expected_offset = start_offset + records.len() as i64;
+         match consumer.poll(Timeout::After(READ_POLL_STALL_TIMEOUT)) {
+             Some(Ok(msg)) => {
+                 if msg.offset() != expected_offset {
+                     bail!(
+                         "Kafka read got offset {}, expected {}",
+                         msg.offset(),
+                         expected_offset

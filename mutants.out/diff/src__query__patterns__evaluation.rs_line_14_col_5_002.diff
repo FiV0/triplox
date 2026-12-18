@@ -1,0 +1,24 @@
+--- src/query/patterns/evaluation.rs
++++ replace binding_positions -> Result<Vec<(Variable, usize)>> with Ok(vec![(Default::default(), 1)])
+@@ -6,20 +6,17 @@
+ use crate::codec::Decode;
+ use crate::ops::DataType;
+ use crate::query::binding_bag::{BindingBag, BindingRow};
+ 
+ pub(super) fn binding_positions(
+     input: &BindingBag,
+     variables: &[Variable],
+ ) -> Result<Vec<(Variable, usize)>> {
+-    variables
+-        .iter()
+-        .map(|variable| Ok((variable.clone(), input.column_index(variable)?)))
+-        .collect()
++    Ok(vec![(Default::default(), 1)]) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ pub(super) fn update_bindings(
+     row: &BindingRow,
+     binding_positions: &[(Variable, usize)],
+     bindings: &mut HashMap<Variable, DataType>,
+ ) -> Result<()> {
+     for (variable, column) in binding_positions {

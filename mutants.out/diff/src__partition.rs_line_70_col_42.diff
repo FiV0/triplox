@@ -1,0 +1,21 @@
+--- src/partition.rs
++++ replace | with ^ in make_entity_id
+@@ -62,17 +62,17 @@
+ ///
+ /// For partition 0, the result equals the counter (small, readable IDs).
+ pub fn make_entity_id(partition: u32, counter: i64) -> i64 {
+     assert!(partition < (1 << 20), "partition must fit in 20 bits");
+     assert!(
+         (0..=COUNTER_MASK).contains(&counter),
+         "counter must fit in 42 bits"
+     );
+-    ((partition as i64) << COUNTER_BITS) | counter
++    ((partition as i64) << COUNTER_BITS) ^ /* ~ changed by cargo-mutants ~ */ counter
+ }
+ 
+ /// Extract the partition number (bits 61–42) from an entity ID.
+ pub fn extract_partition(eid: i64) -> u32 {
+     ((eid & PARTITION_MASK) >> COUNTER_BITS) as u32
+ }
+ 
+ /// Extract the counter value (bits 41–0) from an entity ID.

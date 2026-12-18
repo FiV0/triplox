@@ -1,0 +1,29 @@
+--- src/iterator/slate_key_iterator.rs
++++ replace SlateKeyIterator::seek -> Result<()> with Ok(())
+@@ -13,25 +13,17 @@
+         let mut inner = db
+             .scan_prefix_with_options(prefix, .., &DEFAULT_SCAN_OPTIONS)
+             .await?;
+         let current_key = inner.next().await?.map(|kv| kv.key);
+         Ok(Self { inner, current_key })
+     }
+ 
+     pub async fn seek(&mut self, key: &[u8]) -> Result<()> {
+-        if let Some(current) = &self.current_key {
+-            if current.as_ref() >= key {
+-                return Ok(());
+-            }
+-        }
+-
+-        self.inner.seek(Bytes::copy_from_slice(key)).await?;
+-        self.current_key = self.inner.next().await?.map(|kv| kv.key);
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub async fn next(&mut self) -> Result<Option<Bytes>> {
+         self.current_key = self.inner.next().await?.map(|kv| kv.key);
+         Ok(self.current_key.clone())
+     }
+ 
+     pub fn peek(&self) -> Option<&Bytes> {

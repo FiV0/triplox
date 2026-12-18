@@ -1,0 +1,21 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::row_key -> BindingRow with Default::default()
+@@ -182,17 +182,17 @@
+         self.variables
+             .iter()
+             .filter(|variable| other.column_indexes.contains_key(*variable))
+             .cloned()
+             .collect()
+     }
+ 
+     fn row_key(row: &BindingRow, indexes: &[usize]) -> BindingRow {
+-        indexes.iter().map(|index| row[*index].clone()).collect()
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn joined_row(
+         left_row: &BindingRow,
+         right_row: &BindingRow,
+         right_only_indexes: &[usize],
+     ) -> BindingRow {
+         let mut row = left_row.clone();

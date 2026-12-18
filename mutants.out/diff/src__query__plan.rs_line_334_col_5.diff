@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace encoded_term -> TripleTerm with Default::default()
+@@ -326,17 +326,17 @@
+ #[derive(Clone, Debug, PartialEq)]
+ pub(crate) struct LogicalPlan {
+     incoming_variables: Option<Vec<Variable>>,
+     descriptors: Vec<LogicalDescriptor>,
+     stages: Vec<LogicalStage>,
+ }
+ 
+ fn encoded_term(value: DataType) -> TripleTerm {
+-    TripleTerm::Constant(Bytes::from(value.encode()))
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn entity_term(place: &PatternNonValuePlace) -> Result<TripleTerm> {
+     match place {
+         PatternNonValuePlace::Variable(variable) => Ok(TripleTerm::Variable(variable.clone())),
+         PatternNonValuePlace::Placeholder => {
+             bail!("Triple entity placeholders are not executable")
+         }

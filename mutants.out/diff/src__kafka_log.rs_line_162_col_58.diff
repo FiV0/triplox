@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace && with || in is_kafka_bootstrap_record
+@@ -154,17 +154,17 @@
+ fn delivery_to_tx_key(delivery: &Delivery) -> Result<TxKey> {
+     Ok(TxKey {
+         tx_id: delivery.offset,
+         system_time: timestamp_to_system_time(delivery.offset, delivery.timestamp)?,
+     })
+ }
+ 
+ fn is_kafka_bootstrap_record(record: &Record) -> bool {
+-    record.tx_key.tx_id == BOOTSTRAP_RECORD.tx_key.tx_id && record.record == BOOTSTRAP_RECORD.record
++    record.tx_key.tx_id == BOOTSTRAP_RECORD.tx_key.tx_id || /* ~ changed by cargo-mutants ~ */ record.record == BOOTSTRAP_RECORD.record
+ }
+ 
+ struct LiveConsumer {
+     stop: Arc<AtomicBool>,
+     handle: Option<JoinHandle<()>>,
+ }
+ 
+ impl Drop for LiveConsumer {

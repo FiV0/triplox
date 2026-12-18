@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ replace == with != in proposing_stage_for
+@@ -636,17 +636,17 @@
+             .iter()
+             .copied()
+             .filter(|participant| match participant {
+                 ParticipantRef::Incoming => {
+                     incoming_variables.is_some_and(|variables| fully_bound(variables, &target_set))
+                 }
+                 ParticipantRef::Pattern(id) => descriptors
+                     .iter()
+-                    .find(|descriptor| descriptor.id == *id)
++                    .find(|descriptor| descriptor.id != /* ~ changed by cargo-mutants ~ */ *id)
+                     .is_some_and(|descriptor| fully_bound(&descriptor.variables, &target_set)),
+             })
+             .collect();
+         Some((
+             LogicalStage {
+                 added,
+                 proposers,
+                 participants,

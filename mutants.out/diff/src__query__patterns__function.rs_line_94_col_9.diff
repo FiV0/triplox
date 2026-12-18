@@ -1,0 +1,33 @@
+--- src/query/patterns/function.rs
++++ replace <impl ExecPattern for FunctionPattern>::count -> Result<()> with Ok(())
+@@ -86,29 +86,17 @@
+     }
+ 
+     fn count(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         proposals: &mut [Proposal],
+     ) -> Result<()> {
+-        ensure!(
+-            proposals.len() == input.rows.len(),
+-            "Function pattern {} received {} proposals for {} input rows",
+-            self.id,
+-            proposals.len(),
+-            input.rows.len()
+-        );
+-        self.ensure_can_propose(input, added)?;
+-
+-        for proposal in proposals {
+-            proposal.consider(self.id, 1);
+-        }
+-        Ok(())
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {

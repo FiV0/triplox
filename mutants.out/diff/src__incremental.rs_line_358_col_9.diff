@@ -1,0 +1,29 @@
+--- src/incremental.rs
++++ replace IncrementalQueryServiceInner::retire -> Result<()> with Ok(())
+@@ -350,25 +350,17 @@
+             db,
+             indexer,
+             completed,
+             completions,
+         }
+     }
+ 
+     fn retire(&mut self, completion: Completion) -> Result<()> {
+-        if let Some(query) = self.queries.remove(&completion.handle) {
+-            if let Some(response) = query.unregister {
+-                if let Err(cleanup) = response.send(completion.cleanup) {
+-                    return cleanup;
+-                }
+-                return Ok(());
+-            }
+-        }
+-        completion.cleanup
++        Ok(()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     async fn run(
+         mut self,
+         mut commands: mpsc::UnboundedReceiver<IncrementalCommand>,
+         mut batches: mpsc::UnboundedReceiver<CdcBatch>,
+     ) {
+         let mut shutdown = None;

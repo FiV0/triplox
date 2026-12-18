@@ -1,0 +1,27 @@
+--- src/query/binding_bag.rs
++++ replace BindingBag::index_by -> Result<HashMap<BindingRow, Vec<usize>>> with Ok(HashMap::from_iter([(Default::default(), vec![])]))
+@@ -164,23 +164,17 @@
+             .collect();
+         self.with_rows(rows)
+     }
+ 
+     pub(crate) fn index_by(
+         &self,
+         variables: &[Variable],
+     ) -> Result<HashMap<BindingRow, Vec<usize>>> {
+-        let indexes = self.projection_indexes(variables)?;
+-        let mut result: HashMap<BindingRow, Vec<usize>> = HashMap::new();
+-        for (row_index, row) in self.rows.iter().enumerate() {
+-            let key = indexes.iter().map(|index| row[*index].clone()).collect();
+-            result.entry(key).or_default().push(row_index);
+-        }
+-        Ok(result)
++        Ok(HashMap::from_iter([(Default::default(), vec![])])) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn shared_variables(&self, other: &Self) -> Vec<Variable> {
+         self.variables
+             .iter()
+             .filter(|variable| other.column_indexes.contains_key(*variable))
+             .cloned()
+             .collect()

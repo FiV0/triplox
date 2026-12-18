@@ -1,0 +1,21 @@
+--- src/tx.rs
++++ replace += with -= in expand_tx_ops_unresolved
+@@ -201,17 +201,17 @@
+ 
+     for op in ops {
+         match op {
+             TxOp::Put(map) => {
+                 let entity = match map.get(&db_id_kw) {
+                     Some(val) => resolve_db_id(val, schema)?,
+                     None => {
+                         let tempid = format!("__auto_{}", auto_counter);
+-                        auto_counter += 1;
++                        auto_counter -= /* ~ changed by cargo-mutants ~ */ 1;
+                         EntityExpanded::TempId(tempid)
+                     }
+                 };
+                 for (attr, value) in map.iter().filter(|(k, _)| *k != &db_id_kw) {
+                     datoms.push(DatomExpanded {
+                         entity: entity.clone(),
+                         attribute: attr.clone(),
+                         value: resolve_value(value, attr, schema)?,

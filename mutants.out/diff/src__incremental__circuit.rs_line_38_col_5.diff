@@ -1,0 +1,24 @@
+--- src/incremental/circuit.rs
++++ replace slot_matches -> bool with false
+@@ -30,20 +30,17 @@
+ pub(crate) type RowZSet = OrdZSet<EncodedRow>;
+ // Output row
+ type OutputRow = Vec<AggregateOutput>;
+ // Output row -> weight
+ type OutputZSet = OrdZSet<OutputRow>;
+ 
+ // Checks whether a pattern slot accepts the encoded triple value.
+ fn slot_matches(slot: &PatternSlot, value: &[u8]) -> bool {
+-    match slot {
+-        PatternSlot::Variable(_) => true,
+-        PatternSlot::Constant(constant) => constant.as_slice() == value,
+-    }
++    false /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // Converts one matching encoded triple into the row shape requested by a pattern.
+ fn pattern_row(pattern: &PatternPlan, triple: &EncodedTriple) -> Option<EncodedRow> {
+     if triple.attribute != pattern.attribute {
+         return None;
+     }
+     if !slot_matches(&pattern.entity, &triple.entity) {

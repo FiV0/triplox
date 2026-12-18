@@ -1,0 +1,31 @@
+--- src/kafka_log.rs
++++ replace message_to_record -> Result<Record> with Ok(Default::default())
+@@ -133,27 +133,17 @@
+         format!(
+             "Kafka timestamp {} out of range at offset {}",
+             timestamp_ms, offset
+         )
+     })
+ }
+ 
+ fn message_to_record(msg: &BorrowedMessage<'_>) -> Result<Record> {
+-    let offset = msg.offset();
+-    let system_time = timestamp_to_system_time(offset, msg.timestamp())?;
+-    let payload = msg.payload().unwrap_or_default().to_vec();
+-
+-    Ok(Record {
+-        tx_key: TxKey {
+-            tx_id: offset,
+-            system_time,
+-        },
+-        record: payload,
+-    })
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn delivery_to_tx_key(delivery: &Delivery) -> Result<TxKey> {
+     Ok(TxKey {
+         tx_id: delivery.offset,
+         system_time: timestamp_to_system_time(delivery.offset, delivery.timestamp)?,
+     })
+ }

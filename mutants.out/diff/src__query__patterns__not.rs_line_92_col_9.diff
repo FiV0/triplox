@@ -1,0 +1,21 @@
+--- src/query/patterns/not.rs
++++ replace <impl ExecPattern for NotPattern<D, M>>::variables -> &[Variable] with Vec::leak(Vec::new())
+@@ -84,17 +84,17 @@
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+-        &self.variables
++        Vec::leak(Vec::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn join(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         target_variables: &[Variable],
+     ) -> Result<BindingBag> {

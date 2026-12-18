@@ -1,0 +1,27 @@
+--- src/query/patterns/triple.rs
++++ replace TriplePattern<D, M>::attr_var_iterator -> Result<Box<dyn Index>> with Ok(Box::new(Default::default()))
+@@ -140,23 +140,17 @@
+                     Arc::clone(self.db.range_stats()),
+                 )?))
+             }
+         }
+     }
+ 
+     // serves to iterate AE/AV indexes
+     fn attr_var_iterator(&self, index_type: IndexType) -> Result<Box<dyn Index>> {
+-        ensure!(
+-            matches!(index_type, IndexType::AE | IndexType::AV),
+-            "Component iterator requires an AE or AV index"
+-        );
+-        let prefix = Bytes::from(self.base_prefix(index_type)?);
+-        let extractor: Extractor = Box::new(move |key| make_extractor(1, index_type)(key));
+-        self.create_iterator(prefix, index_type, extractor)
++        Ok(Box::new(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // serves to iterate AVE/AEV indexes
+     fn attr_var_pair_iterator(&self, index_type: IndexType) -> Result<Box<dyn Index>> {
+         ensure!(
+             matches!(index_type, IndexType::AEV | IndexType::AVE),
+             "Pair iterator requires an AEV or AVE index"
+         );

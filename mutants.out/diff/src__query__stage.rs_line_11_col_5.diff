@@ -1,0 +1,28 @@
+--- src/query/stage.rs
++++ replace ensure_unique -> Result<()> with Ok(())
+@@ -3,24 +3,17 @@
+ 
+ use anyhow::{ensure, Result};
+ use edn::query::Variable;
+ 
+ use super::binding_bag::BindingBag;
+ use super::exec_pattern::ExecPattern;
+ 
+ fn ensure_unique(label: &str, variables: &[Variable]) -> Result<()> {
+-    let mut seen = HashSet::with_capacity(variables.len());
+-    for variable in variables {
+-        ensure!(
+-            seen.insert(variable),
+-            "{label} variables must be unique: {variable}"
+-        );
+-    }
+-    Ok(())
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn ensure_proposer_positions(
+     added: &[Variable],
+     participant_count: usize,
+     proposer_positions: &[usize],
+ ) -> Result<()> {
+     for positions in proposer_positions.windows(2) {

@@ -1,0 +1,35 @@
+--- src/incremental/circuit/aggregates.rs
++++ replace DbspSum::from_encoded -> Self with Default::default()
+@@ -136,31 +136,17 @@
+ impl Default for DbspSum {
+     fn default() -> Self {
+         Self::Value(SumValue::default())
+     }
+ }
+ 
+ impl DbspSum {
+     fn from_encoded(value: &[u8]) -> Self {
+-        let Ok(value) = DataType::decode(value) else {
+-            return Self::Error(AggregateError::SumNonNumeric);
+-        };
+-        match NumericValue::from_aggregate(&value) {
+-            Ok(NumericValue::Long(value)) => Self::Value(SumValue {
+-                long: value as i128,
+-                ..SumValue::default()
+-            }),
+-            Ok(NumericValue::Double(value)) => Self::Value(SumValue {
+-                double: F64::new(value),
+-                non_long_count: 1,
+-                ..SumValue::default()
+-            }),
+-            Err(_) => Self::Error(AggregateError::SumNonNumeric),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn encode_result(&self) -> AggregateOutput {
+         let value = match self {
+             Self::Value(value) => value,
+             Self::Error(error) => return AggregateOutput::Error(error.clone()),
+         };
+         if value.non_long_count != 0 {

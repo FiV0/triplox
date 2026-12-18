@@ -1,0 +1,24 @@
+--- src/query/patterns/evaluation.rs
++++ replace update_bindings -> Result<()> with Ok(())
+@@ -17,20 +17,10 @@
+         .collect()
+ }
+ 
+ pub(super) fn update_bindings(
+     row: &BindingRow,
+     binding_positions: &[(Variable, usize)],
+     bindings: &mut HashMap<Variable, DataType>,
+ ) -> Result<()> {
+-    for (variable, column) in binding_positions {
+-        let value = DataType::decode(&row[*column])
+-            .with_context(|| format!("Failed to decode expression variable {variable}"))?;
+-        // Clone keys only for the first row; later rows overwrite decoded values.
+-        if let Some(binding) = bindings.get_mut(variable) {
+-            *binding = value;
+-        } else {
+-            bindings.insert(variable.clone(), value);
+-        }
+-    }
+-    Ok(())
++    Ok(()) /* ~ changed by cargo-mutants ~ */
+ }

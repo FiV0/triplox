@@ -1,0 +1,21 @@
+--- src/query/plan.rs
++++ delete ! in add_validation_stage
+@@ -550,17 +550,17 @@
+             && fully_bound(incoming_variables, &bound_set)
+         {
+             participants.push(ParticipantRef::Incoming);
+         }
+     }
+ 
+     participants.extend(descriptors.iter().filter_map(|descriptor| {
+         let participant = ParticipantRef::Pattern(descriptor.id);
+-        (!completed.contains(&participant) && fully_bound(&descriptor.variables, &bound_set))
++        ( /* ~ changed by cargo-mutants ~ */completed.contains(&participant) && fully_bound(&descriptor.variables, &bound_set))
+             .then_some(participant)
+     }));
+ 
+     if !participants.is_empty() {
+         completed.extend(participants.iter().copied());
+         stages.push(LogicalStage {
+             added: Vec::new(),
+             proposers: Vec::new(),

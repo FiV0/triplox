@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ delete field max_capacity from struct FoyerCacheOptions expression in default_range_stats_cache
+@@ -80,17 +80,17 @@
+             .with_block_cache(Some(Arc::new(block_cache)))
+             .with_meta_cache(Some(Arc::new(meta_cache)))
+             .build(),
+     )
+ }
+ 
+ pub fn default_range_stats_cache() -> Arc<dyn DbCache> {
+     let meta_cache = FoyerCache::new_with_opts(FoyerCacheOptions {
+-        max_capacity: DEFAULT_RANGE_STATS_CACHE_BYTES,
++         /* ~ changed by cargo-mutants ~ */
+         ..Default::default()
+     });
+     Arc::new(
+         SplitCache::new()
+             .with_meta_cache(Some(Arc::new(meta_cache)))
+             .build(),
+     )
+ }

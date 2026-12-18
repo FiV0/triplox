@@ -1,0 +1,21 @@
+--- src/clock.rs
++++ replace / with % in st_from_unix_epoch
+@@ -57,17 +57,17 @@
+ impl SystemTimeSource for FnMockClock {
+     fn now(&mut self) -> Instant {
+         (self.f)() // Call the stored closure
+     }
+ }
+ 
+ #[allow(unused, deprecated)]
+ pub fn st_from_unix_epoch(micros: u64) -> Instant {
+-    let seconds = micros / 1_000_000;
++    let seconds = micros % /* ~ changed by cargo-mutants ~ */ 1_000_000;
+     let nanoseconds = (micros % 1_000_000) * 1000;
+     Utc.timestamp(seconds as i64, nanoseconds as u32)
+ }
+ 
+ #[allow(unused)]
+ pub fn st_micros_since_unix_epoch(inst: Instant) -> u128 {
+     inst.timestamp_micros() as u128
+ }

@@ -1,0 +1,21 @@
+--- src/kafka_log.rs
++++ replace + with - in <impl TxLogReader for KafkaLog>::read_txs_after
+@@ -395,17 +395,17 @@
+ 
+     Ok(records)
+ }
+ 
+ impl TxLogReader for KafkaLog {
+     async fn read_txs_after(&self, after_tx_id: Option<TxId>, limit: u16) -> Result<Vec<Record>> {
+         let start_offset = match after_tx_id {
+             None => 0i64,
+-            Some(id) => id + 1,
++            Some(id) => id - /* ~ changed by cargo-mutants ~ */ 1,
+         };
+ 
+         let consumer_config = self.consumer_config.clone();
+         let topic = self.topic.clone();
+         let next_offset = self.next_offset.clone();
+ 
+         // BaseConsumer::poll blocks, so run the read off the async runtime.
+         tokio::task::spawn_blocking(move || {

@@ -1,0 +1,21 @@
+--- src/indexer.rs
++++ replace <= with > in TxWaiter::await_tx
+@@ -587,17 +587,17 @@
+     // await_tx answers if a transaction commited or aborted, ie the exact tx outcome.
+     // await_indexed answers "Are we there yet?" without knowing anything about the result.
+ 
+     /// Wait until `tx_key` has been indexed. Returns the indexed `TxKey` and status,
+     /// `Err` on abort or if the indexer shuts down.
+     pub async fn await_tx(mut self, tx_key: TxKey) -> Result<TxCompletion, Error> {
+         // Fast path: already indexed at subscription time; storage is the
+         // authoritative record of its outcome.
+-        if tx_key <= self.baseline {
++        if tx_key > /* ~ changed by cargo-mutants ~ */ self.baseline {
+             return self.completion_from_storage(tx_key).await;
+         }
+ 
+         loop {
+             match self.rx.recv().await {
+                 Ok(completion) => {
+                     match completion.tx_key.cmp(&tx_key) {
+                         std::cmp::Ordering::Less => continue,

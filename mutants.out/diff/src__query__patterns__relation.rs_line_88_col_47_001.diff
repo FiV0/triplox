@@ -1,0 +1,21 @@
+--- src/query/patterns/relation.rs
++++ replace - with / in RelationPattern::add_extensions
+@@ -80,17 +80,17 @@
+         extensions: &mut Vec<BindingRow>,
+     ) {
+         if depth == 0 {
+             extensions.push(values.clone());
+             return;
+         }
+         for (value, child) in node.children() {
+             values.push(value.clone());
+-            Self::add_extensions(child, depth - 1, values, extensions);
++            Self::add_extensions(child, depth / /* ~ changed by cargo-mutants ~ */ 1, values, extensions);
+             values.pop().expect("extension value was just pushed");
+         }
+     }
+ 
+     fn candidate_extensions(
+         &self,
+         input_row: &BindingRow,
+         prefix_indexes: &[usize],

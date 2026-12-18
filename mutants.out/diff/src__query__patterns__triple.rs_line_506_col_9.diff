@@ -1,0 +1,21 @@
+--- src/query/patterns/triple.rs
++++ replace <impl ExecPattern for TriplePattern<D, M>>::variables -> &[Variable] with Vec::leak(Vec::new())
+@@ -498,17 +498,17 @@
+     D: DbReadOps + Send + Sync + 'static,
+     M: DbMetadataOps + Send + Sync + 'static,
+ {
+     fn id(&self) -> PatternId {
+         self.id
+     }
+ 
+     fn variables(&self) -> &[Variable] {
+-        &self.variables
++        Vec::leak(Vec::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     // NOTE: planning never introduces more than one variable for a TriplePattern.
+     fn count(
+         &self,
+         input: &BindingBag,
+         added: &[Variable],
+         proposals: &mut [Proposal],

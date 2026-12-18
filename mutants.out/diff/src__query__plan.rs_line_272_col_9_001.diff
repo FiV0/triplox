@@ -1,0 +1,24 @@
+--- src/query/plan.rs
++++ replace DescriptorBuilder::where_clauses -> Result<Vec<Descriptor>> with Ok(vec![Default::default()])
+@@ -264,20 +264,17 @@
+             }
+             WhereClause::RuleExpr => {
+                 unreachable!("query validation rejects unsupported where clauses")
+             }
+         }
+     }
+ 
+     fn where_clauses(&mut self, clauses: &[WhereClause]) -> Result<Vec<Descriptor>> {
+-        clauses
+-            .iter()
+-            .map(|clause| self.where_clause(clause))
+-            .collect()
++        Ok(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ //////////////////////////////////
+ // Logical Plan
+ //////////////////////////////////
+ 
+ #[derive(Clone, Debug, PartialEq)]

@@ -1,0 +1,21 @@
+--- src/codec.rs
++++ replace ^ with | in encode_f32
+@@ -190,17 +190,17 @@
+ }
+ 
+ pub fn encode_f32(value: f32, buf: &mut Vec<u8>) {
+     let bits = value.to_bits();
+     let sign_mask: u32 = 0x8000_0000;
+     let sortable = if bits & sign_mask != 0 {
+         !bits
+     } else {
+-        bits ^ sign_mask
++        bits | /* ~ changed by cargo-mutants ~ */ sign_mask
+     };
+     buf.extend_from_slice(&sortable.to_be_bytes());
+ }
+ 
+ pub fn decode_f32(cursor: &mut &[u8]) -> Result<f32, DecodeError> {
+     if cursor.len() < 4 {
+         return Err("not enough bytes for f32".into());
+     }

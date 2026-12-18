@@ -1,0 +1,21 @@
+--- src/slate/mod.rs
++++ delete field checkpoint_lifetime from struct CompactorOptions expression in default_compactor_options
+@@ -40,17 +40,17 @@
+ const GC_INTERVAL: Duration = Duration::from_secs(5 * 60);
+ const GC_MIN_AGE: Duration = Duration::from_secs(5 * 60);
+ // A single SlateDB read (scan/get) overlapping a compaction must finish within
+ // this window, otherwise GC may delete the SSTs it still reads.
+ const COMPACTOR_CHECKPOINT_LIFETIME: Duration = Duration::from_secs(5 * 60);
+ 
+ fn default_compactor_options() -> CompactorOptions {
+     CompactorOptions {
+-        checkpoint_lifetime: COMPACTOR_CHECKPOINT_LIFETIME,
++         /* ~ changed by cargo-mutants ~ */
+         ..CompactorOptions::default()
+     }
+ }
+ 
+ fn default_garbage_collector_options() -> GarbageCollectorOptions {
+     let dir = GarbageCollectorDirectoryOptions {
+         interval: Some(GC_INTERVAL),
+         min_age: GC_MIN_AGE,

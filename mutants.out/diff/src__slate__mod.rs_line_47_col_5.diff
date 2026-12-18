@@ -1,0 +1,24 @@
+--- src/slate/mod.rs
++++ replace default_compactor_options -> CompactorOptions with Default::default()
+@@ -39,20 +39,17 @@
+ 
+ const GC_INTERVAL: Duration = Duration::from_secs(5 * 60);
+ const GC_MIN_AGE: Duration = Duration::from_secs(5 * 60);
+ // A single SlateDB read (scan/get) overlapping a compaction must finish within
+ // this window, otherwise GC may delete the SSTs it still reads.
+ const COMPACTOR_CHECKPOINT_LIFETIME: Duration = Duration::from_secs(5 * 60);
+ 
+ fn default_compactor_options() -> CompactorOptions {
+-    CompactorOptions {
+-        checkpoint_lifetime: COMPACTOR_CHECKPOINT_LIFETIME,
+-        ..CompactorOptions::default()
+-    }
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn default_garbage_collector_options() -> GarbageCollectorOptions {
+     let dir = GarbageCollectorDirectoryOptions {
+         interval: Some(GC_INTERVAL),
+         min_age: GC_MIN_AGE,
+         dry_run: false,
+     };
