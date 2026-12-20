@@ -38,7 +38,7 @@ static OBJECT_STORE_IO_RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 });
 
 const GC_INTERVAL: Duration = Duration::from_secs(5 * 60);
-const GC_MIN_AGE: Duration = Duration::from_secs(5 * 60);
+const GC_MIN_AGE: Duration = Duration::from_secs(60 * 60);
 // A single SlateDB read (scan/get) overlapping a compaction must finish within
 // this window, otherwise GC may delete the SSTs it still reads.
 const COMPACTOR_CHECKPOINT_LIFETIME: Duration = Duration::from_secs(5 * 60);
