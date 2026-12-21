@@ -35,7 +35,9 @@ mod writer_lease;
 
 pub mod config;
 pub mod node;
+pub mod reader_node;
 pub mod server;
 
 pub use node::{Database, IntoQuery, Node, QueryNode, SubmitNode, TransactionResult, TxKey, DB};
+pub use reader_node::ReaderNode;
 pub use triplox_client::{client, msgpack_codec, protocol, subscription, transaction};

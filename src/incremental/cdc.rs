@@ -20,11 +20,28 @@ use crate::incremental::{CdcBatch, EncodedTriple};
 use crate::indexer::{aev_key_to_parts, ave_key_to_parts};
 use crate::ops::{DataType, Datom, DatomOp};
 use crate::partition::extract_counter;
-use crate::schema::Schema;
+use crate::schema::{load_schema_from_eav, Schema};
 use crate::slate::cdc::{datoms_from_cdc_batch, CdcCursor, CdcStream};
 use crate::slate::DEFAULT_SCAN_OPTIONS;
 use crate::transaction::TxKey;
 use crate::write_pipeline::PublishedBasis;
+
+/// Source of `Schema` for CDC decoding on either a writer node or a stateless reader node.
+pub(crate) enum CdcSchemaSource {
+    Writer(watch::Receiver<PublishedBasis>),
+    Reader(Arc<slatedb::DbReader>),
+}
+
+impl CdcSchemaSource {
+    async fn current_schema(&self) -> Result<Arc<Schema>> {
+        match self {
+            CdcSchemaSource::Writer(published) => Ok(Arc::clone(&published.borrow().schema)),
+            CdcSchemaSource::Reader(reader) => {
+                Ok(Arc::new(load_schema_from_eav(reader.as_ref()).await?))
+            }
+        }
+    }
+}
 
 pub(crate) fn datoms_to_tuples<'a>(
     datoms: impl IntoIterator<Item = &'a Datom>,
@@ -96,7 +113,7 @@ fn batch_from_datoms(datoms: &[(i64, Datom)], schema: &Schema) -> Result<Batch> 
 pub(super) fn spawn_cdc_loop(
     object_path: String,
     object_store: Arc<dyn ObjectStore>,
-    published: watch::Receiver<PublishedBasis>,
+    schema_source: CdcSchemaSource,
     batches: mpsc::UnboundedSender<CdcBatch>,
     cancel: CancellationToken,
     poll_interval: Duration,
@@ -104,7 +121,7 @@ pub(super) fn spawn_cdc_loop(
     tokio::spawn(run_cdc_loop(
         object_path,
         object_store,
-        published,
+        schema_source,
         batches,
         cancel,
         poll_interval,
@@ -114,7 +131,7 @@ pub(super) fn spawn_cdc_loop(
 async fn run_cdc_loop(
     object_path: String,
     object_store: Arc<dyn ObjectStore>,
-    published: watch::Receiver<PublishedBasis>,
+    schema_source: CdcSchemaSource,
     batches: mpsc::UnboundedSender<CdcBatch>,
     cancel: CancellationToken,
     poll_interval: Duration,
@@ -128,7 +145,7 @@ async fn run_cdc_loop(
     );
 
     while let Some(batch) = stream.next_batch().await? {
-        let schema = Arc::clone(&published.borrow().schema);
+        let schema = schema_source.current_schema().await?;
         let datoms = datoms_from_cdc_batch(&batch.entries, &schema)?;
         if datoms.is_empty() {
             continue;
@@ -581,7 +598,7 @@ mod tests {
         let result = run_cdc_loop(
             slate.object_path,
             slate.object_store,
-            published.subscribe(),
+            CdcSchemaSource::Writer(published.subscribe()),
             batches,
             cancel,
             Duration::from_micros(250),
@@ -617,7 +634,7 @@ mod tests {
         let cdc = tokio::spawn(run_cdc_loop(
             slate.object_path,
             slate.object_store,
-            published.subscribe(),
+            CdcSchemaSource::Writer(published.subscribe()),
             batches,
             cancel.clone(),
             Duration::from_micros(250),

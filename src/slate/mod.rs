@@ -201,12 +201,34 @@ pub async fn in_memory_slate_with_write_runtime(
     open_slate_with_lease(path, object_store, settings, Some(write_runtime)).await
 }
 
+pub fn build_local_object_store(root_path: &Path) -> Result<Arc<dyn ObjectStore>, anyhow::Error> {
+    Ok(Arc::new(
+        LocalFileSystem::new_with_prefix(root_path)?.with_fsync(true),
+    ))
+}
+
+pub fn build_remote_object_store(
+    storage: &RemoteStorageConfig,
+) -> Result<Arc<dyn ObjectStore>, anyhow::Error> {
+    let s3 = AmazonS3Builder::new()
+        .with_endpoint(&storage.endpoint)
+        .with_bucket_name(&storage.bucket)
+        .with_access_key_id(&storage.access_key)
+        .with_secret_access_key(&storage.secret_key)
+        .with_region(&storage.region)
+        .with_allow_http(true) // TODO: make configurable for production use
+        .with_http_connector(SpawnedReqwestConnector::new(
+            OBJECT_STORE_IO_RUNTIME.handle().clone(),
+        ))
+        .build()?;
+    Ok(Arc::new(s3))
+}
+
 pub async fn local_slate(
     root_path: &Path,
     write_runtime: &Handle,
 ) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
-    let object_store: Arc<dyn ObjectStore> =
-        Arc::new(LocalFileSystem::new_with_prefix(root_path)?.with_fsync(true));
+    let object_store = build_local_object_store(root_path)?;
     let slate_path = "triplox".to_string();
     let settings = Settings {
         flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
@@ -221,19 +243,7 @@ pub async fn remote_slate(
     storage: &RemoteStorageConfig,
     write_runtime: &Handle,
 ) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
-    let s3 = AmazonS3Builder::new()
-        .with_endpoint(&storage.endpoint)
-        .with_bucket_name(&storage.bucket)
-        .with_access_key_id(&storage.access_key)
-        .with_secret_access_key(&storage.secret_key)
-        .with_region(&storage.region)
-        .with_allow_http(true) // TODO: make configurable for production use
-        .with_http_connector(SpawnedReqwestConnector::new(
-            OBJECT_STORE_IO_RUNTIME.handle().clone(),
-        ))
-        .build()?;
-
-    let object_store: Arc<dyn ObjectStore> = Arc::new(s3);
+    let object_store = build_remote_object_store(storage)?;
     let cache_path = storage.cache_path.join("cache");
     std::fs::create_dir_all(&cache_path)?;
     let settings = Settings {

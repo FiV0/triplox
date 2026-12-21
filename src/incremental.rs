@@ -16,7 +16,7 @@ use triplox_client::transaction::TxKey;
 
 use crate::config::IncrementalConfig;
 use crate::inc_query::{plan_query, IncrementalQueryPlan};
-use crate::incremental::cdc::{initial_scans, spawn_cdc_loop};
+use crate::incremental::cdc::{initial_scans, spawn_cdc_loop, CdcSchemaSource};
 use crate::incremental::circuit::QueryCircuit;
 use crate::ops::DataType;
 use crate::slate::SlateComponents;
@@ -228,7 +228,7 @@ impl IncrementalQueryService {
         service.cdc_task = Some(spawn_cdc_loop(
             slate.object_path.clone(),
             slate.object_store.clone(),
-            published,
+            CdcSchemaSource::Writer(published),
             batches,
             service.cdc_cancel.clone(),
             cdc_poll_interval,
