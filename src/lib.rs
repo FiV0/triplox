@@ -35,6 +35,7 @@ pub mod tx;
 mod union_find;
 pub mod upsert_resolution;
 mod util;
+mod writer_lease;
 
 pub mod config;
 pub mod node;
