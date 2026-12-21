@@ -1,7 +1,7 @@
 # Triplox Storage Encoding Specification
 
 **Version**: 0.1
-**Status**: Design
+**Status**: Implemented
 
 ---
 
@@ -70,7 +70,16 @@ A single error type for all decoding failures.
 
 All `DataType` values are self-describing: every encoded value is prefixed with a 1-byte type tag. This means decoding never requires schema knowledge — the tag tells the decoder what type follows.
 
-Structural fields with fixed schemas (e.g., entity IDs, attribute IDs) are **not** tagged — they use untagged encoding since the type is known from context.
+In index keys, entity IDs (`E`) use tagged `DataType::Long` encoding (1-byte `TAG_LONG` plus 8-byte descending `i64`, 9 bytes total). That format matches `Ref` values in the value position (`V`) so `E` and `V` unify at the byte level. Attribute IDs (`A`) and transaction entity IDs (`T`) use untagged 8-byte descending `i64` encoding (`encode_i64_bytes`). Index prefixes (1 byte) and operation flags (`op`, 1 byte) use untagged single bytes.
+
+```text
+EAV: [EAV:1][E:9 (TAG_LONG + i64)][A:8 (i64)][V:var (tagged)][T:8 (i64)][op:1]
+AVE: [AVE:1][A:8 (i64)][V:var (tagged)][E:9 (TAG_LONG + i64)][T:8 (i64)][op:1]
+AEV: [AEV:1][A:8 (i64)][E:9 (TAG_LONG + i64)][V:var (tagged)][T:8 (i64)][op:1]
+AE:  [AE:1][A:8 (i64)][E:9 (TAG_LONG + i64)]
+AV:  [AV:1][A:8 (i64)][V:var (tagged)]
+VAE: [VAE:1][V:var (tagged)][A:8 (i64)][E:9 (TAG_LONG + i64)][T:8 (i64)][op:1]
+```
 
 ### 2.6 Type Tag Values
 
@@ -97,7 +106,7 @@ Reuse the wire protocol tags from `design/PROTOCOL.md`:
 
 ## 3. Type Encodings
 
-All encodings guarantee: `memcmp(encode(a), encode(b))` equals `DataType::partial_compare(a, b)` for values of the same type.
+For values of the same type, `memcmp(encode(a), encode(b))` matches descending order for `i64`, `i128`, and `Instant`, and ascending order for all other scalar types.
 
 ### 3.1 Signed Integers: `i64`, `i128`
 
@@ -268,8 +277,9 @@ pub trait Decode: Sized {
 ### 4.2 Encoding Primitives
 
 ```rust
-// Signed integers — order-preserving (XOR sign bit + BE)
+// Signed integers (descending: XOR with MAX + big-endian)
 pub fn encode_i64(value: i64, buf: &mut Vec<u8>);
+pub fn encode_i64_bytes(value: i64) -> [u8; 8];
 pub fn decode_i64(cursor: &mut &[u8]) -> Result<i64, DecodeError>;
 
 pub fn encode_i128(value: i128, buf: &mut Vec<u8>);
