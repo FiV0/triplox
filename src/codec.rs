@@ -127,6 +127,9 @@ pub fn decode_i64(cursor: &mut &[u8]) -> Result<i64, DecodeError> {
     Ok(i64::from_be_bytes(bytes) ^ i64::MAX)
 }
 
+// Tagged ID helpers avoid Vec allocations from Encode and decode sequential
+// fields from a slice cursor, where Decode rejects trailing bytes.
+
 /// Encode an entity, attribute, or transaction ID as a 9-byte tagged DataType::Long.
 pub fn encode_entid_bytes(value: i64) -> [u8; ENTITY_LENGTH] {
     let mut bytes = [0u8; ENTITY_LENGTH];
