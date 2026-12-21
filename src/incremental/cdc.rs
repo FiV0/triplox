@@ -196,7 +196,7 @@ impl InitialScan {
 
     fn prefix(&self) -> Vec<u8> {
         let mut prefix = vec![self.index()];
-        codec::encode_i64(self.attribute, &mut prefix);
+        codec::encode_entid(self.attribute, &mut prefix);
         if let Some(entity) = &self.entity {
             prefix.extend_from_slice(entity);
         }
@@ -483,7 +483,7 @@ mod tests {
     fn initial_scans_pick_index_prefixes() {
         fn prefix(index: u8, attribute: i64, parts: &[DataType]) -> Vec<u8> {
             let mut prefix = vec![index];
-            codec::encode_i64(attribute, &mut prefix);
+            codec::encode_entid(attribute, &mut prefix);
             for part in parts {
                 prefix.extend(part.encode());
             }

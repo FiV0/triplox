@@ -70,15 +70,15 @@ A single error type for all decoding failures.
 
 All `DataType` values are self-describing: every encoded value is prefixed with a 1-byte type tag. This means decoding never requires schema knowledge — the tag tells the decoder what type follows.
 
-In index keys, entity IDs (`E`) use tagged `DataType::Long` encoding (1-byte `TAG_LONG` plus 8-byte descending `i64`, 9 bytes total). That format matches `Ref` values in the value position (`V`) so `E` and `V` unify at the byte level. Attribute IDs (`A`) and transaction entity IDs (`T`) use untagged 8-byte descending `i64` encoding (`encode_i64_bytes`). Index prefixes (1 byte) and operation flags (`op`, 1 byte) use untagged single bytes.
+In index keys, `E`, `A`, and `T` all use tagged `DataType::Long` encoding (1-byte `TAG_LONG` plus 8-byte descending `i64`, 9 bytes via `encode_entid_bytes`). That format matches `Ref` values in the value position (`V`) so `E`, `A`, `V`, and `T` unify at the byte level. Index prefixes (1 byte) and operation flags (`op`, 1 byte) use untagged single bytes.
 
 ```text
-EAV: [EAV:1][E:9 (TAG_LONG + i64)][A:8 (i64)][V:var (tagged)][T:8 (i64)][op:1]
-AVE: [AVE:1][A:8 (i64)][V:var (tagged)][E:9 (TAG_LONG + i64)][T:8 (i64)][op:1]
-AEV: [AEV:1][A:8 (i64)][E:9 (TAG_LONG + i64)][V:var (tagged)][T:8 (i64)][op:1]
-AE:  [AE:1][A:8 (i64)][E:9 (TAG_LONG + i64)]
-AV:  [AV:1][A:8 (i64)][V:var (tagged)]
-VAE: [VAE:1][V:var (tagged)][A:8 (i64)][E:9 (TAG_LONG + i64)][T:8 (i64)][op:1]
+EAV: [EAV:1][E:9 (TAG_LONG + i64)][A:9 (TAG_LONG + i64)][V:var (tagged)][T:9 (TAG_LONG + i64)][op:1]
+AVE: [AVE:1][A:9 (TAG_LONG + i64)][V:var (tagged)][E:9 (TAG_LONG + i64)][T:9 (TAG_LONG + i64)][op:1]
+AEV: [AEV:1][A:9 (TAG_LONG + i64)][E:9 (TAG_LONG + i64)][V:var (tagged)][T:9 (TAG_LONG + i64)][op:1]
+AE:  [AE:1][A:9 (TAG_LONG + i64)][E:9 (TAG_LONG + i64)]
+AV:  [AV:1][A:9 (TAG_LONG + i64)][V:var (tagged)]
+VAE: [VAE:1][V:var (tagged)][A:9 (TAG_LONG + i64)][E:9 (TAG_LONG + i64)][T:9 (TAG_LONG + i64)][op:1]
 ```
 
 ### 2.6 Type Tag Values
@@ -281,6 +281,11 @@ pub trait Decode: Sized {
 pub fn encode_i64(value: i64, buf: &mut Vec<u8>);
 pub fn encode_i64_bytes(value: i64) -> [u8; 8];
 pub fn decode_i64(cursor: &mut &[u8]) -> Result<i64, DecodeError>;
+
+// Tagged entity, attribute, and transaction IDs (9 bytes: TAG_LONG + descending i64)
+pub fn encode_entid(value: i64, buf: &mut Vec<u8>);
+pub fn encode_entid_bytes(value: i64) -> [u8; 9];
+pub fn decode_entid(cursor: &mut &[u8]) -> Result<i64, DecodeError>;
 
 pub fn encode_i128(value: i128, buf: &mut Vec<u8>);
 pub fn decode_i128(cursor: &mut &[u8]) -> Result<i128, DecodeError>;

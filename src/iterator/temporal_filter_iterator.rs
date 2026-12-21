@@ -14,8 +14,8 @@ use super::slate_iterator::{Extractor, Index};
 
 /// An iterator that wraps a SlateDB prefix scan and resolves temporal versions.
 ///
-/// Keys are expected to have the layout: `[prefix...][data...][T:8][op:1]`
-/// where T is a descending-encoded tx_eid (newest first in sort order).
+/// Keys are expected to have the layout: `[prefix...][data...][T:9][op:1]`
+/// where T is a tagged descending-encoded tx_eid (newest first in sort order).
 ///
 /// For each distinct logical key (everything except T and op), emits only the
 /// most recent version whose tx_eid <= `as_of`.
@@ -31,7 +31,7 @@ where
     prefix: Bytes,
     handle: Handle,
     extractor: Extractor,
-    as_of_encoded: [u8; 8],
+    as_of_encoded: [u8; codec::TX_EID_LENGTH],
     range_stats: Arc<slatedb_estimates::RangeStats<M>>,
 }
 
@@ -57,7 +57,7 @@ where
         D: DbReadOps + Send + Sync,
     {
         let prefix_bytes = Bytes::from(prefix.to_vec());
-        let as_of_encoded = codec::encode_i64_bytes(as_of);
+        let as_of_encoded = codec::encode_entid_bytes(as_of);
         let iterator =
             handle.block_on(slate.scan_prefix_with_options(prefix, .., &DEFAULT_SCAN_OPTIONS))?;
 
@@ -206,7 +206,7 @@ mod tests {
     fn make_key(prefix: &[u8], data: &[u8], tx_eid: i64, op: u8) -> Vec<u8> {
         let mut key = prefix.to_vec();
         key.extend_from_slice(data);
-        key.extend_from_slice(&codec::encode_i64_bytes(tx_eid));
+        key.extend_from_slice(&codec::encode_entid_bytes(tx_eid));
         key.push(op);
         key
     }
@@ -217,7 +217,7 @@ mod tests {
 
     fn attribute_prefix(index: u8, attribute: i64) -> Vec<u8> {
         let mut prefix = vec![index];
-        prefix.extend_from_slice(&codec::encode_i64_bytes(attribute));
+        prefix.extend_from_slice(&codec::encode_entid_bytes(attribute));
         prefix
     }
 
@@ -225,7 +225,7 @@ mod tests {
         let mut key = prefix.to_vec();
         key.extend_from_slice(first);
         key.extend_from_slice(second);
-        key.extend_from_slice(&codec::encode_i64_bytes(tx_eid));
+        key.extend_from_slice(&codec::encode_entid_bytes(tx_eid));
         key.push(op);
         key
     }

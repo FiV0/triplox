@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 use edn::kw;
 
 use crate::codec::{
-    self, decode_datatype, decode_i64, encode_datatype, encode_i64, encode_i64_bytes, Encode,
+    self, decode_datatype, decode_entid, encode_datatype, encode_entid_bytes, Encode,
 };
 use crate::iterator::slate_key_iterator::SlateKeyIterator;
 use crate::log::{Record, Subscriber};
@@ -56,22 +56,16 @@ pub(crate) fn write_index_entries(
     schema: &Schema,
     tx_eid: i64,
 ) -> Result<(), Error> {
-    let tx_eid_bytes = encode_i64_bytes(tx_eid);
+    let tx_eid_bytes = encode_entid_bytes(tx_eid);
     let mut key_buf: Vec<u8> = Vec::with_capacity(64);
     let mut value_buf: Vec<u8> = Vec::with_capacity(32);
-    // DataType::Long encodes as 1 type-tag byte + 8 big-endian bytes.
-    let mut entity_buf: Vec<u8> = Vec::with_capacity(9);
 
     for datom in datoms {
         let (attribute_id, attribute) = schema
             .get_attribute(&datom.attribute)
             .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
-        let attr_bytes = encode_i64_bytes(attribute_id);
-        // Entity IDs use value-position encoding (DataType::Long) so they can
-        // share the value slot in EAV/AVE/AEV keys.
-        entity_buf.clear();
-        encode_datatype(&DataType::Long(datom.entity), &mut entity_buf);
-        let entity_bytes = entity_buf.as_slice();
+        let attr_bytes = encode_entid_bytes(attribute_id);
+        let entity_bytes = encode_entid_bytes(datom.entity);
 
         value_buf.clear();
         encode_datatype(&datom.value, &mut value_buf);
@@ -85,7 +79,7 @@ pub(crate) fn write_index_entries(
         // EAV
         key_buf.clear();
         key_buf.push(codec::EAV);
-        key_buf.extend_from_slice(entity_bytes);
+        key_buf.extend_from_slice(&entity_bytes);
         key_buf.extend_from_slice(&attr_bytes);
         key_buf.extend_from_slice(value);
         key_buf.extend_from_slice(&tx_eid_bytes);
@@ -97,7 +91,7 @@ pub(crate) fn write_index_entries(
         key_buf.push(codec::AVE);
         key_buf.extend_from_slice(&attr_bytes);
         key_buf.extend_from_slice(value);
-        key_buf.extend_from_slice(entity_bytes);
+        key_buf.extend_from_slice(&entity_bytes);
         key_buf.extend_from_slice(&tx_eid_bytes);
         key_buf.push(op_byte);
         batch.put(&key_buf, b"");
@@ -106,7 +100,7 @@ pub(crate) fn write_index_entries(
         key_buf.clear();
         key_buf.push(codec::AEV);
         key_buf.extend_from_slice(&attr_bytes);
-        key_buf.extend_from_slice(entity_bytes);
+        key_buf.extend_from_slice(&entity_bytes);
         key_buf.extend_from_slice(value);
         key_buf.extend_from_slice(&tx_eid_bytes);
         key_buf.push(op_byte);
@@ -119,7 +113,7 @@ pub(crate) fn write_index_entries(
             key_buf.push(codec::VAE);
             key_buf.extend_from_slice(value);
             key_buf.extend_from_slice(&attr_bytes);
-            key_buf.extend_from_slice(entity_bytes);
+            key_buf.extend_from_slice(&entity_bytes);
             key_buf.extend_from_slice(&tx_eid_bytes);
             key_buf.push(op_byte);
             batch.put(&key_buf, b"");
@@ -131,7 +125,7 @@ pub(crate) fn write_index_entries(
             key_buf.clear();
             key_buf.push(codec::AE);
             key_buf.extend_from_slice(&attr_bytes);
-            key_buf.extend_from_slice(entity_bytes);
+            key_buf.extend_from_slice(&entity_bytes);
             batch.put(&key_buf, b"");
 
             key_buf.clear();
@@ -403,8 +397,8 @@ impl Indexer {
                 continue;
             }
 
-            let entity_id_bytes = DataType::Long(datom.entity).encode();
-            let attr_id_bytes = encode_i64_bytes(attribute_id);
+            let entity_id_bytes = encode_entid_bytes(datom.entity);
+            let attr_id_bytes = encode_entid_bytes(attribute_id);
             let eav_prefix = concat_bytes(&[&[codec::EAV], &entity_id_bytes, &attr_id_bytes]);
             eav_prefixes.insert(eav_prefix, (datom.entity, attribute_id));
         }
@@ -707,7 +701,7 @@ fn strip_temporal_key<'a>(
     }
     let data = &key[1..key.len() - codec::TX_EID_OP_SUFFIX];
     let mut cursor = &key[key.len() - codec::TX_EID_OP_SUFFIX..key.len() - codec::OP_LENGTH];
-    let tx_eid = decode_i64(&mut cursor)?;
+    let tx_eid = decode_entid(&mut cursor)?;
     let op = key[key.len() - 1];
     Ok((data, tx_eid, op))
 }
@@ -731,7 +725,7 @@ pub fn eav_key_to_parts(key: Bytes) -> Result<(DataType, i64, DataType, i64, u8)
     let (data, tx_eid, op) = strip_temporal_key(key.as_ref(), codec::EAV, "EAV")?;
     let mut cursor = data;
     let entity_id = decode_datatype(&mut cursor)?;
-    let attribute = decode_i64(&mut cursor)?;
+    let attribute = decode_entid(&mut cursor)?;
     let value = decode_datatype(&mut cursor)?;
     Ok((entity_id, attribute, value, tx_eid, op))
 }
@@ -739,7 +733,7 @@ pub fn eav_key_to_parts(key: Bytes) -> Result<(DataType, i64, DataType, i64, u8)
 pub fn ave_key_to_parts(key: Bytes) -> Result<(i64, DataType, DataType, i64, u8), Error> {
     let (data, tx_eid, op) = strip_temporal_key(key.as_ref(), codec::AVE, "AVE")?;
     let mut cursor = data;
-    let attribute = decode_i64(&mut cursor)?;
+    let attribute = decode_entid(&mut cursor)?;
     let value = decode_datatype(&mut cursor)?;
     let entity_id = decode_datatype(&mut cursor)?;
     Ok((attribute, value, entity_id, tx_eid, op))
@@ -748,7 +742,7 @@ pub fn ave_key_to_parts(key: Bytes) -> Result<(i64, DataType, DataType, i64, u8)
 pub fn aev_key_to_parts(key: Bytes) -> Result<(i64, DataType, DataType, i64, u8), Error> {
     let (data, tx_eid, op) = strip_temporal_key(key.as_ref(), codec::AEV, "AEV")?;
     let mut cursor = data;
-    let attribute = decode_i64(&mut cursor)?;
+    let attribute = decode_entid(&mut cursor)?;
     let entity_id = decode_datatype(&mut cursor)?;
     let value = decode_datatype(&mut cursor)?;
     Ok((attribute, entity_id, value, tx_eid, op))
@@ -758,7 +752,7 @@ pub fn vae_key_to_parts(key: Bytes) -> Result<(DataType, i64, DataType, i64, u8)
     let (data, tx_eid, op) = strip_temporal_key(key.as_ref(), codec::VAE, "VAE")?;
     let mut cursor = data;
     let value = decode_datatype(&mut cursor)?;
-    let attribute = decode_i64(&mut cursor)?;
+    let attribute = decode_entid(&mut cursor)?;
     let entity_id = decode_datatype(&mut cursor)?;
     Ok((value, attribute, entity_id, tx_eid, op))
 }
@@ -766,7 +760,7 @@ pub fn vae_key_to_parts(key: Bytes) -> Result<(DataType, i64, DataType, i64, u8)
 pub fn ae_key_to_parts(key: Bytes) -> Result<(i64, DataType), Error> {
     let data = strip_atemporal_key(key.as_ref(), codec::AE, "AE")?;
     let mut cursor = data;
-    let attribute = decode_i64(&mut cursor)?;
+    let attribute = decode_entid(&mut cursor)?;
     let entity_id = decode_datatype(&mut cursor)?;
     Ok((attribute, entity_id))
 }
@@ -774,7 +768,7 @@ pub fn ae_key_to_parts(key: Bytes) -> Result<(i64, DataType), Error> {
 pub fn av_key_to_parts(key: Bytes) -> Result<(i64, DataType), Error> {
     let data = strip_atemporal_key(key.as_ref(), codec::AV, "AV")?;
     let mut cursor = data;
-    let attribute = decode_i64(&mut cursor)?;
+    let attribute = decode_entid(&mut cursor)?;
     let value = decode_datatype(&mut cursor)?;
     Ok((attribute, value))
 }
@@ -1495,8 +1489,8 @@ mod tests {
         assert!(bob_add, "Expected ADD for bob");
 
         // Verify AE entry exists
-        let attr_bytes = encode_i64_bytes(name_id);
-        let entity_bytes = DataType::Long(entity_id).encode();
+        let attr_bytes = encode_entid_bytes(name_id);
+        let entity_bytes = encode_entid_bytes(entity_id);
         let ae_key = concat_bytes(&[&[codec::AE], &attr_bytes, &entity_bytes]);
         let ae_val = slate.get(&ae_key).await?.expect("AE entry should exist");
         assert!(ae_val.is_empty(), "AE should store empty bytes");

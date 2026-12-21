@@ -24,11 +24,11 @@ pub const INDEX_VERSION: u8 = 1;
 
 // TODO use these throughout the codebase
 pub const CODEC_LENGTH: usize = 1;
-// Entity IDs are encoded as DataType::Long (1-byte type tag + 8-byte order-preserving i64).
+// Entity, attribute, and transaction IDs encode as DataType::Long (1-byte tag + 8-byte i64).
 pub const ENTITY_LENGTH: usize = 9;
-pub const ATTRIBUTE_LENGTH: usize = 8;
+pub const ATTRIBUTE_LENGTH: usize = 9;
 pub const OP_LENGTH: usize = 1;
-pub const TX_EID_LENGTH: usize = 8;
+pub const TX_EID_LENGTH: usize = 9;
 
 pub const EAV: u8 = 0;
 pub const AVE: u8 = 1;
@@ -43,7 +43,7 @@ pub const META_INDEX: u8 = 129;
 pub const ADD: u8 = 0;
 pub const RETRACT: u8 = 1;
 
-/// Suffix length: tx_eid (8 bytes) + op (1 byte), used for end-of-key extraction.
+/// Suffix length: tx_eid (9 bytes) + op (1 byte), used for end-of-key extraction.
 pub const TX_EID_OP_SUFFIX: usize = TX_EID_LENGTH + OP_LENGTH;
 
 /// Exclusive upper bounds for covering indexes scans
@@ -125,6 +125,39 @@ pub fn decode_i64(cursor: &mut &[u8]) -> Result<i64, DecodeError> {
     let bytes: [u8; 8] = cursor[..8].try_into().unwrap();
     *cursor = &cursor[8..];
     Ok(i64::from_be_bytes(bytes) ^ i64::MAX)
+}
+
+// Tagged ID helpers avoid Vec allocations from Encode and decode sequential
+// fields from a slice cursor, where Decode rejects trailing bytes.
+
+/// Encode an entity, attribute, or transaction ID as a 9-byte tagged DataType::Long.
+pub fn encode_entid_bytes(value: i64) -> [u8; ENTITY_LENGTH] {
+    let mut bytes = [0u8; ENTITY_LENGTH];
+    bytes[0] = TAG_LONG;
+    bytes[1..].copy_from_slice(&encode_i64_bytes(value));
+    bytes
+}
+
+/// Append a 9-byte tagged entity, attribute, or transaction ID to buf.
+pub fn encode_entid(value: i64, buf: &mut Vec<u8>) {
+    buf.extend_from_slice(&encode_entid_bytes(value));
+}
+
+/// Decode a 9-byte tagged entity, attribute, or transaction ID from cursor.
+pub fn decode_entid(cursor: &mut &[u8]) -> Result<i64, DecodeError> {
+    if cursor.is_empty() {
+        return Err("unexpected end of input: expected TAG_LONG for entity ID".into());
+    }
+    let tag = cursor[0];
+    if tag != TAG_LONG {
+        return Err(format!(
+            "expected TAG_LONG (0x{:02x}) for entity ID, got 0x{:02x}",
+            TAG_LONG, tag
+        )
+        .into());
+    }
+    *cursor = &cursor[1..];
+    decode_i64(cursor)
 }
 
 pub fn encode_i128(value: i128, buf: &mut Vec<u8>) {
@@ -612,6 +645,26 @@ mod tests {
             assert_eq!(decode_i64(&mut cursor).unwrap(), v);
             assert!(cursor.is_empty());
         }
+    }
+
+    #[test]
+    fn roundtrip_entid_matches_datatype_long() {
+        for &v in &[i64::MIN, -1, 0, 1, 42, i64::MAX] {
+            let bytes = encode_entid_bytes(v);
+            assert_eq!(bytes.as_slice(), DataType::Long(v).encode().as_slice());
+
+            let mut buf = Vec::new();
+            encode_entid(v, &mut buf);
+            assert_eq!(buf.as_slice(), bytes.as_slice());
+
+            let mut cursor = buf.as_slice();
+            assert_eq!(decode_entid(&mut cursor).unwrap(), v);
+            assert!(cursor.is_empty());
+        }
+
+        let wrong_tag = DataType::String("not an entid".into()).encode();
+        let mut cursor = wrong_tag.as_slice();
+        assert!(decode_entid(&mut cursor).is_err());
     }
 
     #[test]

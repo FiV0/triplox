@@ -6,7 +6,7 @@ use edn::kw;
 use edn::symbols::Keyword;
 use slatedb::DbReadOps;
 
-use crate::codec::{self, encode_datatype, encode_i64_bytes, Encode};
+use crate::codec::{self, encode_datatype, encode_entid_bytes, Encode};
 use crate::indexer::{
     ave_key_to_parts, eav_key_to_parts, vae_key_to_parts, TxCompletion, TxOutcome,
 };
@@ -255,7 +255,7 @@ fn expand_tx_ops_unresolved(
 fn unique_vae_prefix(attr_eid: i64, value: &DataType) -> Vec<u8> {
     let mut value_bytes = Vec::new();
     encode_datatype(value, &mut value_bytes);
-    let attr_bytes = encode_i64_bytes(attr_eid);
+    let attr_bytes = encode_entid_bytes(attr_eid);
     concat_bytes(&[&[codec::VAE], &value_bytes, &attr_bytes])
 }
 
@@ -625,7 +625,7 @@ where
     encode_datatype(&DataType::Long(tx_key.tx_id), &mut value_buf);
     let ave_prefix = concat_bytes(&[
         &[codec::AVE],
-        &encode_i64_bytes(crate::schema::DB_TX_ID),
+        &encode_entid_bytes(crate::schema::DB_TX_ID),
         &value_buf,
     ]);
     let mut iter = sdb
@@ -728,8 +728,8 @@ mod tests {
         op: u8,
     ) -> Vec<u8> {
         let mut key = unique_vae_prefix(attr_eid, value);
-        key.extend_from_slice(&DataType::Long(entity).encode());
-        key.extend_from_slice(&codec::encode_i64_bytes(tx_eid));
+        key.extend_from_slice(&encode_entid_bytes(entity));
+        key.extend_from_slice(&encode_entid_bytes(tx_eid));
         key.push(op);
         key
     }
@@ -743,10 +743,10 @@ mod tests {
     ) -> Vec<u8> {
         concat_bytes(&[
             &[codec::EAV],
-            &DataType::Long(entity).encode(),
-            &encode_i64_bytes(attribute),
+            &encode_entid_bytes(entity),
+            &encode_entid_bytes(attribute),
             &value.encode(),
-            &encode_i64_bytes(tx_eid),
+            &encode_entid_bytes(tx_eid),
             &[op],
         ])
     }
