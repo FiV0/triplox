@@ -85,7 +85,7 @@ where
 
     fn base_prefix(&self, index_type: IndexType) -> Result<Vec<u8>> {
         let mut prefix = vec![codec::index_type_to_prefix(index_type)?];
-        codec::encode_i64(self.attribute, &mut prefix);
+        codec::encode_entid(self.attribute, &mut prefix);
         Ok(prefix)
     }
 
@@ -639,10 +639,10 @@ mod tests {
         op: u8,
     ) -> Result<()> {
         let tx_eid = tx_eid_from_tx_id(tx_id);
-        let entity = DataType::Long(entity).encode();
+        let entity = codec::encode_entid_bytes(entity);
         let value = value.encode();
-        let attribute = codec::encode_i64_bytes(attribute);
-        let tx_eid = codec::encode_i64_bytes(tx_eid);
+        let attribute = codec::encode_entid_bytes(attribute);
+        let tx_eid = codec::encode_entid_bytes(tx_eid);
 
         let mut aev = vec![codec::AEV];
         aev.extend_from_slice(&attribute);
@@ -858,7 +858,7 @@ mod tests {
 
         let entity_1 = encoded(DataType::Long(1));
         let mut prefix = vec![codec::AEV];
-        prefix.extend_from_slice(&codec::encode_i64_bytes(NAME));
+        prefix.extend_from_slice(&codec::encode_entid_bytes(NAME));
         prefix.extend_from_slice(&entity_1);
         let expected = usize::try_from(
             runtime.block_on(

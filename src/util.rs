@@ -257,3 +257,59 @@ pub fn next_prefix(prefix: &[u8]) -> Option<Vec<u8>> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codec::{self, Encode};
+    use crate::ops::DataType;
+
+    #[test]
+    fn extractors_slice_tagged_entity_attribute_and_value_across_all_indices() {
+        let e = codec::encode_entid_bytes(10);
+        let a = codec::encode_entid_bytes(20);
+        let v = DataType::String("alice".into()).encode();
+        let t = codec::encode_entid_bytes(30);
+        let op = [codec::ADD];
+
+        let eav = concat_bytes(&[&[codec::EAV], &e, &a, &v, &t, &op]);
+        assert_eq!(extract_value(eav.as_slice(), 0, IndexType::EAV), &e);
+        assert_eq!(extract_value(eav.as_slice(), 1, IndexType::EAV), &a);
+        assert_eq!(
+            extract_value(eav.as_slice(), 2, IndexType::EAV),
+            v.as_slice()
+        );
+
+        let ave = concat_bytes(&[&[codec::AVE], &a, &v, &e, &t, &op]);
+        assert_eq!(extract_value(ave.as_slice(), 0, IndexType::AVE), &a);
+        assert_eq!(
+            extract_value(ave.as_slice(), 1, IndexType::AVE),
+            v.as_slice()
+        );
+        assert_eq!(extract_value(ave.as_slice(), 2, IndexType::AVE), &e);
+
+        let aev = concat_bytes(&[&[codec::AEV], &a, &e, &v, &t, &op]);
+        assert_eq!(extract_value(aev.as_slice(), 0, IndexType::AEV), &a);
+        assert_eq!(extract_value(aev.as_slice(), 1, IndexType::AEV), &e);
+        assert_eq!(
+            extract_value(aev.as_slice(), 2, IndexType::AEV),
+            v.as_slice()
+        );
+
+        let vae = concat_bytes(&[&[codec::VAE], &v, &a, &e, &t, &op]);
+        assert_eq!(
+            extract_value(vae.as_slice(), 0, IndexType::VAE),
+            v.as_slice()
+        );
+        assert_eq!(extract_value(vae.as_slice(), 1, IndexType::VAE), &a);
+        assert_eq!(extract_value(vae.as_slice(), 2, IndexType::VAE), &e);
+
+        let ae = concat_bytes(&[&[codec::AE], &a, &e]);
+        assert_eq!(extract_value(ae.as_slice(), 0, IndexType::AE), &a);
+        assert_eq!(extract_value(ae.as_slice(), 1, IndexType::AE), &e);
+
+        let av = concat_bytes(&[&[codec::AV], &a, &v]);
+        assert_eq!(extract_value(av.as_slice(), 0, IndexType::AV), &a);
+        assert_eq!(extract_value(av.as_slice(), 1, IndexType::AV), v.as_slice());
+    }
+}
