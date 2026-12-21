@@ -1,18 +1,17 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, LazyLock};
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 
-use anyhow::{Error, Result};
+use anyhow::{bail, Error, Result};
 use edn::kw;
 use edn::symbols::Keyword;
-use tokio::runtime::Handle;
-use triplox_client::transaction::TxKey;
+use slatedb::DbReadOps;
 
-use crate::clock::st_from_unix_epoch;
-use crate::db_value::DB;
+use crate::codec;
+use crate::indexer::eav_key_to_parts;
 use crate::ops::{DataType, Datom, DatomOp, Entid, EntityRef, TxOp};
-use crate::partition::COUNTER_MASK;
-use crate::query::execute_query;
-use edn::query::ParsedQuery;
+use crate::partition::{partition_entity_prefix, DB_PARTITION};
+use crate::slate::DEFAULT_SCAN_OPTIONS;
+use crate::util::concat_bytes;
 
 // --- Reserved entity IDs ---
 // Used as explicit db/id values in bootstrap_schema_tx().
@@ -153,12 +152,6 @@ static V1_ATTRIBUTES: LazyLock<Vec<(Keyword, Keyword, Keyword, Option<Keyword>)>
             ),
         ]
     });
-
-/// Synthetic maximum basis used while reconstructing the schema at startup.
-static SCHEMA_LOAD_TX_KEY: LazyLock<TxKey> = LazyLock::new(|| TxKey {
-    tx_id: COUNTER_MASK,
-    system_time: st_from_unix_epoch(0),
-});
 
 // --- Schema types ---
 
@@ -831,112 +824,103 @@ pub fn bootstrap_schema_tx() -> Vec<TxOp> {
     ops
 }
 
-/// Load the Schema from indices by querying with the Datalog engine.
-/// Runs three sequential queries inside a single blocking task:
-/// 1. All entities with db/ident → populates ident_map/entid_map
-/// 2. Entities with db/ident + db/valueType + db/cardinality → populates attribute_map
-/// 3. Entities with db/unique → enriches attribute_map with uniqueness
-///
-/// TODO: The three queries could be merged into a single query that fetches all
-/// db/ident entities with optional db/valueType, db/cardinality, and db/unique.
-/// Queries 2 and 3 re-fetch values already retrieved in query 1. This is only run
-/// at startup so the inefficiency is minor, but a single-pass approach would be
-/// cleaner. Could likely be done with an `optional` clause.
-pub(crate) async fn load_schema_from_indices(slate: &crate::slate::SlateComponents) -> Schema {
-    // Build attribute map from bootstrap constants — sufficient to query schema entities
-    let mut bootstrap_ident_map: IdentMap = HashMap::new();
-    bootstrap_ident_map.insert(kw!(:db/ident), DB_IDENT);
-    bootstrap_ident_map.insert(kw!(:db/valueType), DB_VALUE_TYPE);
-    bootstrap_ident_map.insert(kw!(:db/cardinality), DB_CARDINALITY);
-    bootstrap_ident_map.insert(kw!(:db/unique), DB_UNIQUE);
-    let db = Arc::new(DB::new(
-        Arc::clone(&slate.db),
-        bootstrap_ident_map,
-        Handle::current(),
-        *SCHEMA_LOAD_TX_KEY,
-        Arc::clone(&slate.range_stats),
-    ));
+/// Load the current Schema by scanning `DB_PARTITION` in the EAV index.
+pub(crate) async fn load_schema_from_eav<D>(sdb: &D) -> Result<Schema>
+where
+    D: DbReadOps + Sync,
+{
+    load_schema_from_eav_as_of(sdb, None).await
+}
 
-    let ident_query: ParsedQuery = "[:find ?e ?ident :where [?e :db/ident ?ident]]"
-        .parse()
-        .expect("Ident query parse failed");
-    let attr_query: ParsedQuery = "[:find ?e ?ident ?vt ?card :where [?e :db/ident ?ident] [?e :db/valueType ?vt] [?e :db/cardinality ?card]]"
-        .parse()
-        .expect("Attribute query parse failed");
-    let unique_query: ParsedQuery = "[:find ?e ?unique :where [?e :db/unique ?unique]]"
-        .parse()
-        .expect("Unique query parse failed");
-
-    // Run all three queries in a single blocking task.
-    let (ident_results, attr_results, unique_results) = tokio::task::spawn_blocking(move || {
-        let idents = execute_query(&ident_query, &[], Arc::clone(&db))?;
-        let attrs = execute_query(&attr_query, &[], Arc::clone(&db))?;
-        let uniques = execute_query(&unique_query, &[], db)?;
-        Ok::<_, anyhow::Error>((idents, attrs, uniques))
-    })
-    .await
-    .expect("Schema-load task failed")
-    .expect("Schema-load query failed");
+/// Load the Schema as of `as_of_tx_eid` (or latest when `None`) with one EAV prefix scan.
+pub(crate) async fn load_schema_from_eav_as_of<D>(
+    sdb: &D,
+    as_of_tx_eid: Option<i64>,
+) -> Result<Schema>
+where
+    D: DbReadOps + Sync,
+{
+    let prefix = concat_bytes(&[&[codec::EAV], &partition_entity_prefix(DB_PARTITION)]);
+    let mut iter = sdb
+        .scan_prefix_with_options(&prefix, .., &DEFAULT_SCAN_OPTIONS)
+        .await?;
 
     let mut schema = Schema::default();
+    let mut builders: HashMap<Entid, AttributeBuilder> = HashMap::new();
+    let mut seen_triples: HashSet<(Entid, Entid, DataType)> = HashSet::new();
 
-    // Populate ident_map/entid_map from all entities with db/ident
-    for row in ident_results {
-        let entity_id = match &row[0] {
-            DataType::Long(id) => *id,
-            other => panic!("Expected Long for entity_id, got {:?}", other),
-        };
-        let ident = match &row[1] {
-            DataType::Keyword(kw) => kw.clone(),
-            other => panic!("Expected Keyword for ident, got {:?}", other),
-        };
-        schema.ident_map.insert(ident.clone(), entity_id);
-        schema.entid_map.insert(entity_id, ident);
-    }
+    while let Some(kv) = iter.next().await? {
+        let (entity_dt, attribute_id, value, tx_eid, op) = eav_key_to_parts(kv.key)?;
+        if as_of_tx_eid.is_some_and(|as_of| tx_eid > as_of) {
+            continue;
+        }
+        if !matches!(
+            attribute_id,
+            DB_IDENT | DB_VALUE_TYPE | DB_CARDINALITY | DB_UNIQUE
+        ) {
+            continue;
+        }
 
-    let mut unique_map = HashMap::new();
-    for row in unique_results {
-        let entity_id = match &row[0] {
-            DataType::Long(id) => *id,
-            other => panic!("Expected Long for entity_id, got {:?}", other),
-        };
-        let unique = match &row[1] {
-            DataType::Long(id) => {
-                Unique::from_entity_id(*id).unwrap_or_else(|e| panic!("Invalid unique: {}", e))
-            }
-            other => panic!("Expected Long for unique, got {:?}", other),
-        };
-        unique_map.insert(entity_id, unique);
-    }
-
-    // Populate attribute_map from entities with all required schema properties.
-    for row in attr_results {
-        let entity_id = match &row[0] {
-            DataType::Long(id) => *id,
-            other => panic!("Expected Long for entity_id, got {:?}", other),
-        };
-        let value_type = match &row[2] {
-            DataType::Long(id) => ValueType::from_entity_id(*id)
-                .unwrap_or_else(|e| panic!("Invalid value type: {}", e)),
-            other => panic!("Expected Long for valueType, got {:?}", other),
-        };
-        let cardinality = match &row[3] {
-            DataType::Long(id) => Cardinality::from_entity_id(*id)
-                .unwrap_or_else(|e| panic!("Invalid cardinality: {}", e)),
-            other => panic!("Expected Long for cardinality, got {:?}", other),
+        let entity_id = match entity_dt {
+            DataType::Long(id) => id,
+            other => bail!("Expected Long entity ID in EAV key, got {:?}", other),
         };
 
-        schema.attribute_map.insert(
-            entity_id,
-            Attribute {
-                value_type,
-                multival: cardinality == Cardinality::Many,
-                unique: unique_map.remove(&entity_id),
+        // EAV keys order tx_eid descending, so the first visible key per triple is the latest.
+        if !seen_triples.insert((entity_id, attribute_id, value.clone())) {
+            continue;
+        }
+        if op == codec::RETRACT {
+            continue;
+        }
+        if op != codec::ADD {
+            bail!("Unknown EAV operation byte: {}", op);
+        }
+
+        match attribute_id {
+            DB_IDENT => match value {
+                DataType::Keyword(ident) => {
+                    schema.ident_map.insert(ident.clone(), entity_id);
+                    schema.entid_map.insert(entity_id, ident);
+                }
+                other => bail!("Expected Keyword for :db/ident, got {:?}", other),
             },
-        );
+            DB_VALUE_TYPE => match value {
+                DataType::Long(id) => {
+                    builders.entry(entity_id).or_default().value_type =
+                        Some(ValueType::from_entity_id(id)?);
+                }
+                other => bail!("Expected Long for :db/valueType, got {:?}", other),
+            },
+            DB_CARDINALITY => match value {
+                DataType::Long(id) => {
+                    let cardinality = Cardinality::from_entity_id(id)?;
+                    builders.entry(entity_id).or_default().multival =
+                        Some(cardinality == Cardinality::Many);
+                }
+                other => bail!("Expected Long for :db/cardinality, got {:?}", other),
+            },
+            DB_UNIQUE => match value {
+                DataType::Long(id) => {
+                    builders.entry(entity_id).or_default().unique =
+                        Some(Some(Unique::from_entity_id(id)?));
+                }
+                other => bail!("Expected Long for :db/unique, got {:?}", other),
+            },
+            _ => {}
+        }
     }
 
-    schema
+    for (entity_id, builder) in builders {
+        if !schema.entid_map.contains_key(&entity_id) {
+            continue;
+        }
+        if builder.value_type.is_some() && builder.multival.is_some() {
+            schema.attribute_map.insert(entity_id, builder.build());
+        }
+    }
+
+    Ok(schema)
 }
 
 // --- Test helpers ---
@@ -1394,5 +1378,47 @@ mod tests {
         ];
         let validation = schema.validate_datoms(&to_datoms(&ops, &schema)).unwrap();
         assert!(!validation.schema_changes_detected);
+    }
+
+    #[tokio::test]
+    async fn test_load_schema_from_eav_bootstrap_and_user_attrs() {
+        let slate = in_memory_slate().await;
+        let metadata = crate::bootstrap::init_db(&slate).await.unwrap();
+        let loaded = load_schema_from_eav(slate.db.as_ref()).await.unwrap();
+        assert_eq!(loaded.ident_map, metadata.schema.ident_map);
+        assert_eq!(loaded.entid_map, metadata.schema.entid_map);
+        assert_eq!(loaded.attribute_map, metadata.schema.attribute_map);
+
+        // Add user schema attributes at tx 1.
+        let mut pm = metadata.partition_map.clone();
+        let with_tempids = tx::expand_tx_ops(&test_schema_tx(), &loaded, &slate.db)
+            .await
+            .unwrap();
+        let datoms = tempids::resolve_tempids(with_tempids, &loaded, &slate.db, &mut pm)
+            .await
+            .unwrap();
+        let tx_eid_1 = crate::partition::tx_eid_from_tx_id(1);
+        let mut batch = slatedb::WriteBatch::new();
+        crate::indexer::write_index_entries(&mut batch, &datoms, &loaded, tx_eid_1).unwrap();
+        slate
+            .db
+            .write_with_options(batch, &crate::slate::DEFAULT_WRITE_OPTIONS)
+            .await
+            .unwrap();
+
+        let reloaded = load_schema_from_eav(slate.db.as_ref()).await.unwrap();
+        assert_eq!(reloaded.len(), 8 + 5);
+        let (_, email_attr) = reloaded.get_attribute(&kw!(:email)).unwrap();
+        assert_eq!(email_attr.unique, Some(Unique::Identity));
+        let (_, tags_attr) = reloaded.get_attribute(&kw!(:tags)).unwrap();
+        assert!(tags_attr.multival);
+
+        // Historical as_of at bootstrap excludes tx 1 attributes.
+        let as_of_bootstrap =
+            load_schema_from_eav_as_of(slate.db.as_ref(), Some(crate::bootstrap::BOOTSTRAP_TX_EID))
+                .await
+                .unwrap();
+        assert_eq!(as_of_bootstrap.len(), 8);
+        assert!(as_of_bootstrap.get_attribute(&kw!(:email)).is_none());
     }
 }

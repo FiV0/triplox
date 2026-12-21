@@ -9,7 +9,7 @@ use crate::partition::{
     extract_counter, partition_entity_prefix, COUNTER_BITS, DB_PARTITION, TX_PARTITION,
     USER_PARTITION,
 };
-use crate::schema::{bootstrap_schema, bootstrap_schema_tx, load_schema_from_indices, Schema};
+use crate::schema::{bootstrap_schema, bootstrap_schema_tx, load_schema_from_eav, Schema};
 use crate::slate::{SlateComponents, DEFAULT_SCAN_OPTIONS, DEFAULT_WRITE_OPTIONS};
 use crate::tempids;
 use crate::transaction::TxKey;
@@ -91,8 +91,8 @@ pub async fn init_db(slate: &SlateComponents) -> Result<Metadata> {
         .context("Failed to read version from META_INDEX")?
     {
         Some(_bytes) => {
-            // Existing DB — load schema from indices, derive counters from EAV scan
-            let schema = load_schema_from_indices(slate).await;
+            // Existing DB — load schema and partition counters from EAV prefix scans
+            let schema = load_schema_from_eav(slate.db.as_ref()).await?;
             let pm = scan_partition_counters(&slate.db).await?;
             Ok(Metadata::new(schema, pm))
         }
