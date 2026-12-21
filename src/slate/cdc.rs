@@ -669,7 +669,7 @@ mod tests {
     use crate::memory_log::MemoryLog;
     use crate::node::{Node, SubmitNode};
     use crate::ops::TxOp;
-    use crate::schema::{load_schema_from_indices, test_schema_tx};
+    use crate::schema::{load_schema_from_eav, test_schema_tx};
     use crate::transaction::TransactionResult;
     use edn::kw;
     use std::collections::BTreeMap;
@@ -698,7 +698,7 @@ mod tests {
         );
         let cancel = CancellationToken::new();
         cancel.cancel();
-        let schema = load_schema_from_indices(&node.slate).await;
+        let schema = load_schema_from_eav(node.slate.db.as_ref()).await.unwrap();
         let mut stream = CdcStream::new(
             wal_reader,
             CdcCursor::default(),
