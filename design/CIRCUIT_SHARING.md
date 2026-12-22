@@ -5,8 +5,7 @@ Status: proposal.
 ## Summary
 
 The node keeps one shared circuit for each query shape. A query shape is the
-query after the planner moves each `:in` variable into `:find`. Each
-subscription is a row in a second input of the shared circuit. At the end of
+query after the planner moves each `:in` variable into `:find`.  At the end of
 the circuit, a join matches the full result with these subscription rows. Each
 output row then carries a subscription id, and the worker routes the row to
 that subscription.
@@ -36,7 +35,7 @@ The AuctionMark query
 has this shape:
 
 ```clojure
-{:find [?user-id ?id ?name ?price ?status]
+{:find [?id ?name ?price ?status ?user-id]
  :where [[?u :user/id ?user-id]
          [?w :user-watch/user-id ?u]
          [?w :user-watch/item-id ?i]
@@ -46,9 +45,8 @@ has this shape:
          [?i :item/status ?status]]}
 ```
 
-The plan records the positions of the parameter columns and the original
-`:find` projection. Today `reject_unsupported_query_shape` in
-`src/inc_query.rs` rejects all `:in` bindings.
+The plan records the positions of the parameter columns and they should go at the end of the "lifted"
+`:find` projection.
 
 The first version accepts only scalar bindings, and only when each parameter occurs where the planner can
 ground it, for example in a pattern slot.
@@ -58,7 +56,7 @@ Limits of the first version:
 - A parameter that only a predicate reads, for example `[(< ?price ?max)]`,
   needs a join that is not an equi-join. Reject these queries at first.
 - For an aggregate query, the planner adds the parameter to the group key.
-  `{:find [(count ?i)] :in [?u] ...}` becomes `{:find [?u (count ?i)] ...}`.
+  `{:find [(count ?i)] :in [?u] ...}` becomes `{:find [(count ?i) ?u] ...}`.
 - A collection binding `[?u ...]` becomes one subscription row for each value.
   Two values can produce the same projected row. Thus, this case needs
   `distinct` for each subscription (see issue #512). Defer it.
