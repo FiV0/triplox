@@ -38,16 +38,16 @@ them. We use [Feldera](https://github.com/feldera/feldera)'s [DBSP](https://crat
 
 The easiest way to test Triplox is to just pull the [docker image](https://github.com/FiV0/triplox/pkgs/container/triplox) and start an in-memory or local node.
 ```bash
-docker pull ghcr.io/fiv0/triplox:0.1.0-alpha.9
-docker run -p 5490:5490 ghcr.io/fiv0/triplox:0.1.0-alpha.9
+docker pull ghcr.io/fiv0/triplox:0.1.0-alpha.10
+docker run -p 5490:5490 ghcr.io/fiv0/triplox:0.1.0-alpha.10
 ```
 This will start a Triplox server with an in-memory DB to which you can connect at 5490. If you want an persistent local node, you start the image with
 ```bash
-docker run -p 5490:5490 -e TRIPLOX_STORAGE=local -v triplox-data:/var/lib/triplox  ghcr.io/fiv0/triplox:0.1.0-alpha.9
+docker run -p 5490:5490 -e TRIPLOX_STORAGE=local -v triplox-data:/var/lib/triplox  ghcr.io/fiv0/triplox:0.1.0-alpha.10
 ```
 There is also the option to run Triplox in `dev` mode which creates a new in-memory DB on every connection and is particular useful for testing.
 ```bash
-docker run -p 5490:5490 -e TRIPLOX_STORAGE=dev ghcr.io/fiv0/triplox:0.1.0-alpha.9
+docker run -p 5490:5490 -e TRIPLOX_STORAGE=dev ghcr.io/fiv0/triplox:0.1.0-alpha.10
 ```
 Afterwards you connect with your [favorite client](https://triplox.xyz/clients/overview/).
 
