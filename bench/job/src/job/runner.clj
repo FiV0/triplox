@@ -112,8 +112,9 @@
                             ;; MB only holds for a file log (tx ids are byte offsets); memory and Kafka tx ids count records.
                             behind (when-let [indexed-tx-id (:indexed-tx-id-fn engine)]
                                      (when last-tx
-                                       (try (format " indexing %.1f MB behind"
-                                                    (/ (- (:tx-id last-tx) (indexed-tx-id)) 1e6))
+                                       (try (let [indexed (indexed-tx-id)]
+                                              (format " indexed tx-id %d indexing %.1f MB behind"
+                                                      indexed (/ (- (:tx-id last-tx) indexed) 1e6)))
                                             (catch Exception _ " indexing lag unknown"))))]
 
                         (reset! previous [now (or rows 0)])
