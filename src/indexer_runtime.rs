@@ -3,25 +3,34 @@ use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-/// A dedicated `tpx-indexer` thread running a current-thread runtime, so indexing never queues
-/// behind tasks on the shared runtime. The indexer and SlateDB's batch-writer share this thread,
-/// so a commit is a local task switch. A current-thread runtime only runs inside `block_on`, which
-/// is why the thread is spawned by hand rather than via `new_multi_thread().worker_threads(1)`.
+/// A dedicated single-thread Tokio runtime pinned to one named OS thread
+/// (such as `tpx-indexer` or `tpx-slate-writer`) so its work never queues
+/// behind tasks on the shared worker pool. A current-thread runtime only runs
+/// inside `block_on`, so the thread is spawned directly.
 pub(crate) struct IndexerRuntime {
     pub(crate) handle: Handle,
     stop: CancellationToken,
     thread: Option<std::thread::JoinHandle<()>>,
+    name: &'static str,
 }
 
 impl IndexerRuntime {
     pub(crate) async fn start() -> Result<Self> {
+        Self::start_named("tpx-indexer").await
+    }
+
+    pub(crate) async fn start_slate_writer() -> Result<Self> {
+        Self::start_named("tpx-slate-writer").await
+    }
+
+    pub(crate) async fn start_named(name: &'static str) -> Result<Self> {
         let stop = CancellationToken::new();
         let thread_stop = stop.clone();
         // Stops the thread if startup fails or this future is dropped before handing it over.
         let startup_guard = stop.clone().drop_guard();
         let (started, handle) = oneshot::channel();
         let thread = std::thread::Builder::new()
-            .name("tpx-indexer".to_owned())
+            .name(name.to_owned())
             .spawn(move || {
                 // S3 I/O has its own runtime, but SlateDB spawns read tasks on the caller's runtime,
                 // so an object store or log doing network I/O here must not panic for lack of a driver.
@@ -38,16 +47,17 @@ impl IndexerRuntime {
                 let _ = started.send(Ok(runtime.handle().clone()));
                 runtime.block_on(thread_stop.cancelled());
             })
-            .context("Failed to spawn the indexer thread")?;
+            .with_context(|| format!("Failed to spawn the {name} thread"))?;
         let handle = handle
             .await
-            .context("Indexer thread exited during startup")?
-            .context("Failed to build the indexer runtime")?;
+            .with_context(|| format!("{name} thread exited during startup"))?
+            .with_context(|| format!("Failed to build the {name} runtime"))?;
         startup_guard.disarm();
         Ok(Self {
             handle,
             stop,
             thread: Some(thread),
+            name,
         })
     }
 
@@ -57,10 +67,11 @@ impl IndexerRuntime {
         let Some(thread) = self.thread.take() else {
             return Ok(());
         };
+        let name = self.name;
         tokio::task::spawn_blocking(move || thread.join())
             .await
-            .context("Indexer thread join task panicked")?
-            .map_err(|_| anyhow!("Indexer thread panicked"))
+            .with_context(|| format!("{name} thread join task panicked"))?
+            .map_err(|_| anyhow!("{name} thread panicked"))
     }
 }
 
@@ -85,6 +96,18 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(name.as_deref(), Some("tpx-indexer"));
+        runtime.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn tasks_run_on_the_slate_writer_thread() {
+        let runtime = IndexerRuntime::start_slate_writer().await.unwrap();
+        let name = runtime
+            .handle
+            .spawn(async { std::thread::current().name().map(str::to_owned) })
+            .await
+            .unwrap();
+        assert_eq!(name.as_deref(), Some("tpx-slate-writer"));
         runtime.shutdown().await.unwrap();
     }
 

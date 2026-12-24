@@ -1,5 +1,6 @@
 mod aggregate;
 mod algo;
+mod batch_overlay;
 mod bootstrap;
 mod clock;
 mod codec;
