@@ -666,7 +666,6 @@ mod tests {
 
     // --- datoms_from_cdc_batch tests (Node-based) ---
 
-    use crate::memory_log::MemoryLog;
     use crate::node::{Node, SubmitNode};
     use crate::ops::TxOp;
     use crate::schema::{load_schema_from_eav, test_schema_tx};
@@ -674,7 +673,7 @@ mod tests {
     use edn::kw;
     use std::collections::BTreeMap;
 
-    async fn setup_node_with_schema() -> Node<MemoryLog> {
+    async fn setup_node_with_schema() -> Node {
         let node = Node::memory_node().await;
         let result = node.execute_tx(test_schema_tx()).await.unwrap();
         assert!(matches!(result, TransactionResult::TxCommitted(_)));
@@ -682,7 +681,7 @@ mod tests {
     }
 
     /// Datoms of every transaction in the WAL, grouped by tx entity in tx order.
-    async fn collect_cdc_datoms(node: &Node<MemoryLog>) -> Vec<Vec<Datom>> {
+    async fn collect_cdc_datoms(node: &Node) -> Vec<Vec<Datom>> {
         // Flush WAL to object store so CdcStream can read it.
         node.slate
             .db

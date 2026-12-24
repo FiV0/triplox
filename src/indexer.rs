@@ -1,12 +1,11 @@
 use anyhow::{bail, Error, Result};
 use bytes::Bytes;
-use log::{error, trace, warn};
 use slatedb::Db;
 use slatedb::DbReadOps;
 use slatedb::WriteBatch;
+use slatedb::WriteHandle;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
-use tokio::sync::broadcast;
 
 use edn::kw;
 
@@ -14,7 +13,6 @@ use crate::codec::{
     self, decode_datatype, decode_i64, encode_datatype, encode_i64, encode_i64_bytes, Encode,
 };
 use crate::iterator::slate_key_iterator::SlateKeyIterator;
-use crate::log::{Record, Subscriber};
 use crate::metadata::Metadata;
 use crate::ops::DataType;
 use crate::ops::{Datom, DatomOp, Entid, TxOp};
@@ -26,27 +24,10 @@ use crate::transaction::TxKey;
 use crate::tx;
 use crate::util::concat_bytes;
 
-#[derive(Clone, Debug)]
-pub(crate) enum TxOutcome {
-    Committed,           // Standard committed tx
-    Aborted(Arc<Error>), // A semantic tx error like a schema violation
-    Failed(Arc<Error>),  // A hard technical indexer failure (shouldn't happen)
-}
-
-/// A transaction's `TxOutcome` paired with the `TxKey` it applies to.
-#[derive(Clone, Debug)]
-pub(crate) struct TxCompletion {
-    pub tx_key: TxKey,
-    pub outcome: TxOutcome,
-}
-
-pub const DEFAULT_TX_COMPLETION_CAPACITY: usize = 1024;
-
 pub struct Indexer {
     slatedb: Arc<Db>,
     metadata: Metadata,
     latest_indexed_tx: TxKey,
-    tx_completion_sender: broadcast::Sender<TxCompletion>,
 }
 
 /// Write index entries for datoms into a SlateDB WriteBatch.
@@ -238,20 +219,11 @@ pub(crate) fn build_tx_entity_datoms(
 }
 
 impl Indexer {
-    /// `tx_completion_capacity` sizes the tx-completion broadcast channel;
-    /// tests use small values to force broadcast lag deterministically.
-    pub fn new(
-        slatedb: Arc<Db>,
-        metadata: Metadata,
-        latest_indexed_tx: TxKey,
-        tx_completion_capacity: usize,
-    ) -> Self {
-        let (tx_completion_sender, _) = broadcast::channel(tx_completion_capacity);
+    pub fn new(slatedb: Arc<Db>, metadata: Metadata, latest_indexed_tx: TxKey) -> Self {
         Indexer {
             slatedb,
             metadata,
             latest_indexed_tx,
-            tx_completion_sender,
         }
     }
 
@@ -265,55 +237,29 @@ impl Indexer {
 
     /// Transact a set of operations, automatically retracting old values for
     /// cardinality:one attributes when a new value is asserted.
-    ///
-    /// Pipeline reads go directly against the DB (the indexer is the only
-    /// writer, so they see the latest committed state). Pipeline writes are
-    /// buffered in a `WriteBatch` and committed atomically at the end.
+    #[cfg(test)]
     pub async fn transact_tx(&mut self, tx_key: TxKey, tx_ops: Vec<TxOp>) -> Result<TxKey, Error> {
-        match self.transact_tx_inner(tx_key, tx_ops).await {
-            Ok(indexed) => Ok(indexed),
-            Err(e) => match self.write_aborted_tx(tx_key, format!("{:#}", e)).await {
-                // semantic error
-                Ok(indexed) => {
-                    let _ = self.tx_completion_sender.send(TxCompletion {
-                        tx_key,
-                        outcome: TxOutcome::Aborted(Arc::new(e)),
-                    });
-                    Ok(indexed)
-                }
-                // technical error
-                Err(abort_err) => {
-                    let err = Arc::new(anyhow::anyhow!(
-                        "Failed to write aborted tx entity for {}: {:#}; original transaction error: {:#}",
-                        tx_key.tx_id,
-                        abort_err,
-                        e
-                    ));
-                    error!("{:#}", err);
-                    let _ = self.tx_completion_sender.send(TxCompletion {
-                        tx_key,
-                        outcome: TxOutcome::Failed(err.clone()),
-                    });
-                    Err(anyhow::anyhow!("{:#}", err))
-                }
-            },
-        }
+        self.transact_tx_with_handle(tx_key, tx_ops)
+            .await
+            .map(|_| tx_key)
     }
 
-    async fn transact_tx_inner(
+    /// Transact one set of operations directly into SlateDB and return its write handle.
+    /// Semantic errors abort without writing to SlateDB.
+    pub(crate) async fn transact_tx_with_handle(
         &mut self,
         tx_key: TxKey,
         tx_ops: Vec<TxOp>,
-    ) -> Result<TxKey, Error> {
-        // 1. Clone PartitionMap + derive the tx entity id from the log-assigned tx_id
+    ) -> Result<WriteHandle, Error> {
+        // 1. Clone PartitionMap and derive the tx entity ID from the assigned tx_id.
         let mut pending_pm = self.metadata.partition_map.clone();
         let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
         pending_pm.set_tx_counter(tx_key.tx_id)?;
 
-        // 2. Expand TxOps, resolve lookup refs, and lower RetractEntity to retractions
+        // 2. Expand TxOps, resolve lookup refs, and lower RetractEntity to retractions.
         let with_tempids = tx::expand_tx_ops(&tx_ops, &self.metadata.schema, &self.slatedb).await?;
 
-        // 3. Validate explicit entity IDs before tempids become concrete IDs
+        // 3. Validate explicit entity IDs before tempids become concrete IDs.
         tx::validate_allocated_entity_ids(
             &with_tempids,
             &self.metadata.schema,
@@ -330,55 +276,39 @@ impl Indexer {
         .await?;
         datoms.extend(build_tx_entity_datoms(tx_eid, tx_key, true, None));
 
-        // 5. Validate user datoms (intra-tx conflicts judge user intent, pre-finalize)
+        // 5. Validate user datoms (intra-tx conflicts judge user intent, pre-finalize).
         let validation = self.metadata.schema.validate_datoms(&datoms)?;
 
-        // 6. Finalize datoms (card-one rewrite) against current storage state
-        // This step can't invalidate the datom set because it can only ever do two things:
-        // - Drop an assert whose value is already stored. No conflict possible.
-        // - Add a retract for a stored value. By construction it's valid, and validation ensured
-        //   that there is at most one assert per (entity, card-one attribute) pair.
+        // 6. Finalize datoms (card-one rewrite) against current storage state.
         let datoms = self.finalize_datoms_for_commit(datoms).await?;
 
-        // 7. Unique validation (needs the auto-generated card-one retracts)
+        // 7. Unique validation (needs the auto-generated card-one retracts).
         self.validate_unique_constraints(&datoms).await?;
 
-        // 8. Prepare schema update before writing to avoid leaking rejected datoms
+        // 8. Prepare schema update before writing to avoid leaking rejected datoms.
         let schema_update = if validation.schema_changes_detected {
             Some(self.metadata.schema.prepare_schema_update(&datoms)?)
         } else {
             None
         };
 
-        // 9. Write indices + commit
+        // 9. Write indices and commit into SlateDB memtable.
         let mut batch = WriteBatch::new();
         write_index_entries(&mut batch, &datoms, &self.metadata.schema, tx_eid)?;
-        self.slatedb
+        let handle = self
+            .slatedb
             .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
             .await?;
 
-        // 10. Apply on success only
+        // 10. Apply metadata updates on success only.
         self.metadata.partition_map = pending_pm;
         if let Some(schema_update) = schema_update.filter(|update| !update.is_empty()) {
             self.metadata.schema.apply_schema_update(schema_update);
             self.metadata.advance_generation();
         }
-
-        // Update latest indexed tx and broadcast completion
         self.latest_indexed_tx = tx_key;
 
-        if let Err(e) = self.tx_completion_sender.send(TxCompletion {
-            tx_key,
-            outcome: TxOutcome::Committed,
-        }) {
-            trace!(
-                "No receivers for indexed transaction {}: {}",
-                tx_key.tx_id,
-                e
-            );
-        }
-
-        Ok(tx_key)
+        Ok(handle)
     }
 
     async fn finalize_datoms_for_commit(&self, datoms: Vec<Datom>) -> Result<Vec<Datom>, Error> {
@@ -533,164 +463,6 @@ impl Indexer {
 
         Ok(())
     }
-
-    /// Subscribe to transaction completion notifications.
-    ///
-    /// Returns a `TxWaiter` that can later be used to wait for a specific transaction.
-    /// Call this **before** appending to the log to avoid a race where the indexer
-    /// broadcasts the result before the caller subscribes.
-    ///
-    /// # Example
-    /// ```ignore
-    /// let waiter = indexer.read().await.tx_waiter();
-    /// let tx_key = log.append_tx(data).await;
-    /// waiter.await_tx(tx_key).await?;
-    /// ```
-    pub(crate) fn tx_waiter(&self) -> TxWaiter {
-        TxWaiter {
-            baseline: self.latest_indexed_tx,
-            rx: self.tx_completion_sender.subscribe(),
-            slatedb: self.slatedb.clone(),
-        }
-    }
-
-    /// Write an aborted transaction entity (no user data) when transact_tx fails.
-    async fn write_aborted_tx(&mut self, tx_key: TxKey, error: String) -> Result<TxKey, Error> {
-        let mut pending_pm = self.metadata.partition_map.clone();
-        let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
-        pending_pm.set_tx_counter(tx_key.tx_id)?;
-        let datoms = build_tx_entity_datoms(tx_eid, tx_key, false, Some(error));
-        let mut batch = WriteBatch::new();
-        write_index_entries(&mut batch, &datoms, &self.metadata.schema, tx_eid)?;
-        self.slatedb
-            .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
-            .await?;
-        // No need to advance generation for aborted transactions
-        self.metadata.partition_map = pending_pm;
-        self.latest_indexed_tx = tx_key;
-        Ok(tx_key)
-    }
-}
-
-/// A pre-subscribed handle for waiting on transaction completion.
-///
-/// Created by `Indexer::tx_waiter()`. Holds a broadcast receiver so that
-/// no messages are missed between subscription and the actual wait.
-pub(crate) struct TxWaiter {
-    /// Latest indexed tx captured when this waiter subscribed.
-    baseline: TxKey,
-    rx: broadcast::Receiver<TxCompletion>,
-    slatedb: Arc<Db>,
-}
-
-impl TxWaiter {
-    // await_tx answers if a transaction commited or aborted, ie the exact tx outcome.
-    // await_indexed answers "Are we there yet?" without knowing anything about the result.
-
-    /// Wait until `tx_key` has been indexed. Returns the indexed `TxKey` and status,
-    /// `Err` on abort or if the indexer shuts down.
-    pub async fn await_tx(mut self, tx_key: TxKey) -> Result<TxCompletion, Error> {
-        // Fast path: already indexed at subscription time; storage is the
-        // authoritative record of its outcome.
-        if tx_key <= self.baseline {
-            return self.completion_from_storage(tx_key).await;
-        }
-
-        loop {
-            match self.rx.recv().await {
-                Ok(completion) => {
-                    match completion.tx_key.cmp(&tx_key) {
-                        std::cmp::Ordering::Less => continue,
-                        std::cmp::Ordering::Equal => return Ok(completion),
-                        // Seeing a later tx first means we were lagging at some point.
-                        std::cmp::Ordering::Greater => {
-                            return self.completion_from_storage(tx_key).await;
-                        }
-                    }
-                }
-                Err(broadcast::error::RecvError::Lagged(_count)) => {
-                    // Our notification may have been dropped. We just continue because
-                    // we deal with the correct resolution in the branch above eventually.
-                    continue;
-                }
-                Err(broadcast::error::RecvError::Closed) => {
-                    return Err(anyhow::anyhow!(
-                        "Indexer shutdown while waiting for tx {}",
-                        tx_key.tx_id
-                    ));
-                }
-            }
-        }
-    }
-
-    /// Wait until indexing has reached `tx_key`, regardless of whether that
-    /// transaction committed or aborted.
-    pub async fn await_indexed(mut self, tx_key: TxKey) -> Result<(), Error> {
-        if tx_key.tx_id <= self.baseline.tx_id {
-            return Ok(());
-        }
-
-        loop {
-            match self.rx.recv().await {
-                Ok(completion) => {
-                    if completion.tx_key.tx_id >= tx_key.tx_id {
-                        return Ok(());
-                    }
-                }
-                Err(broadcast::error::RecvError::Lagged(_count)) => continue,
-                Err(broadcast::error::RecvError::Closed) => {
-                    return Err(anyhow::anyhow!(
-                        "Indexer shutdown while waiting for tx {}",
-                        tx_key.tx_id
-                    ));
-                }
-            }
-        }
-    }
-
-    /// Recover an already-indexed transaction's outcome from storage.
-    /// A missing tx entity means a technical failure.
-    async fn completion_from_storage(&self, tx_key: TxKey) -> Result<TxCompletion, Error> {
-        match tx::lookup_tx_completion(self.slatedb.as_ref(), tx_key).await? {
-            Some(completion) => Ok(completion),
-            // TODO: Deal with proper error escalation here. See #118.
-            None => {
-                let msg = format!(
-                    "Transaction {} failed or could not be recovered!",
-                    tx_key.tx_id
-                );
-                error!("{msg}");
-                Err(anyhow::anyhow!(msg))
-            }
-        }
-    }
-}
-
-impl Subscriber for Indexer {
-    async fn accept(&mut self, record: Record) {
-        let tx_ops: Vec<TxOp> = match bincode::deserialize(&record.record) {
-            Ok(ops) => ops,
-            Err(e) => {
-                let err = anyhow::anyhow!("Failed to deserialize TxOps: {}", e);
-                warn!(
-                    "Transaction {} deserialization failed: {}",
-                    record.tx_key.tx_id, err
-                );
-                let _ = self.tx_completion_sender.send(TxCompletion {
-                    tx_key: record.tx_key,
-                    outcome: TxOutcome::Failed(Arc::new(err)),
-                });
-                return;
-            }
-        };
-        // TODO: Deal with proper error typing and escalation in case of non-recoverable errors. See #118.
-        if let Err(e) = self.transact_tx(record.tx_key, tx_ops).await {
-            error!("Transaction {} failed: {}", record.tx_key.tx_id, e);
-            // TODO: an error in tx_transact_inner is currently always being treated as an aborted transaction.
-            // There should likely be some seperation via types of semantic vs non-recoverable errors to
-            // allow for proper escalation.
-        }
-    }
 }
 
 /// Strip a temporal index key into (data_bytes, tx_eid, op).
@@ -785,6 +557,7 @@ mod tests {
 
     use super::*;
     use crate::clock::{st_from_unix_epoch, Instant};
+    use crate::codec::Encode;
     use crate::db_value::DB;
     use crate::ops::{DataType, EntityRef};
     use crate::query::execute_query;
@@ -796,21 +569,11 @@ mod tests {
     /// Uses init_db for bootstrap (tx_id 0), then transacts the test schema at tx_id 1
     /// via the indexer. Returns the indexer ready for test data at tx_id=2+.
     async fn bootstrapped_indexer(slate: &SlateComponents) -> Indexer {
-        bootstrapped_indexer_with_capacity(slate, DEFAULT_TX_COMPLETION_CAPACITY).await
-    }
-
-    /// Like `bootstrapped_indexer` with an explicit completion-channel capacity
-    /// (capacity 1 forces broadcast lag with two transactions).
-    async fn bootstrapped_indexer_with_capacity(
-        slate: &SlateComponents,
-        capacity: usize,
-    ) -> Indexer {
         let metadata = crate::bootstrap::init_db(slate).await.unwrap();
         let mut indexer = Indexer::new(
             slate.db.clone(),
             metadata,
             *crate::bootstrap::BOOTSTRAP_TX_KEY,
-            capacity,
         );
         let schema_tx_key = TxKey {
             tx_id: 1,
@@ -1024,156 +787,19 @@ mod tests {
         Ok(())
     }
 
-    #[tokio::test]
-    async fn test_await_tx_already_indexed() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let slate = components.db.clone();
-        let mut indexer = bootstrapped_indexer(&components).await;
-
-        let tx_key = TxKey {
-            tx_id: 2,
-            system_time: st_from_unix_epoch(2),
-        };
-        let tx_ops = vec![TxOp::Add {
-            entity: "alice".into(),
-            attribute: kw!(:name),
-            value: "alice".into(),
-        }];
-        indexer.transact_tx(tx_key, tx_ops).await?;
-
-        indexer.tx_waiter().await_tx(tx_key).await?;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_await_tx_waits_for_future_tx() -> Result<(), Error> {
-        use tokio::sync::RwLock;
-
-        let components = in_memory_slate().await;
-        let slate = components.db.clone();
-        let indexer = Arc::new(RwLock::new(bootstrapped_indexer(&components).await));
-
-        let tx_key_1 = TxKey {
-            tx_id: 3,
-            system_time: st_from_unix_epoch(200),
-        };
-
-        // Subscribe BEFORE transacting to avoid race
-        let waiter = indexer.read().await.tx_waiter();
-
-        {
-            let mut guard = indexer.write().await;
-            let tx_ops = vec![TxOp::Add {
-                entity: "bob".into(),
-                attribute: kw!(:name),
-                value: "bob".into(),
-            }];
-
-            guard.transact_tx(tx_key_1, tx_ops).await?;
+    fn test_tx_key(tx_id: i64) -> TxKey {
+        TxKey {
+            tx_id,
+            system_time: st_from_unix_epoch(tx_id as u64 * 100),
         }
-
-        // Waiter should complete successfully
-        waiter.await_tx(tx_key_1).await?;
-        Ok(())
     }
 
     #[tokio::test]
-    async fn test_await_tx_timeout() -> Result<(), Error> {
-        let slate = in_memory_slate().await.db;
-        let indexer = Indexer::new(
-            slate.clone(),
-            Metadata::new(Schema::default(), crate::metadata::PartitionMap::new()),
-            *crate::bootstrap::BOOTSTRAP_TX_KEY,
-            DEFAULT_TX_COMPLETION_CAPACITY,
-        );
-
-        let tx_key = TxKey {
-            tx_id: 999,
-            system_time: st_from_unix_epoch(999),
-        };
-
-        let result = tokio::time::timeout(
-            std::time::Duration::from_millis(100),
-            indexer.tx_waiter().await_tx(tx_key),
-        )
-        .await;
-
-        assert!(
-            result.is_err(),
-            "Should timeout waiting for non-existent tx"
-        );
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_deserialization_failure_notifies_failed() -> Result<(), Error> {
+    async fn test_transact_failure_aborts_without_writing_to_storage() -> Result<(), Error> {
         let components = in_memory_slate().await;
         let mut indexer = bootstrapped_indexer(&components).await;
-        let tx_key = TxKey {
-            tx_id: 2,
-            system_time: st_from_unix_epoch(2),
-        };
-        let waiter = indexer.tx_waiter();
-
-        indexer
-            .accept(Record {
-                tx_key,
-                record: vec![0xff],
-            })
-            .await;
-
-        let completion = waiter.await_tx(tx_key).await?;
-        assert_eq!(completion.tx_key, tx_key);
-        assert!(matches!(completion.outcome, TxOutcome::Failed(_)));
-        assert_outcome_err(&completion.outcome, "Failed to deserialize TxOps");
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_transact_failure_writes_aborted_tx_and_notifies_aborted() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let mut indexer = bootstrapped_indexer(&components).await;
-        let tx_key = TxKey {
-            tx_id: 2,
-            system_time: st_from_unix_epoch(2),
-        };
-        let waiter = indexer.tx_waiter();
-
-        let indexed = indexer
-            .transact_tx(
-                tx_key,
-                vec![TxOp::Add {
-                    entity: "e".into(),
-                    attribute: kw!(:nonexistent),
-                    value: "x".into(),
-                }],
-            )
-            .await?;
-
-        assert_eq!(indexed, tx_key);
-        let completion = waiter.await_tx(tx_key).await?;
-        assert_eq!(completion.tx_key, tx_key);
-        assert!(matches!(completion.outcome, TxOutcome::Aborted(_)));
-        assert_outcome_err(&completion.outcome, "Unknown attribute");
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_transact_node_failure_notifies_failed() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let mut indexer = Indexer::new(
-            components.db.clone(),
-            Metadata::new(Schema::default(), crate::metadata::PartitionMap::new()),
-            *crate::bootstrap::BOOTSTRAP_TX_KEY,
-            DEFAULT_TX_COMPLETION_CAPACITY,
-        );
-        let tx_key = TxKey {
-            tx_id: 2,
-            system_time: st_from_unix_epoch(2),
-        };
-        let waiter = indexer.tx_waiter();
+        let before_latest = indexer.latest_tx_key();
+        let tx_key = test_tx_key(2);
 
         let err = indexer
             .transact_tx(
@@ -1187,242 +813,12 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(err
-            .to_string()
-            .contains("Failed to write aborted tx entity"));
-        let completion = waiter.await_tx(tx_key).await?;
-        assert_eq!(completion.tx_key, tx_key);
-        assert!(matches!(completion.outcome, TxOutcome::Failed(_)));
-        assert_outcome_err(&completion.outcome, "Failed to write aborted tx entity");
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_lookup_tx_completion_committed() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let mut indexer = bootstrapped_indexer(&components).await;
-        let tx_key = TxKey {
-            tx_id: 2,
-            system_time: st_from_unix_epoch(2),
-        };
-        let basis = indexer
-            .transact_tx(
-                tx_key,
-                vec![TxOp::Add {
-                    entity: "alice".into(),
-                    attribute: kw!(:name),
-                    value: "alice".into(),
-                }],
-            )
-            .await?;
-
-        let completion = tx::lookup_tx_completion(components.db.as_ref(), tx_key)
-            .await?
-            .expect("tx entity should exist");
-        assert_eq!(completion.tx_key, basis);
-        assert!(matches!(completion.outcome, TxOutcome::Committed));
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_lookup_tx_completion_aborted() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let mut indexer = bootstrapped_indexer(&components).await;
-        let tx_key = TxKey {
-            tx_id: 2,
-            system_time: st_from_unix_epoch(2),
-        };
-        let basis = indexer
-            .transact_tx(
-                tx_key,
-                vec![TxOp::Add {
-                    entity: "e".into(),
-                    attribute: kw!(:nonexistent),
-                    value: "x".into(),
-                }],
-            )
-            .await?;
-
-        let completion = tx::lookup_tx_completion(components.db.as_ref(), tx_key)
-            .await?
-            .expect("aborted tx entity should exist");
-        assert_eq!(completion.tx_key, basis);
-        assert!(matches!(completion.outcome, TxOutcome::Aborted(_)));
-        assert_outcome_err(&completion.outcome, "Unknown attribute");
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_lookup_tx_completion_missing() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        bootstrapped_indexer(&components).await;
-        let tx_key = TxKey {
-            tx_id: 42,
-            system_time: st_from_unix_epoch(2),
-        };
-        assert!(tx::lookup_tx_completion(components.db.as_ref(), tx_key)
-            .await?
-            .is_none());
-
-        Ok(())
-    }
-
-    fn test_tx_key(tx_id: i64) -> TxKey {
-        TxKey {
-            tx_id,
-            system_time: st_from_unix_epoch(tx_id as u64 * 100),
-        }
-    }
-
-    fn add_op(name: &str) -> Vec<TxOp> {
-        vec![TxOp::Add {
-            entity: name.into(),
-            attribute: kw!(:name),
-            value: name.into(),
-        }]
-    }
-
-    fn aborting_op() -> Vec<TxOp> {
-        vec![TxOp::Add {
-            entity: "e".into(),
-            attribute: kw!(:nonexistent),
-            value: "x".into(),
-        }]
-    }
-
-    /// Unwrap an error outcome (`Aborted` or `Failed`), asserting its message
-    /// contains `needle`.
-    #[track_caller]
-    fn assert_outcome_err(outcome: &TxOutcome, needle: &str) {
-        let err = match outcome {
-            TxOutcome::Aborted(e) | TxOutcome::Failed(e) => e,
-            TxOutcome::Committed => panic!("expected an error outcome, got Committed"),
-        };
-        assert!(
-            err.to_string().contains(needle),
-            "outcome error {err:?} should contain {needle:?}"
+        assert!(err.to_string().contains("Unknown attribute"));
+        assert_eq!(indexer.latest_tx_key(), before_latest);
+        assert_eq!(
+            latest_tx_key_from_sdb(components.db.as_ref()).await?,
+            before_latest
         );
-    }
-
-    #[tokio::test]
-    async fn test_await_tx_lagged_aborted_tx_recovers_from_storage() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let mut indexer = bootstrapped_indexer_with_capacity(&components, 1).await;
-        let tx_key_1 = test_tx_key(2);
-        let waiter = indexer.tx_waiter();
-
-        let basis_1 = indexer.transact_tx(tx_key_1, aborting_op()).await?;
-        // The second completion evicts the first from the capacity-1 channel
-        indexer.transact_tx(test_tx_key(3), add_op("bob")).await?;
-
-        let completion = waiter.await_tx(tx_key_1).await?;
-        assert_eq!(completion.tx_key, basis_1);
-        assert!(matches!(completion.outcome, TxOutcome::Aborted(_)));
-        assert_outcome_err(&completion.outcome, "Unknown attribute");
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_await_tx_lagged_technical_abort_returns_error() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let mut indexer = bootstrapped_indexer_with_capacity(&components, 1).await;
-        let tx_key_1 = test_tx_key(2);
-        let waiter = indexer.tx_waiter();
-
-        // Deserialize failure: notifies without persisting a tx entity
-        indexer
-            .accept(Record {
-                tx_key: tx_key_1,
-                record: vec![0xff],
-            })
-            .await;
-        indexer.transact_tx(test_tx_key(3), add_op("bob")).await?;
-
-        // No tx entity persisted: completion can't be recovered, so await_tx
-        // itself errors rather than returning a completion with an error result.
-        let err = match waiter.await_tx(tx_key_1).await {
-            Ok(_) => panic!("expected await_tx to error for an unrecoverable tx"),
-            Err(e) => e,
-        };
-        assert!(err.to_string().contains("failed or could not be recovered"));
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_await_tx_ordering() -> Result<(), Error> {
-        let components = in_memory_slate().await;
-        let slate = components.db.clone();
-        let mut indexer = bootstrapped_indexer(&components).await;
-
-        // Data txs start at tx_id 2 (bootstrap=0, test schema=1).
-        for i in 0..2 {
-            let tx_id = i + 2;
-            let tx_key = TxKey {
-                tx_id,
-                system_time: st_from_unix_epoch(tx_id as u64 * 100),
-            };
-            let tx_ops = vec![TxOp::Add {
-                entity: format!("user{}", i).into(),
-                attribute: kw!(:name),
-                value: format!("user{}", i).into(),
-            }];
-            indexer.transact_tx(tx_key, tx_ops).await?;
-        }
-
-        let tx_key_1 = TxKey {
-            tx_id: 2,
-            system_time: st_from_unix_epoch(200),
-        };
-        indexer.tx_waiter().await_tx(tx_key_1).await?;
-        let tx_key_2 = TxKey {
-            tx_id: 3,
-            system_time: st_from_unix_epoch(300),
-        };
-        indexer.tx_waiter().await_tx(tx_key_2).await?;
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_await_tx_multiple_waiters() -> Result<(), Error> {
-        use tokio::sync::RwLock;
-
-        let components = in_memory_slate().await;
-        let slate = components.db.clone();
-        let indexer = Arc::new(RwLock::new(bootstrapped_indexer(&components).await));
-
-        let tx_key = TxKey {
-            tx_id: 5,
-            system_time: st_from_unix_epoch(500),
-        };
-
-        // Subscribe multiple waiters BEFORE transacting
-        let waiters: Vec<_> = {
-            let guard = indexer.read().await;
-            (0..5).map(|_| guard.tx_waiter()).collect()
-        };
-
-        // Index the transaction
-        {
-            let mut guard = indexer.write().await;
-            let tx_ops = vec![TxOp::Add {
-                entity: "shared".into(),
-                attribute: kw!(:name),
-                value: "shared".into(),
-            }];
-
-            guard.transact_tx(tx_key, tx_ops).await?;
-        }
-
-        // All waiters should complete
-        for waiter in waiters {
-            waiter.await_tx(tx_key).await?;
-        }
 
         Ok(())
     }
@@ -1590,8 +986,7 @@ mod tests {
             tx_id: 3,
             system_time: st_from_unix_epoch(200),
         };
-        let waiter = indexer.tx_waiter();
-        indexer
+        let err = indexer
             .transact_tx(
                 tx2,
                 vec![
@@ -1607,9 +1002,9 @@ mod tests {
                     },
                 ],
             )
-            .await?;
-        let completion = waiter.await_tx(tx2).await?;
-        assert_outcome_err(&completion.outcome, "cannot both assert and retract");
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("cannot both assert and retract"));
 
         // The stored value must survive: 1 ADD, no RETRACTs
         let (add_count, retract_count) = count_eav_ops(&slate, entity_id, name_id).await?;
@@ -1654,8 +1049,7 @@ mod tests {
             tx_id: 3,
             system_time: st_from_unix_epoch(200),
         };
-        let waiter = indexer.tx_waiter();
-        indexer
+        let err = indexer
             .transact_tx(
                 tx2,
                 vec![
@@ -1671,9 +1065,9 @@ mod tests {
                     },
                 ],
             )
-            .await?;
-        let completion = waiter.await_tx(tx2).await?;
-        assert_outcome_err(&completion.outcome, "cannot assert multiple values");
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("cannot assert multiple values"));
 
         // Storage unchanged: only the original ADD, no "bob", no RETRACTs
         let (add_count, retract_count) = count_eav_ops(&slate, entity_id, name_id).await?;
@@ -1705,8 +1099,7 @@ mod tests {
             tx_id: 2,
             system_time: st_from_unix_epoch(100),
         };
-        let waiter = indexer.tx_waiter();
-        let indexed = indexer
+        let err = indexer
             .transact_tx(
                 tx,
                 vec![TxOp::put([
@@ -1716,12 +1109,10 @@ mod tests {
                     (kw!(:db/cardinality), DataType::Long(DB_CARDINALITY_ONE)),
                 ])],
             )
-            .await?;
+            .await
+            .unwrap_err();
 
-        assert_eq!(indexed, tx);
-        let completion = waiter.await_tx(tx).await?;
-        assert_eq!(completion.tx_key, tx);
-        assert_outcome_err(&completion.outcome, "Cannot modify schema entity");
+        assert!(err.to_string().contains("Cannot modify schema entity"));
         let (_name_id, attr) = indexer
             .metadata()
             .schema
@@ -2065,7 +1456,6 @@ mod tests {
             tx_id: 2,
             system_time: st_from_unix_epoch(2),
         };
-        let waiter = indexer.tx_waiter();
         let tx_ops = vec![
             TxOp::put([
                 (kw!(:name), "Alice".into()),
@@ -2080,11 +1470,8 @@ mod tests {
                 value: DataType::Long(30),
             },
         ];
-        let indexed = indexer.transact_tx(tx_key, tx_ops).await?;
-        assert_eq!(indexed, tx_key);
-        let completion = waiter.await_tx(tx_key).await?;
-        assert_eq!(completion.tx_key, tx_key);
-        assert_outcome_err(&completion.outcome, "No entity found for lookup ref");
+        let err = indexer.transact_tx(tx_key, tx_ops).await.unwrap_err();
+        assert!(err.to_string().contains("No entity found for lookup ref"));
         Ok(())
     }
 
@@ -2176,17 +1563,12 @@ mod tests {
             .await?;
         let entity_id = find_first_user_entity(&slate).await?;
 
-        let waiter = indexer.tx_waiter();
         indexer
             .transact_tx(
                 test_tx_key(3),
                 vec![TxOp::RetractEntity(EntityRef::Id(entity_id))],
             )
             .await?;
-        assert!(matches!(
-            waiter.await_tx(test_tx_key(3)).await?.outcome,
-            TxOutcome::Committed
-        ));
 
         assert!(tx::batch_lookup_active_entity_datoms(
             &slate,
@@ -2226,42 +1608,31 @@ mod tests {
         let components = in_memory_slate().await;
         let mut indexer = bootstrapped_indexer(&components).await;
 
-        let schema_waiter = indexer.tx_waiter();
-        indexer
+        let schema_err = indexer
             .transact_tx(
                 test_tx_key(2),
                 vec![TxOp::RetractEntity(EntityRef::Id(crate::schema::DB_IDENT))],
             )
-            .await?;
-        assert_outcome_err(
-            &schema_waiter.await_tx(test_tx_key(2)).await?.outcome,
-            "schema partition",
-        );
+            .await
+            .unwrap_err();
+        assert!(schema_err.to_string().contains("schema partition"));
 
-        let tx_waiter = indexer.tx_waiter();
-        indexer
+        let tx_err = indexer
             .transact_tx(
                 test_tx_key(3),
                 vec![TxOp::RetractEntity(EntityRef::Id(tx_eid_from_tx_id(1)))],
             )
-            .await?;
-        assert_outcome_err(
-            &tx_waiter.await_tx(test_tx_key(3)).await?.outcome,
-            "transaction partition",
-        );
+            .await
+            .unwrap_err();
+        assert!(tx_err.to_string().contains("transaction partition"));
 
         let unallocated = crate::partition::make_entity_id(crate::partition::USER_PARTITION, 999);
-        let unallocated_waiter = indexer.tx_waiter();
         indexer
             .transact_tx(
                 test_tx_key(4),
                 vec![TxOp::RetractEntity(EntityRef::Id(unallocated))],
             )
             .await?;
-        assert!(matches!(
-            unallocated_waiter.await_tx(test_tx_key(4)).await?.outcome,
-            TxOutcome::Committed
-        ));
         Ok(())
     }
 

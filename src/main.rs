@@ -60,27 +60,14 @@ async fn run_server(
             let server = Server::new(node);
             server.listen(&bind_addr, token).await
         }
-        NodeConfig::Local {
-            storage_path,
-            log_path,
-        } => {
-            let node = Arc::new(
-                Node::local_node_with_incremental(&storage_path, &log_path, incremental).await?,
-            );
-            let server = Server::new(node);
-            server.listen(&bind_addr, token).await
-        }
-        NodeConfig::Remote { storage, log_path } => {
-            let node = Arc::new(
-                Node::remote_node_with_incremental(&storage, &log_path, incremental).await?,
-            );
-            let server = Server::new(node);
-            server.listen(&bind_addr, token).await
-        }
-        #[cfg(feature = "kafka")]
-        NodeConfig::Kafka { storage, log } => {
+        NodeConfig::Local { storage_path } => {
             let node =
-                Arc::new(Node::kafka_node_with_incremental(&storage, &log, incremental).await?);
+                Arc::new(Node::local_node_with_incremental(&storage_path, incremental).await?);
+            let server = Server::new(node);
+            server.listen(&bind_addr, token).await
+        }
+        NodeConfig::Remote { storage } => {
+            let node = Arc::new(Node::remote_node_with_incremental(&storage, incremental).await?);
             let server = Server::new(node);
             server.listen(&bind_addr, token).await
         }
