@@ -20,11 +20,13 @@ use tokio::runtime::{Handle, Runtime};
 
 use crate::config::RemoteStorageConfig;
 use crate::util::random_string;
+use crate::writer_lease::{WriterLease, WriterLeaseConfig};
 
 pub const DEFAULT_BLOCK_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const DEFAULT_META_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 pub const DEFAULT_RANGE_STATS_CACHE_BYTES: u64 = 512 * 1024 * 1024;
-const DEFAULT_LOCAL_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(10);
+const DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(1);
+const DEFAULT_LOCAL_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(5);
 const OBJECT_STORE_IO_THREADS: usize = 2;
 
 // Drives all S3 HTTP I/O, so a pooled connection doesn't depend on the runtime that opened it.
@@ -110,12 +112,56 @@ impl std::fmt::Debug for SlateComponents {
     }
 }
 
+async fn open_slate_with_lease(
+    object_path: String,
+    object_store: Arc<dyn ObjectStore>,
+    settings: Settings,
+    write_runtime: Option<&Handle>,
+) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
+    let lease = WriterLease::acquire(
+        object_store.clone(),
+        &object_path,
+        WriterLeaseConfig::default(),
+    )
+    .await?;
+
+    let mut builder = Db::builder(object_path.clone(), object_store.clone())
+        .with_settings(settings)
+        .with_db_cache(default_db_cache(), 0);
+    if let Some(write_runtime) = write_runtime {
+        builder = builder.with_write_runtime(write_runtime.clone());
+    }
+    let db = match builder.build().await {
+        Ok(db) => Arc::new(db),
+        Err(err) => {
+            let _ = lease.release().await;
+            return Err(err.into());
+        }
+    };
+    let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
+        db.clone(),
+        object_path.clone(),
+        object_store.clone(),
+        Some(default_range_stats_cache()),
+        None,
+    ));
+    Ok((
+        SlateComponents {
+            db,
+            object_path,
+            object_store,
+            range_stats,
+        },
+        lease,
+    ))
+}
+
 async fn build_in_memory_slate(write_runtime: Option<&Handle>) -> SlateComponents {
     let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
     let path = format!("tmp/triplox-{}", random_string(10));
     let mut builder = Db::builder(path.clone(), object_store.clone())
         .with_settings(Settings {
-            flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
+            flush_interval: Some(DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL),
             ..Settings::default()
         })
         .with_db_cache(default_db_cache(), 0);
@@ -143,50 +189,38 @@ pub async fn in_memory_slate() -> SlateComponents {
 }
 
 // SlateDB's batch-writer, which every write and `Db::close` go through, runs on `write_runtime`.
-pub async fn in_memory_slate_with_write_runtime(write_runtime: &Handle) -> SlateComponents {
-    build_in_memory_slate(Some(write_runtime)).await
+pub async fn in_memory_slate_with_write_runtime(
+    write_runtime: &Handle,
+) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
+    let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
+    let path = format!("tmp/triplox-{}", random_string(10));
+    let settings = Settings {
+        flush_interval: Some(DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL),
+        ..Settings::default()
+    };
+    open_slate_with_lease(path, object_store, settings, Some(write_runtime)).await
 }
 
-pub async fn local_slate(root_path: &Path, write_runtime: &Handle) -> SlateComponents {
-    let object_store: Arc<dyn ObjectStore> = Arc::new(
-        LocalFileSystem::new_with_prefix(root_path)
-            .unwrap()
-            .with_fsync(true),
-    );
+pub async fn local_slate(
+    root_path: &Path,
+    write_runtime: &Handle,
+) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
+    let object_store: Arc<dyn ObjectStore> =
+        Arc::new(LocalFileSystem::new_with_prefix(root_path)?.with_fsync(true));
     let slate_path = "triplox".to_string();
-    let db = Arc::new(
-        Db::builder(slate_path.clone(), object_store.clone())
-            .with_settings(Settings {
-                flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
-                compactor_options: Some(default_compactor_options()),
-                garbage_collector_options: Some(default_garbage_collector_options()),
-                ..Settings::default()
-            })
-            .with_db_cache(default_db_cache(), 0)
-            .with_write_runtime(write_runtime.clone())
-            .build()
-            .await
-            .unwrap(),
-    );
-    let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
-        db.clone(),
-        slate_path.clone(),
-        object_store.clone(),
-        Some(default_range_stats_cache()),
-        None,
-    ));
-    SlateComponents {
-        db,
-        object_path: slate_path,
-        object_store,
-        range_stats,
-    }
+    let settings = Settings {
+        flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
+        compactor_options: Some(default_compactor_options()),
+        garbage_collector_options: Some(default_garbage_collector_options()),
+        ..Settings::default()
+    };
+    open_slate_with_lease(slate_path, object_store, settings, Some(write_runtime)).await
 }
 
 pub async fn remote_slate(
     storage: &RemoteStorageConfig,
     write_runtime: &Handle,
-) -> Result<SlateComponents, anyhow::Error> {
+) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
     let s3 = AmazonS3Builder::new()
         .with_endpoint(&storage.endpoint)
         .with_bucket_name(&storage.bucket)
@@ -197,8 +231,7 @@ pub async fn remote_slate(
         .with_http_connector(SpawnedReqwestConnector::new(
             OBJECT_STORE_IO_RUNTIME.handle().clone(),
         ))
-        .build()
-        .expect("failed to build S3 object store");
+        .build()?;
 
     let object_store: Arc<dyn ObjectStore> = Arc::new(s3);
     let cache_path = storage.cache_path.join("cache");
@@ -219,31 +252,24 @@ pub async fn remote_slate(
         ..Settings::default()
     };
     // TODO: hardcoded path — reconsider when adding database creation functions
-    let db = Arc::new(
-        Db::builder("triplox", object_store.clone())
-            .with_settings(settings)
-            .with_db_cache(default_db_cache(), 0)
-            .with_write_runtime(write_runtime.clone())
-            .build()
-            .await?,
-    );
-    let path = "triplox".to_string();
-    let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
-        db.clone(),
-        path.clone(),
-        object_store.clone(),
-        Some(default_range_stats_cache()),
-        None,
-    ));
-    Ok(SlateComponents {
-        db,
-        object_path: path,
+    open_slate_with_lease(
+        "triplox".to_string(),
         object_store,
-        range_stats,
-    })
+        settings,
+        Some(write_runtime),
+    )
+    .await
 }
 
 pub const DEFAULT_WRITE_OPTIONS: WriteOptions = WriteOptions { seqnum: 0 };
+
+pub const MEMORY_READ_OPTIONS: ReadOptions = ReadOptions {
+    durability_filter: DurabilityLevel::Memory,
+    dirty: false,
+    cache_blocks: true,
+    filter_context: None,
+    tracing_options: None,
+};
 
 pub const DEFAULT_SCAN_OPTIONS: ScanOptions = ScanOptions {
     durability_filter: DurabilityLevel::Memory,

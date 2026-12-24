@@ -9,7 +9,7 @@ use futures::{stream, StreamExt, TryStreamExt};
 use log::info;
 use slatedb::object_store::ObjectStore;
 use slatedb::WalReader;
-use tokio::sync::{mpsc, oneshot, RwLock};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -17,13 +17,14 @@ use crate::codec::{self, Encode};
 use crate::inc_query::{IncrementalQueryPlan, PatternPlan, PatternSlot};
 use crate::incremental::worker::Batch;
 use crate::incremental::{CdcBatch, EncodedTriple};
-use crate::indexer::{aev_key_to_parts, ave_key_to_parts, Indexer};
+use crate::indexer::{aev_key_to_parts, ave_key_to_parts};
 use crate::ops::{DataType, Datom, DatomOp};
 use crate::partition::extract_counter;
 use crate::schema::Schema;
 use crate::slate::cdc::{datoms_from_cdc_batch, CdcCursor, CdcStream};
 use crate::slate::DEFAULT_SCAN_OPTIONS;
 use crate::transaction::TxKey;
+use crate::write_pipeline::PublishedBasis;
 
 pub(crate) fn datoms_to_tuples<'a>(
     datoms: impl IntoIterator<Item = &'a Datom>,
@@ -79,8 +80,10 @@ fn batch_from_datoms(datoms: &[(i64, Datom)], schema: &Schema) -> Result<Batch> 
         .iter()
         .map(|(tx_eid, _)| extract_counter(*tx_eid))
         .collect();
-    let &(last_tx_eid, _) = datoms
-        .last()
+    let last_tx_eid = datoms
+        .iter()
+        .map(|(tx_eid, _)| *tx_eid)
+        .max()
         .ok_or_else(|| anyhow!("CDC batch has no datoms"))?;
     let tx_key = tx_key_from_datoms(last_tx_eid, datoms.iter().map(|(_, datom)| datom))?;
     Ok(Batch::new(
@@ -93,7 +96,7 @@ fn batch_from_datoms(datoms: &[(i64, Datom)], schema: &Schema) -> Result<Batch> 
 pub(super) fn spawn_cdc_loop(
     object_path: String,
     object_store: Arc<dyn ObjectStore>,
-    indexer: Arc<RwLock<Indexer>>,
+    published: watch::Receiver<PublishedBasis>,
     batches: mpsc::UnboundedSender<CdcBatch>,
     cancel: CancellationToken,
     poll_interval: Duration,
@@ -101,7 +104,7 @@ pub(super) fn spawn_cdc_loop(
     tokio::spawn(run_cdc_loop(
         object_path,
         object_store,
-        indexer,
+        published,
         batches,
         cancel,
         poll_interval,
@@ -111,7 +114,7 @@ pub(super) fn spawn_cdc_loop(
 async fn run_cdc_loop(
     object_path: String,
     object_store: Arc<dyn ObjectStore>,
-    indexer: Arc<RwLock<Indexer>>,
+    published: watch::Receiver<PublishedBasis>,
     batches: mpsc::UnboundedSender<CdcBatch>,
     cancel: CancellationToken,
     poll_interval: Duration,
@@ -125,7 +128,7 @@ async fn run_cdc_loop(
     );
 
     while let Some(batch) = stream.next_batch().await? {
-        let schema = indexer.read().await.metadata().schema.clone();
+        let schema = Arc::clone(&published.borrow().schema);
         let datoms = datoms_from_cdc_batch(&batch.entries, &schema)?;
         if datoms.is_empty() {
             continue;
@@ -328,29 +331,27 @@ where
 pub(crate) mod test_support {
     use std::sync::Arc;
 
-    use tokio::sync::RwLock;
+    use tokio::sync::watch;
 
     use crate::inc_query::test_support::test_schema;
-    use crate::indexer::{Indexer, DEFAULT_TX_COMPLETION_CAPACITY};
-    use crate::metadata::{Metadata, PartitionMap};
+    use crate::metadata::PartitionMap;
     use crate::ops::Datom;
+    use crate::schema::Schema;
     use crate::transaction::TxKey;
+    use crate::write_pipeline::PublishedBasis;
 
-    // An indexer whose latest indexed transaction is `basis`.
-    pub(crate) fn indexer_at(db: Arc<slatedb::Db>, basis: TxKey) -> Indexer {
-        Indexer::new(
-            db,
-            Metadata::new(test_schema(), PartitionMap::new()),
-            basis,
-            DEFAULT_TX_COMPLETION_CAPACITY,
-        )
+    pub(crate) fn published_at(basis: TxKey, schema: Schema) -> watch::Sender<PublishedBasis> {
+        let (tx, _) = watch::channel(PublishedBasis {
+            latest_tx_key: basis,
+            processed_tx_id: basis.tx_id,
+            schema: Arc::new(schema),
+            partition_map: PartitionMap::new(),
+        });
+        tx
     }
 
-    pub(crate) fn test_indexer(db: Arc<slatedb::Db>) -> Arc<RwLock<Indexer>> {
-        Arc::new(RwLock::new(indexer_at(
-            db,
-            *crate::bootstrap::BOOTSTRAP_TX_KEY,
-        )))
+    pub(crate) fn test_published(basis: TxKey) -> watch::Sender<PublishedBasis> {
+        published_at(basis, test_schema())
     }
 
     // Writes the index entries of `datoms` as transaction entity `tx_eid` of the test schema.
@@ -366,15 +367,12 @@ mod tests {
     use std::sync::Arc;
 
     use edn::kw;
-    use tokio::sync::RwLock;
     use tokio_util::sync::CancellationToken;
 
     use super::test_support::write_scan_datoms;
     use super::*;
     use crate::clock::{st_from_unix_epoch, Instant};
     use crate::inc_query::test_support::{query_plan, test_schema, AGE_ATTR_ID, NAME_ATTR_ID};
-    use crate::indexer::{Indexer, DEFAULT_TX_COMPLETION_CAPACITY};
-    use crate::metadata::{Metadata, PartitionMap};
     use crate::partition::tx_eid_from_tx_id;
 
     fn scan_datom(entity: i64, attribute: edn::Keyword, value: DataType, op: DatomOp) -> Datom {
@@ -575,7 +573,7 @@ mod tests {
     #[tokio::test]
     async fn cdc_loop_exits_ok_when_cancelled() {
         let slate = crate::slate::in_memory_slate().await;
-        let indexer = test_support::test_indexer(slate.db.clone());
+        let published = test_support::test_published(*crate::bootstrap::BOOTSTRAP_TX_KEY);
         let (batches, _receiver) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
         cancel.cancel();
@@ -583,7 +581,7 @@ mod tests {
         let result = run_cdc_loop(
             slate.object_path,
             slate.object_store,
-            indexer,
+            published.subscribe(),
             batches,
             cancel,
             Duration::from_micros(250),
@@ -613,18 +611,13 @@ mod tests {
             })
             .await
             .unwrap();
-        let indexer = Arc::new(RwLock::new(Indexer::new(
-            slate.db.clone(),
-            Metadata::new(schema, PartitionMap::new()),
-            *crate::bootstrap::BOOTSTRAP_TX_KEY,
-            DEFAULT_TX_COMPLETION_CAPACITY,
-        )));
+        let published = test_support::published_at(*crate::bootstrap::BOOTSTRAP_TX_KEY, schema);
         let (batches, mut receiver) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
         let cdc = tokio::spawn(run_cdc_loop(
             slate.object_path,
             slate.object_store,
-            indexer,
+            published.subscribe(),
             batches,
             cancel.clone(),
             Duration::from_micros(250),
@@ -688,6 +681,27 @@ mod tests {
         let datoms = [
             tx_instant(42, st_from_unix_epoch(123)),
             tx_instant(43, later),
+        ]
+        .map(|datom| (datom.entity, datom));
+
+        let batch = batch_from_datoms(&datoms, &crate::schema::bootstrap_schema()).unwrap();
+
+        assert_eq!(batch.triples().len(), 2);
+        assert_eq!(
+            batch.tx_key,
+            TxKey {
+                tx_id: 43,
+                system_time: later,
+            }
+        );
+    }
+
+    #[test]
+    fn batch_key_picks_max_tx_eid_regardless_of_key_order() {
+        let later = st_from_unix_epoch(456);
+        let datoms = [
+            tx_instant(43, later),
+            tx_instant(42, st_from_unix_epoch(123)),
         ]
         .map(|datom| (datom.entity, datom));
 

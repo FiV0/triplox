@@ -165,7 +165,7 @@ impl Fixture {
                 ..IncrementalQueryOptions::default()
             },
             slate.db.clone(),
-            cdc::test_support::test_indexer(slate.db.clone()),
+            cdc::test_support::test_published(*crate::bootstrap::BOOTSTRAP_TX_KEY).subscribe(),
         );
         Self {
             inner,
@@ -300,7 +300,7 @@ impl Fixture {
         let (batches, batch_receiver) = mpsc::unbounded_channel();
         let service = IncrementalQueryService {
             commands,
-            indexer: self.inner.indexer.clone(),
+            published: self.inner.published.clone(),
             retire_timeout: WAIT,
             cdc_cancel: CancellationToken::new(),
             cdc_task: None,

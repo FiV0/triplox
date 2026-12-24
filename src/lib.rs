@@ -6,18 +6,13 @@ mod codec;
 mod db_value;
 mod error;
 mod expr;
-mod file_log;
 mod inc_query;
 mod incremental;
 mod index;
 mod indexer;
 mod indexer_runtime;
 mod iterator;
-#[cfg(feature = "kafka")]
-pub(crate) mod kafka_log;
-mod log;
 pub mod logging;
-mod memory_log;
 pub(crate) mod metadata;
 mod numeric;
 pub mod ops;
@@ -35,6 +30,7 @@ pub mod tx;
 mod union_find;
 pub mod upsert_resolution;
 mod util;
+mod write_pipeline;
 mod writer_lease;
 
 pub mod config;
