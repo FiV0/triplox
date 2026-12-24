@@ -3,22 +3,23 @@ use bytes::Bytes;
 use slatedb::Db;
 use slatedb::DbReadOps;
 use slatedb::WriteBatch;
-use slatedb::WriteHandle;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use edn::kw;
 
-use crate::codec::{
-    self, decode_datatype, decode_i64, encode_datatype, encode_i64, encode_i64_bytes, Encode,
+use crate::batch_overlay::{
+    self, BatchDeltaKeysBuilder, InFlightOverlay, PrefetchCache, TxOverlay,
 };
-use crate::iterator::slate_key_iterator::SlateKeyIterator;
-use crate::metadata::Metadata;
+use crate::codec::{self, decode_datatype, decode_i64, encode_datatype, encode_i64_bytes};
+use crate::metadata::{Metadata, PartitionMap};
 use crate::ops::DataType;
 use crate::ops::{Datom, DatomOp, Entid, TxOp};
 use crate::partition::{extract_counter, partition_entity_prefix, tx_eid_from_tx_id, TX_PARTITION};
-use crate::schema::{Schema, DB_TX_ABORTED, DB_TX_COMMITTED};
-use crate::slate::{DEFAULT_SCAN_OPTIONS, DEFAULT_WRITE_OPTIONS};
+use crate::schema::{Schema, SchemaUpdate, DB_TX_ABORTED, DB_TX_COMMITTED};
+use crate::slate::DEFAULT_SCAN_OPTIONS;
+#[cfg(test)]
+use crate::slate::DEFAULT_WRITE_OPTIONS;
 use crate::tempids;
 use crate::transaction::TxKey;
 use crate::tx;
@@ -27,7 +28,10 @@ use crate::util::concat_bytes;
 pub struct Indexer {
     slatedb: Arc<Db>,
     metadata: Metadata,
+    schema_arc: Arc<Schema>,
     latest_indexed_tx: TxKey,
+    overlay: InFlightOverlay,
+    next_batch_seq: u64,
 }
 
 /// Write index entries for datoms into a SlateDB WriteBatch.
@@ -218,250 +222,533 @@ pub(crate) fn build_tx_entity_datoms(
     datoms
 }
 
+/// Pre-expanded transaction with its admission-assigned `TxKey`, ready for Stage 2 resolution.
+pub(crate) struct PreparedMicroBatchTx {
+    pub(crate) tx_key: TxKey,
+    pub(crate) ops: Vec<TxOp>,
+    pub(crate) expanded: Result<(Vec<tx::DatomExpanded>, Vec<tx::EntityExpanded>)>,
+}
+
+/// Per-transaction resolution outcome inside a micro-batch.
+pub(crate) enum MicroBatchTxResult {
+    Committed(TxKey),
+    Aborted(TxKey, Error),
+}
+
+/// Committed datoms and metadata snapshot handed from Stage 2 to Stage 3 and Stage 4.
+/// When every transaction in the batch aborted, `batch_seq` is `None` and `committed_txs`
+/// is empty, so Stage 4 advances `processed_tx_id` without writing to SlateDB.
+pub(crate) struct CommittedBatchPayload {
+    pub(crate) batch_seq: Option<u64>,
+    pub(crate) schema: Arc<Schema>,
+    pub(crate) schema_version: u64,
+    pub(crate) partition_map: PartitionMap,
+    pub(crate) last_tx_key: TxKey,
+    pub(crate) processed_tx_id: i64,
+    pub(crate) committed_txs: Vec<(i64, Vec<Datom>)>,
+}
+
+/// Result of Stage 2 serial resolution for one micro-batch.
+pub(crate) struct ResolvedMicroBatch {
+    pub(crate) outcomes: Vec<MicroBatchTxResult>,
+    pub(crate) payload: CommittedBatchPayload,
+}
+
+async fn finalize_datoms_with_overlay(
+    datoms: Vec<Datom>,
+    schema: &Schema,
+    existing_pm: &PartitionMap,
+    overlay: &InFlightOverlay,
+    prefetch: &PrefetchCache,
+    db: &Db,
+) -> Result<Vec<Datom>, Error> {
+    let mut ea_lookups: Vec<(Entid, Entid)> = Vec::new();
+    for datom in &datoms {
+        if datom.op != DatomOp::Assert {
+            continue;
+        }
+        let (attribute_id, attr) = schema
+            .get_attribute(&datom.attribute)
+            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        if attr.multival || !existing_pm.contains_entid(datom.entity) {
+            continue;
+        }
+        ea_lookups.push((datom.entity, attribute_id));
+    }
+
+    let old_values = overlay
+        .resolve_cur_ea(&ea_lookups, prefetch, db, existing_pm)
+        .await?;
+
+    let mut resolved_datoms: HashSet<Datom> = HashSet::with_capacity(datoms.len());
+    for datom in datoms {
+        if datom.op != DatomOp::Assert {
+            resolved_datoms.insert(datom);
+            continue;
+        }
+        let (attribute_id, attr) = schema
+            .get_attribute(&datom.attribute)
+            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        if attr.multival {
+            resolved_datoms.insert(datom);
+            continue;
+        }
+        if let Some(old_value) = old_values.get(&(datom.entity, attribute_id)) {
+            if old_value == &datom.value {
+                continue;
+            }
+            resolved_datoms.insert(Datom {
+                entity: datom.entity,
+                attribute: datom.attribute.clone(),
+                value: old_value.clone(),
+                op: DatomOp::Retract,
+            });
+        }
+        resolved_datoms.insert(datom);
+    }
+
+    Ok(resolved_datoms.into_iter().collect())
+}
+
+async fn validate_unique_with_overlay(
+    datoms: &[Datom],
+    schema: &Schema,
+    overlay: &InFlightOverlay,
+    prefetch: &PrefetchCache,
+    db: &Db,
+) -> Result<(), Error> {
+    let mut retractions: HashSet<(Entid, Entid, DataType)> = HashSet::new();
+    for datom in datoms {
+        if datom.op != DatomOp::Retract {
+            continue;
+        }
+        let Some((attr_eid, attr)) = schema.get_attribute(&datom.attribute) else {
+            continue;
+        };
+        if attr.unique.is_some() {
+            retractions.insert((datom.entity, attr_eid, datom.value.clone()));
+        }
+    }
+
+    let mut asserted_unique: HashMap<(Entid, DataType), Entid> = HashMap::new();
+    let mut to_check: Vec<(&Datom, Entid)> = Vec::new();
+    for datom in datoms {
+        if datom.op != DatomOp::Assert {
+            continue;
+        }
+        let (attr_eid, attr) = schema
+            .get_attribute(&datom.attribute)
+            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        if attr.unique.is_none() {
+            continue;
+        }
+
+        let key = (attr_eid, datom.value.clone());
+        if let Some(existing_entity) = asserted_unique.insert(key, datom.entity) {
+            if existing_entity != datom.entity {
+                return Err(anyhow::anyhow!(
+                    "Unique constraint violation for attribute {} value {:?}: entities {} and {}",
+                    datom.attribute,
+                    datom.value,
+                    existing_entity,
+                    datom.entity
+                ));
+            }
+        }
+        to_check.push((datom, attr_eid));
+    }
+
+    let lookups: Vec<(Entid, DataType)> = to_check
+        .iter()
+        .map(|(d, a)| (*a, d.value.clone()))
+        .collect();
+    let resolved = overlay.resolve_cur_unique(&lookups, prefetch, db).await?;
+
+    for (datom, attr_eid) in to_check {
+        if let Some(&owner) = resolved.get(&(attr_eid, datom.value.clone())) {
+            if owner != datom.entity
+                && !retractions.contains(&(owner, attr_eid, datom.value.clone()))
+            {
+                return Err(anyhow::anyhow!(
+                    "Unique constraint violation for attribute {} value {:?}: entity {} already owns it",
+                    datom.attribute,
+                    datom.value,
+                    owner
+                ));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn resolve_tx_against_overlay(
+    expanded_datoms: Vec<tx::DatomExpanded>,
+    retract_entities: Vec<tx::EntityExpanded>,
+    tx_key: TxKey,
+    tx_eid: i64,
+    pending_metadata: &Metadata,
+    tx_pm: &mut PartitionMap,
+    overlay: &InFlightOverlay,
+    prefetch: &PrefetchCache,
+    db: &Db,
+) -> Result<(Vec<Datom>, TxOverlay, Option<SchemaUpdate>), Error> {
+    // 2a. Resolve lookup refs via InFlightOverlay -> PrefetchCache -> sorted AVE fallback.
+    let lookups = tx::collect_lookup_refs(
+        &expanded_datoms,
+        &retract_entities,
+        &pending_metadata.schema,
+    )?;
+    let resolved_map = overlay.resolve_cur_unique(&lookups, prefetch, db).await?;
+    let (mut with_tempids, mut retract_entities) = tx::apply_resolved_lookup_refs(
+        expanded_datoms,
+        retract_entities,
+        &resolved_map,
+        &pending_metadata.schema,
+    )?;
+
+    for entity in &retract_entities {
+        tx::validate_retract_entity_partition(*entity)?;
+    }
+    retract_entities.sort_unstable();
+    retract_entities.dedup();
+    if !retract_entities.is_empty() {
+        let triples_by_entity = overlay
+            .resolve_active_entity_triples(
+                &retract_entities,
+                &pending_metadata.schema,
+                prefetch,
+                db,
+                &pending_metadata.partition_map,
+            )
+            .await?;
+        for entity in retract_entities {
+            if let Some(triples) = triples_by_entity.get(&entity) {
+                for (attribute_id, value) in triples {
+                    let attribute = pending_metadata
+                        .schema
+                        .get_ident(*attribute_id)
+                        .ok_or_else(|| {
+                            anyhow::anyhow!("Unknown attribute entity id {}", attribute_id)
+                        })?;
+                    with_tempids.push(tx::DatomWithTempids {
+                        entity: tx::IdOrTempId::Id(entity),
+                        attribute: attribute.clone(),
+                        value: tx::ValueWithTempIds::Data(value.clone()),
+                        op: DatomOp::Retract,
+                    });
+                }
+            }
+        }
+    }
+
+    // 2b. Validate explicit entity IDs before tempids become concrete IDs.
+    tx::validate_allocated_entity_ids(
+        &with_tempids,
+        &pending_metadata.schema,
+        &pending_metadata.partition_map,
+    )?;
+
+    // 2c. Resolve tempids, including identity upserts via InFlightOverlay/PrefetchCache.
+    let mut datoms = tempids::resolve_tempids_with_lookup(
+        with_tempids,
+        &pending_metadata.schema,
+        tx_pm,
+        |lookups| {
+            let owned = lookups.to_vec();
+            async move { overlay.resolve_cur_unique(&owned, prefetch, db).await }
+        },
+    )
+    .await?;
+    datoms.extend(build_tx_entity_datoms(tx_eid, tx_key, true, None));
+
+    // 2d. Validate user datoms (pre-finalize: judges user intent and detects schema changes).
+    let validation = pending_metadata.schema.validate_datoms(&datoms)?;
+
+    // 2e. Finalize datoms (card-one rewrite) via InFlightOverlay/PrefetchCache/EAV.
+    let datoms = finalize_datoms_with_overlay(
+        datoms,
+        &pending_metadata.schema,
+        &pending_metadata.partition_map,
+        overlay,
+        prefetch,
+        db,
+    )
+    .await?;
+
+    // 2f. Unique validation (post-finalize: sees auto-generated card-one retracts).
+    validate_unique_with_overlay(&datoms, &pending_metadata.schema, overlay, prefetch, db).await?;
+
+    // 2g. Prepare schema update before staging.
+    let schema_update = if validation.schema_changes_detected {
+        Some(pending_metadata.schema.prepare_schema_update(&datoms)?)
+    } else {
+        None
+    };
+
+    // 2h. Stage live-map deltas into TxOverlay for atomic merge or rollback.
+    let tx_overlay = overlay
+        .stage_tx_overlay(
+            &datoms,
+            &pending_metadata.schema,
+            prefetch,
+            db,
+            &pending_metadata.partition_map,
+        )
+        .await?;
+
+    Ok((datoms, tx_overlay, schema_update))
+}
+
 impl Indexer {
     pub fn new(slatedb: Arc<Db>, metadata: Metadata, latest_indexed_tx: TxKey) -> Self {
+        let schema_arc = Arc::new(metadata.schema.clone());
         Indexer {
             slatedb,
             metadata,
+            schema_arc,
             latest_indexed_tx,
+            overlay: InFlightOverlay::default(),
+            next_batch_seq: 1,
         }
+    }
+
+    pub(crate) fn slatedb(&self) -> &Arc<Db> {
+        &self.slatedb
     }
 
     pub fn metadata(&self) -> &Metadata {
         &self.metadata
     }
 
+    pub(crate) fn schema_arc(&self) -> Arc<Schema> {
+        Arc::clone(&self.schema_arc)
+    }
+
     pub(crate) fn latest_tx_key(&self) -> TxKey {
         self.latest_indexed_tx
     }
 
-    /// Transact a set of operations, automatically retracting old values for
-    /// cardinality:one attributes when a new value is asserted.
-    #[cfg(test)]
-    pub async fn transact_tx(&mut self, tx_key: TxKey, tx_ops: Vec<TxOp>) -> Result<TxKey, Error> {
-        self.transact_tx_with_handle(tx_key, tx_ops)
-            .await
-            .map(|_| tx_key)
+    // Evict overlay entries settled in SlateDB and visible to all active Stage 1 prefetches.
+    pub(crate) fn evict_overlay(&mut self, evict_seq: u64) {
+        self.overlay.evict_through(evict_seq);
     }
 
-    /// Transact one set of operations directly into SlateDB and return its write handle.
+    /// Transact a single set of operations directly (used in unit tests).
     /// Semantic errors abort without writing to SlateDB.
-    pub(crate) async fn transact_tx_with_handle(
+    #[cfg(test)]
+    pub async fn transact_tx(&mut self, tx_key: TxKey, tx_ops: Vec<TxOp>) -> Result<TxKey, Error> {
+        self.transact_tx_inner(tx_key, tx_ops).await
+    }
+
+    /// Stage 2: resolve a micro-batch in strict order against `InFlightOverlay`
+    /// and `PrefetchCache`, without encoding keys or writing to SlateDB.
+    ///
+    /// Semantic failures abort only the failing transaction. If the schema
+    /// changed since Stage 1 expanded the batch, Stage 2 re-runs syntax
+    /// expansion and sorted `ScanIterator` prefetching against the updated schema.
+    pub(crate) async fn resolve_micro_batch(
+        &mut self,
+        txs: Vec<PreparedMicroBatchTx>,
+        schema_version: u64,
+        prefetch: PrefetchCache,
+    ) -> Result<ResolvedMicroBatch, Error> {
+        let (txs, prefetch) = if schema_version != self.metadata.generation {
+            let re_expanded: Vec<PreparedMicroBatchTx> = txs
+                .into_iter()
+                .map(|tx| {
+                    let expanded = tx::expand_tx_ops_unresolved(&tx.ops, &self.metadata.schema);
+                    PreparedMicroBatchTx {
+                        tx_key: tx.tx_key,
+                        ops: tx.ops,
+                        expanded,
+                    }
+                })
+                .collect();
+            let expanded_refs: Vec<_> = re_expanded
+                .iter()
+                .filter_map(|p| p.expanded.as_ref().ok())
+                .collect();
+            let re_prefetch = batch_overlay::prefetch_batch(
+                &self.slatedb,
+                &expanded_refs,
+                &self.metadata.schema,
+                &self.metadata.partition_map,
+            )
+            .await?;
+            (re_expanded, re_prefetch)
+        } else {
+            (txs, prefetch)
+        };
+
+        let batch_seq = self.next_batch_seq;
+        let mut pending_metadata = self.metadata.clone();
+        let mut batch_keys = BatchDeltaKeysBuilder::default();
+        let empty_prefetch = PrefetchCache::default();
+        let mut committed: Vec<(i64, Vec<Datom>)> = Vec::new();
+        let mut outcomes: Vec<MicroBatchTxResult> = Vec::with_capacity(txs.len());
+        let mut last_committed_tx_key: Option<TxKey> = None;
+        let mut max_processed_tx_id = self.latest_indexed_tx.tx_id;
+        let mut schema_changed_in_batch = false;
+
+        for tx in txs {
+            let tx_key = tx.tx_key;
+            max_processed_tx_id = max_processed_tx_id.max(tx_key.tx_id);
+            let mut tx_pm = pending_metadata.partition_map.clone();
+            tx_pm.set_tx_counter(tx_key.tx_id)?;
+            let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
+
+            let expanded = if schema_changed_in_batch {
+                tx::expand_tx_ops_unresolved(&tx.ops, &pending_metadata.schema)
+            } else {
+                tx.expanded
+            };
+
+            let (expanded_datoms, retract_entities) = match expanded {
+                Ok(pair) => pair,
+                Err(err) => {
+                    pending_metadata
+                        .partition_map
+                        .set_tx_counter(tx_key.tx_id)?;
+                    outcomes.push(MicroBatchTxResult::Aborted(tx_key, err));
+                    continue;
+                }
+            };
+
+            let active_prefetch = if schema_changed_in_batch {
+                &empty_prefetch
+            } else {
+                &prefetch
+            };
+
+            match resolve_tx_against_overlay(
+                expanded_datoms,
+                retract_entities,
+                tx_key,
+                tx_eid,
+                &pending_metadata,
+                &mut tx_pm,
+                &self.overlay,
+                active_prefetch,
+                &self.slatedb,
+            )
+            .await
+            {
+                Ok((datoms, tx_overlay, schema_update)) => {
+                    self.overlay
+                        .apply_tx(batch_seq, tx_overlay, &mut batch_keys);
+                    committed.push((tx_eid, datoms));
+                    pending_metadata.partition_map = tx_pm;
+                    if let Some(update) = schema_update.filter(|u| !u.is_empty()) {
+                        pending_metadata.schema.apply_schema_update(update);
+                        pending_metadata.advance_generation();
+                        schema_changed_in_batch = true;
+                    }
+                    last_committed_tx_key = Some(tx_key);
+                    outcomes.push(MicroBatchTxResult::Committed(tx_key));
+                }
+                Err(err) => {
+                    // Semantic abort: discard entity allocations and overlay slice,
+                    // keeping only the admission-assigned TX_PARTITION counter.
+                    pending_metadata
+                        .partition_map
+                        .set_tx_counter(tx_key.tx_id)?;
+                    outcomes.push(MicroBatchTxResult::Aborted(tx_key, err));
+                }
+            }
+        }
+
+        if committed.is_empty() {
+            self.metadata.partition_map = pending_metadata.partition_map;
+            return Ok(ResolvedMicroBatch {
+                outcomes,
+                payload: CommittedBatchPayload {
+                    batch_seq: None,
+                    schema: Arc::clone(&self.schema_arc),
+                    schema_version: self.metadata.generation,
+                    partition_map: self.metadata.partition_map.clone(),
+                    last_tx_key: self.latest_indexed_tx,
+                    processed_tx_id: max_processed_tx_id,
+                    committed_txs: Vec::new(),
+                },
+            });
+        }
+
+        self.overlay.finish_batch(batch_seq, batch_keys);
+        self.next_batch_seq += 1;
+        if schema_changed_in_batch {
+            self.schema_arc = Arc::new(pending_metadata.schema.clone());
+        }
+        self.metadata = pending_metadata;
+        let last_tx_key = last_committed_tx_key.expect("committed batch must have a tx_key");
+        self.latest_indexed_tx = last_tx_key;
+
+        Ok(ResolvedMicroBatch {
+            outcomes,
+            payload: CommittedBatchPayload {
+                batch_seq: Some(batch_seq),
+                schema: Arc::clone(&self.schema_arc),
+                schema_version: self.metadata.generation,
+                partition_map: self.metadata.partition_map.clone(),
+                last_tx_key,
+                processed_tx_id: max_processed_tx_id,
+                committed_txs: committed,
+            },
+        })
+    }
+
+    #[cfg(test)]
+    async fn transact_tx_inner(
         &mut self,
         tx_key: TxKey,
         tx_ops: Vec<TxOp>,
-    ) -> Result<WriteHandle, Error> {
-        // 1. Clone PartitionMap and derive the tx entity ID from the assigned tx_id.
+    ) -> Result<TxKey, Error> {
+        let base_pm = self.metadata.partition_map.clone();
         let mut pending_pm = self.metadata.partition_map.clone();
         let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
         pending_pm.set_tx_counter(tx_key.tx_id)?;
 
-        // 2. Expand TxOps, resolve lookup refs, and lower RetractEntity to retractions.
-        let with_tempids = tx::expand_tx_ops(&tx_ops, &self.metadata.schema, &self.slatedb).await?;
-
-        // 3. Validate explicit entity IDs before tempids become concrete IDs.
-        tx::validate_allocated_entity_ids(
-            &with_tempids,
-            &self.metadata.schema,
-            &self.metadata.partition_map,
-        )?;
-
-        // 4. Resolve tempids, including identity upserts.
-        let mut datoms = tempids::resolve_tempids(
-            with_tempids,
-            &self.metadata.schema,
+        let expanded = tx::expand_tx_ops_unresolved(&tx_ops, &self.metadata.schema)?;
+        let prefetch = batch_overlay::prefetch_batch(
             &self.slatedb,
-            &mut pending_pm,
+            &[&expanded],
+            &self.metadata.schema,
+            &base_pm,
         )
         .await?;
-        datoms.extend(build_tx_entity_datoms(tx_eid, tx_key, true, None));
 
-        // 5. Validate user datoms (intra-tx conflicts judge user intent, pre-finalize).
-        let validation = self.metadata.schema.validate_datoms(&datoms)?;
+        let (datoms, _tx_overlay, schema_update) = resolve_tx_against_overlay(
+            expanded.0,
+            expanded.1,
+            tx_key,
+            tx_eid,
+            &self.metadata,
+            &mut pending_pm,
+            &self.overlay,
+            &prefetch,
+            &self.slatedb,
+        )
+        .await?;
 
-        // 6. Finalize datoms (card-one rewrite) against current storage state.
-        let datoms = self.finalize_datoms_for_commit(datoms).await?;
-
-        // 7. Unique validation (needs the auto-generated card-one retracts).
-        self.validate_unique_constraints(&datoms).await?;
-
-        // 8. Prepare schema update before writing to avoid leaking rejected datoms.
-        let schema_update = if validation.schema_changes_detected {
-            Some(self.metadata.schema.prepare_schema_update(&datoms)?)
-        } else {
-            None
-        };
-
-        // 9. Write indices and commit into SlateDB memtable.
-        let mut batch = WriteBatch::new();
-        write_index_entries(&mut batch, &datoms, &self.metadata.schema, tx_eid)?;
-        let handle = self
-            .slatedb
+        let batch = batch_overlay::build_micro_batch_write_batch(
+            &[(tx_eid, datoms)],
+            &self.metadata.schema,
+        )?;
+        self.slatedb
             .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
             .await?;
 
-        // 10. Apply metadata updates on success only.
         self.metadata.partition_map = pending_pm;
         if let Some(schema_update) = schema_update.filter(|update| !update.is_empty()) {
             self.metadata.schema.apply_schema_update(schema_update);
             self.metadata.advance_generation();
+            self.schema_arc = Arc::new(self.metadata.schema.clone());
         }
+
         self.latest_indexed_tx = tx_key;
 
-        Ok(handle)
-    }
-
-    async fn finalize_datoms_for_commit(&self, datoms: Vec<Datom>) -> Result<Vec<Datom>, Error> {
-        // Batch resolve all cardinality one assertion old values via an EAV scan
-        // If the old value equals the new value, drop the datom (no-op).
-        // If the old value differs, add a Retract datom for the old value.
-        // Collect into HashSet to deduplicate explicit + auto-generated retractions.
-        let mut eav_prefixes: BTreeMap<Vec<u8>, (Entid, Entid)> = BTreeMap::new();
-        for datom in &datoms {
-            if datom.op != DatomOp::Assert {
-                continue;
-            }
-
-            // TODO: this attribute lookup is done twice. Here and in the final loop. Refactor
-            let (attribute_id, attr) = self
-                .metadata
-                .schema
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
-
-            if attr.multival || !self.metadata.partition_map.contains_entid(datom.entity) {
-                continue;
-            }
-
-            let entity_id_bytes = DataType::Long(datom.entity).encode();
-            let attr_id_bytes = encode_i64_bytes(attribute_id);
-            let eav_prefix = concat_bytes(&[&[codec::EAV], &entity_id_bytes, &attr_id_bytes]);
-            eav_prefixes.insert(eav_prefix, (datom.entity, attribute_id));
-        }
-
-        // uses entity entid and attribute entid
-        let mut old_values: HashMap<(Entid, Entid), DataType> =
-            HashMap::with_capacity(eav_prefixes.len());
-        if !eav_prefixes.is_empty() {
-            let mut iter = SlateKeyIterator::scan_prefix(&self.slatedb, &[codec::EAV]).await?;
-            for (eav_prefix, (entity, attribute_id)) in &eav_prefixes {
-                match tx::find_live_key_under_prefix(&mut iter, eav_prefix).await? {
-                    Some(key) => {
-                        let value_bytes =
-                            &key[eav_prefix.len()..key.len() - codec::TX_EID_OP_SUFFIX];
-                        let mut cursor = value_bytes;
-                        old_values.insert((*entity, *attribute_id), decode_datatype(&mut cursor)?);
-                    }
-                    // Prefixes are sorted, so no later prefix can match once the range is exhausted.
-                    None if iter.peek().is_none() => break,
-                    None => {}
-                }
-            }
-        }
-
-        let mut resolved_datoms: HashSet<Datom> = HashSet::with_capacity(datoms.len());
-        for datom in datoms {
-            if datom.op != DatomOp::Assert {
-                resolved_datoms.insert(datom);
-                continue;
-            }
-
-            let (attribute_id, attr) = self
-                .metadata
-                .schema
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
-
-            if attr.multival {
-                resolved_datoms.insert(datom);
-                continue;
-            }
-
-            if let Some(old_value) = old_values.get(&(datom.entity, attribute_id)) {
-                if old_value == &datom.value {
-                    continue;
-                }
-                resolved_datoms.insert(Datom {
-                    entity: datom.entity,
-                    attribute: datom.attribute.clone(),
-                    value: old_value.clone(),
-                    op: DatomOp::Retract,
-                });
-            }
-            resolved_datoms.insert(datom);
-        }
-
-        Ok(resolved_datoms.into_iter().collect())
-    }
-
-    async fn validate_unique_constraints(&self, datoms: &[Datom]) -> Result<(), Error> {
-        let mut retractions: HashSet<(Entid, Entid, DataType)> = HashSet::new();
-        for datom in datoms {
-            if datom.op != DatomOp::Retract {
-                continue;
-            }
-            let Some((attr_eid, attr)) = self.metadata.schema.get_attribute(&datom.attribute)
-            else {
-                continue;
-            };
-            if attr.unique.is_some() {
-                retractions.insert((datom.entity, attr_eid, datom.value.clone()));
-            }
-        }
-
-        let mut asserted_unique: HashMap<(Entid, DataType), Entid> = HashMap::new();
-        let mut to_check: Vec<(&Datom, Entid)> = Vec::new();
-        for datom in datoms {
-            if datom.op != DatomOp::Assert {
-                continue;
-            }
-            let (attr_eid, attr) = self
-                .metadata
-                .schema
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
-            if attr.unique.is_none() {
-                continue;
-            }
-
-            let key = (attr_eid, datom.value.clone());
-            if let Some(existing_entity) = asserted_unique.insert(key, datom.entity) {
-                if existing_entity != datom.entity {
-                    return Err(anyhow::anyhow!(
-                        "Unique constraint violation for attribute {} value {:?}: entities {} and {}",
-                        datom.attribute,
-                        datom.value,
-                        existing_entity,
-                        datom.entity
-                    ));
-                }
-            }
-            // We could already pass to some hashed version here for deduplication.
-            to_check.push((datom, attr_eid));
-        }
-
-        let lookups: Vec<(Entid, DataType)> = to_check
-            .iter()
-            .map(|(d, a)| (*a, d.value.clone()))
-            .collect();
-        let resolved = tx::batch_lookup_unique_eids(&self.slatedb, &lookups).await?;
-
-        for (datom, attr_eid) in to_check {
-            if let Some(&owner) = resolved.get(&(attr_eid, datom.value.clone())) {
-                if owner != datom.entity
-                    && !retractions.contains(&(owner, attr_eid, datom.value.clone()))
-                {
-                    return Err(anyhow::anyhow!(
-                        "Unique constraint violation for attribute {} value {:?}: entity {} already owns it",
-                        datom.attribute,
-                        datom.value,
-                        owner
-                    ));
-                }
-            }
-        }
-
-        Ok(())
+        Ok(tx_key)
     }
 }
 
@@ -1820,6 +2107,359 @@ mod tests {
             vec![DataType::String("carol".into())]
         );
         assert_eq!(live_values(&age_entries), vec![DataType::Long(5)]);
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_micro_batch_intra_batch_lookup_ref_and_card_one_update() -> Result<(), Error> {
+        use crate::node::Database;
+        let slate = in_memory_slate().await;
+        let mut indexer = bootstrapped_indexer(&slate).await;
+
+        let tx1_ops = vec![TxOp::put([
+            (kw!(:db/id), DataType::String("alice".into())),
+            (kw!(:email), "a@x".into()),
+            (kw!(:name), "Alice".into()),
+        ])];
+        let tx2_ops = vec![TxOp::put([
+            (
+                kw!(:db/id),
+                DataType::Vector(vec![
+                    DataType::Keyword(kw!(:email)),
+                    DataType::String("a@x".into()),
+                ]),
+            ),
+            (kw!(:name), "Alicia".into()),
+        ])];
+
+        let schema_snap = indexer.metadata().schema.clone();
+        let schema_ver = indexer.metadata().generation;
+        let pm_snap = indexer.metadata().partition_map.clone();
+        let prepared = vec![
+            PreparedMicroBatchTx {
+                tx_key: TxKey {
+                    tx_id: 2,
+                    system_time: st_from_unix_epoch(2),
+                },
+                expanded: tx::expand_tx_ops_unresolved(&tx1_ops, &schema_snap),
+                ops: tx1_ops,
+            },
+            PreparedMicroBatchTx {
+                tx_key: TxKey {
+                    tx_id: 3,
+                    system_time: st_from_unix_epoch(3),
+                },
+                expanded: tx::expand_tx_ops_unresolved(&tx2_ops, &schema_snap),
+                ops: tx2_ops,
+            },
+        ];
+        let expanded_refs: Vec<_> = prepared
+            .iter()
+            .filter_map(|p| p.expanded.as_ref().ok())
+            .collect();
+        let prefetch =
+            batch_overlay::prefetch_batch(&slate.db, &expanded_refs, &schema_snap, &pm_snap)
+                .await?;
+
+        let resolved = indexer
+            .resolve_micro_batch(prepared, schema_ver, prefetch)
+            .await?;
+        let payload = resolved.payload;
+        let batch_seq = payload.batch_seq.expect("batch must commit");
+        let write_batch =
+            batch_overlay::build_micro_batch_write_batch(&payload.committed_txs, &payload.schema)?;
+        slate
+            .db
+            .write_with_options(write_batch, &DEFAULT_WRITE_OPTIONS)
+            .await?;
+        indexer.evict_overlay(batch_seq);
+        assert!(indexer.overlay.is_empty());
+
+        assert_eq!(resolved.outcomes.len(), 2);
+        let tx1_key = match &resolved.outcomes[0] {
+            MicroBatchTxResult::Committed(k) => *k,
+            MicroBatchTxResult::Aborted(_, e) => panic!("tx1 aborted: {e}"),
+        };
+        let tx2_key = match &resolved.outcomes[1] {
+            MicroBatchTxResult::Committed(k) => *k,
+            MicroBatchTxResult::Aborted(_, e) => panic!("tx2 aborted: {e}"),
+        };
+        assert_eq!(tx2_key.tx_id, tx1_key.tx_id + 1);
+
+        let query = "{:find [?name] :where [[?e :email \"a@x\"] [?e :name ?name]]}";
+        let db_at_tx1 = DB::new(
+            slate.db.clone(),
+            indexer.metadata().schema.ident_map.clone(),
+            tokio::runtime::Handle::current(),
+            tx1_key,
+            slate.range_stats.clone(),
+        );
+        let r1 = db_at_tx1.query(query).await?;
+        assert_eq!(r1, vec![vec![DataType::String("Alice".into())]]);
+
+        let db_at_tx2 = DB::new(
+            slate.db.clone(),
+            indexer.metadata().schema.ident_map.clone(),
+            tokio::runtime::Handle::current(),
+            tx2_key,
+            slate.range_stats.clone(),
+        );
+        let r2 = db_at_tx2.query(query).await?;
+        assert_eq!(r2, vec![vec![DataType::String("Alicia".into())]]);
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_micro_batch_abort_rollback_and_schema_change() -> Result<(), Error> {
+        use crate::node::Database;
+        let slate = in_memory_slate().await;
+        let mut indexer = bootstrapped_indexer(&slate).await;
+
+        // Tx 1: define a new attribute :nickname
+        let tx1_ops = vec![TxOp::put([
+            (kw!(:db/ident), DataType::Keyword(kw!(:nickname))),
+            (kw!(:db/valueType), DataType::Keyword(kw!(:db.type/string))),
+            (
+                kw!(:db/cardinality),
+                DataType::Keyword(kw!(:db.cardinality/one)),
+            ),
+        ])];
+        // Tx 2: invalid type for :age (aborts without leaking into InFlightOverlay)
+        let tx2_ops = vec![TxOp::put([
+            (kw!(:email), "bad@x".into()),
+            (kw!(:age), "not-a-long".into()),
+        ])];
+        // Tx 3: uses :nickname defined in Tx 1 and claims "bad@x" that Tx 2 failed to commit
+        let tx3_ops = vec![TxOp::put([
+            (kw!(:email), "bad@x".into()),
+            (kw!(:nickname), "ace".into()),
+        ])];
+        // Tx 4: retracts entity created in Tx 3 by lookup ref within the same micro-batch
+        let tx4_ops = vec![TxOp::RetractEntity(EntityRef::LookupRef(
+            kw!(:email),
+            "bad@x".into(),
+        ))];
+
+        let schema_snap = indexer.metadata().schema.clone();
+        let schema_ver = indexer.metadata().generation;
+        let pm_snap = indexer.metadata().partition_map.clone();
+        let prepared = vec![
+            PreparedMicroBatchTx {
+                tx_key: TxKey {
+                    tx_id: 2,
+                    system_time: st_from_unix_epoch(2),
+                },
+                expanded: tx::expand_tx_ops_unresolved(&tx1_ops, &schema_snap),
+                ops: tx1_ops,
+            },
+            PreparedMicroBatchTx {
+                tx_key: TxKey {
+                    tx_id: 3,
+                    system_time: st_from_unix_epoch(3),
+                },
+                expanded: tx::expand_tx_ops_unresolved(&tx2_ops, &schema_snap),
+                ops: tx2_ops,
+            },
+            PreparedMicroBatchTx {
+                tx_key: TxKey {
+                    tx_id: 4,
+                    system_time: st_from_unix_epoch(4),
+                },
+                expanded: tx::expand_tx_ops_unresolved(&tx3_ops, &schema_snap),
+                ops: tx3_ops,
+            },
+            PreparedMicroBatchTx {
+                tx_key: TxKey {
+                    tx_id: 5,
+                    system_time: st_from_unix_epoch(5),
+                },
+                expanded: tx::expand_tx_ops_unresolved(&tx4_ops, &schema_snap),
+                ops: tx4_ops,
+            },
+        ];
+        let expanded_refs: Vec<_> = prepared
+            .iter()
+            .filter_map(|p| p.expanded.as_ref().ok())
+            .collect();
+        let prefetch =
+            batch_overlay::prefetch_batch(&slate.db, &expanded_refs, &schema_snap, &pm_snap)
+                .await?;
+
+        let resolved = indexer
+            .resolve_micro_batch(prepared, schema_ver, prefetch)
+            .await?;
+        let payload = resolved.payload;
+        let batch_seq = payload.batch_seq.expect("batch must commit");
+        let write_batch =
+            batch_overlay::build_micro_batch_write_batch(&payload.committed_txs, &payload.schema)?;
+        slate
+            .db
+            .write_with_options(write_batch, &DEFAULT_WRITE_OPTIONS)
+            .await?;
+        indexer.evict_overlay(batch_seq);
+
+        assert!(matches!(
+            resolved.outcomes[0],
+            MicroBatchTxResult::Committed(_)
+        ));
+        assert!(matches!(
+            resolved.outcomes[1],
+            MicroBatchTxResult::Aborted(_, _)
+        ));
+        let tx3_key = match &resolved.outcomes[2] {
+            MicroBatchTxResult::Committed(k) => *k,
+            MicroBatchTxResult::Aborted(_, e) => panic!("tx3 aborted: {e}"),
+        };
+        let tx4_key = match &resolved.outcomes[3] {
+            MicroBatchTxResult::Committed(k) => *k,
+            MicroBatchTxResult::Aborted(_, e) => panic!("tx4 aborted: {e}"),
+        };
+
+        let query = "{:find [?n] :where [[?e :email \"bad@x\"] [?e :nickname ?n]]}";
+        let db3 = DB::new(
+            slate.db.clone(),
+            indexer.metadata().schema.ident_map.clone(),
+            tokio::runtime::Handle::current(),
+            tx3_key,
+            slate.range_stats.clone(),
+        );
+        assert_eq!(
+            db3.query(query).await?,
+            vec![vec![DataType::String("ace".into())]]
+        );
+
+        let db4 = DB::new(
+            slate.db.clone(),
+            indexer.metadata().schema.ident_map.clone(),
+            tokio::runtime::Handle::current(),
+            tx4_key,
+            slate.range_stats.clone(),
+        );
+        assert!(db4.query(query).await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_overlapped_cross_batch_overlay_and_schema_barrier() -> Result<(), Error> {
+        use crate::node::Database;
+        let slate = in_memory_slate().await;
+        let mut indexer = bootstrapped_indexer(&slate).await;
+
+        let stale_schema = indexer.metadata().schema.clone();
+        let stale_ver = indexer.metadata().generation;
+        let stale_pm = indexer.metadata().partition_map.clone();
+
+        // Batch 1 creates Alice and defines a new attribute :nickname (not yet written to SlateDB).
+        let b1_txs = vec![
+            (
+                2,
+                vec![TxOp::put([
+                    (kw!(:db/id), "alice".into()),
+                    (kw!(:email), "a@x".into()),
+                    (kw!(:name), "Alice".into()),
+                ])],
+            ),
+            (
+                3,
+                vec![TxOp::put([
+                    (kw!(:db/ident), DataType::Keyword(kw!(:nickname))),
+                    (kw!(:db/valueType), DataType::Keyword(kw!(:db.type/string))),
+                    (
+                        kw!(:db/cardinality),
+                        DataType::Keyword(kw!(:db.cardinality/one)),
+                    ),
+                ])],
+            ),
+        ];
+        let b1_prepared: Vec<_> = b1_txs
+            .into_iter()
+            .map(|(tx_id, ops)| PreparedMicroBatchTx {
+                tx_key: TxKey {
+                    tx_id,
+                    system_time: st_from_unix_epoch(tx_id as u64),
+                },
+                expanded: tx::expand_tx_ops_unresolved(&ops, &stale_schema),
+                ops,
+            })
+            .collect();
+        let b1_refs: Vec<_> = b1_prepared
+            .iter()
+            .filter_map(|p| p.expanded.as_ref().ok())
+            .collect();
+        let b1_prefetch =
+            batch_overlay::prefetch_batch(&slate.db, &b1_refs, &stale_schema, &stale_pm).await?;
+
+        // Batch 2 prefetched concurrently against the stale schema and before Batch 1 hits SlateDB.
+        let b2_ops = vec![TxOp::put([
+            (
+                kw!(:db/id),
+                DataType::Vector(vec![
+                    DataType::Keyword(kw!(:email)),
+                    DataType::String("a@x".into()),
+                ]),
+            ),
+            (kw!(:name), "Alicia".into()),
+            (kw!(:nickname), "ali".into()),
+        ])];
+        let b2_prepared = vec![PreparedMicroBatchTx {
+            tx_key: TxKey {
+                tx_id: 4,
+                system_time: st_from_unix_epoch(4),
+            },
+            expanded: tx::expand_tx_ops_unresolved(&b2_ops, &stale_schema),
+            ops: b2_ops,
+        }];
+        let b2_refs: Vec<_> = b2_prepared
+            .iter()
+            .filter_map(|p| p.expanded.as_ref().ok())
+            .collect();
+        let b2_prefetch =
+            batch_overlay::prefetch_batch(&slate.db, &b2_refs, &stale_schema, &stale_pm).await?;
+
+        // Resolve Batch 1 and Batch 2 before writing either batch to SlateDB.
+        let r1 = indexer
+            .resolve_micro_batch(b1_prepared, stale_ver, b1_prefetch)
+            .await?;
+        let p1 = r1.payload;
+        assert_eq!(p1.batch_seq, Some(1));
+
+        let r2 = indexer
+            .resolve_micro_batch(b2_prepared, stale_ver, b2_prefetch)
+            .await?;
+        let p2 = r2.payload;
+        assert_eq!(p2.batch_seq, Some(2));
+
+        // Commit Batch 1 then Batch 2 in order to SlateDB.
+        for payload in [&p1, &p2] {
+            let wb = batch_overlay::build_micro_batch_write_batch(
+                &payload.committed_txs,
+                &payload.schema,
+            )?;
+            slate
+                .db
+                .write_with_options(wb, &DEFAULT_WRITE_OPTIONS)
+                .await?;
+        }
+        indexer.evict_overlay(2);
+        assert!(indexer.overlay.is_empty());
+
+        let db = DB::new(
+            slate.db.clone(),
+            indexer.metadata().schema.ident_map.clone(),
+            tokio::runtime::Handle::current(),
+            p2.last_tx_key,
+            slate.range_stats.clone(),
+        );
+        let result = db
+            .query("{:find [?name ?nick] :where [[?e :email \"a@x\"] [?e :name ?name] [?e :nickname ?nick]]}")
+            .await?;
+        assert_eq!(
+            result,
+            vec![vec![
+                DataType::String("Alicia".into()),
+                DataType::String("ali".into()),
+            ]]
+        );
         Ok(())
     }
 }

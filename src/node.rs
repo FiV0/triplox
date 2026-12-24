@@ -41,17 +41,20 @@ pub struct Node {
     cancel: CancellationToken,
     incremental: IncrementalQueryService,
     indexer_runtime: IndexerRuntime,
+    slate_writer_runtime: IndexerRuntime,
 }
 
 impl Node {
     /// Shared writer setup: bootstrap or recover metadata from EAV, start the
-    /// V2 micro-batch write pipeline, and start the incremental query service.
+    /// V2 overlapped write pipeline, and start the incremental query service.
+    #[allow(clippy::too_many_arguments)]
     async fn from_slate(
         slate: SlateComponents,
         writer_lease: WriterLease,
         incremental_storage_path: PathBuf,
         cdc_poll_interval: Duration,
         indexer_runtime: IndexerRuntime,
+        slate_writer_runtime: IndexerRuntime,
         incremental_config: IncrementalConfig,
         pipeline_config: WritePipelineConfig,
     ) -> Result<Self, Error> {
@@ -64,6 +67,7 @@ impl Node {
             indexer,
             Box::new(clock::SystemClock),
             indexer_runtime.handle.clone(),
+            slate_writer_runtime.handle.clone(),
             cancel.child_token(),
             pipeline_config,
         );
@@ -87,6 +91,7 @@ impl Node {
             cancel,
             incremental,
             indexer_runtime,
+            slate_writer_runtime,
         })
     }
 
@@ -96,9 +101,11 @@ impl Node {
 
     pub async fn memory_node_with_incremental(incremental_config: IncrementalConfig) -> Self {
         let indexer_runtime = IndexerRuntime::start().await.unwrap();
-        let (slate, writer_lease) = in_memory_slate_with_write_runtime(&indexer_runtime.handle)
-            .await
-            .unwrap();
+        let slate_writer_runtime = IndexerRuntime::start_slate_writer().await.unwrap();
+        let (slate, writer_lease) =
+            in_memory_slate_with_write_runtime(&slate_writer_runtime.handle)
+                .await
+                .unwrap();
         Self::from_slate(
             slate,
             writer_lease,
@@ -108,6 +115,7 @@ impl Node {
             )),
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
             indexer_runtime,
+            slate_writer_runtime,
             incremental_config,
             WritePipelineConfig::default(),
         )
@@ -124,15 +132,17 @@ impl Node {
         incremental_config: IncrementalConfig,
     ) -> Result<Self, Error> {
         let indexer_runtime = IndexerRuntime::start().await?;
+        let slate_writer_runtime = IndexerRuntime::start_slate_writer().await?;
         let db_path = storage_path.join("db");
         std::fs::create_dir_all(&db_path)?;
-        let (slate, writer_lease) = local_slate(&db_path, &indexer_runtime.handle).await?;
+        let (slate, writer_lease) = local_slate(&db_path, &slate_writer_runtime.handle).await?;
         Self::from_slate(
             slate,
             writer_lease,
             storage_path.join("dbsp"),
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
             indexer_runtime,
+            slate_writer_runtime,
             incremental_config,
             WritePipelineConfig::default(),
         )
@@ -148,14 +158,16 @@ impl Node {
         incremental_config: IncrementalConfig,
     ) -> Result<Self, Error> {
         let indexer_runtime = IndexerRuntime::start().await?;
+        let slate_writer_runtime = IndexerRuntime::start_slate_writer().await?;
         std::fs::create_dir_all(&storage.cache_path)?;
-        let (slate, writer_lease) = remote_slate(storage, &indexer_runtime.handle).await?;
+        let (slate, writer_lease) = remote_slate(storage, &slate_writer_runtime.handle).await?;
         Self::from_slate(
             slate,
             writer_lease,
             storage.cache_path.join("dbsp"),
             Duration::from_micros(storage.cdc_poll_interval_us.get()),
             indexer_runtime,
+            slate_writer_runtime,
             incremental_config,
             WritePipelineConfig::default(),
         )
@@ -166,19 +178,29 @@ impl Node {
         let pipeline_result = self.pipeline.shutdown().await;
         let incremental_result = self.incremental.shutdown().await;
         self.cancel.cancel();
-        // SlateDB's batch-writer runs on the indexer runtime, and db.close() waits
-        // for that task to finish flushing and shut down. Keep the runtime and
-        // writer lease alive until db.close() completes.
-        let db_result = self.slate.db.close().await.map_err(Error::from);
-        let lease_result = self.writer_lease.release().await;
         let indexer_result = self.indexer_runtime.shutdown().await;
+        // SlateDB's batch_writer and Db::close run on tpx-slate-writer, so stop
+        // slate_writer_runtime last after db.close() and writer lease release finish.
+        let db = self.slate.db.clone();
+        let db_result = match self
+            .slate_writer_runtime
+            .handle
+            .spawn(async move { db.close().await.map_err(Error::from) })
+            .await
+        {
+            Ok(result) => result,
+            Err(err) => Err(anyhow::anyhow!("SlateDB close task panicked: {err}")),
+        };
+        let lease_result = self.writer_lease.release().await;
+        let slate_writer_result = self.slate_writer_runtime.shutdown().await;
 
         let mut errors = [
             ("Write pipeline shutdown failed", pipeline_result),
             ("Incremental query shutdown failed", incremental_result),
+            ("Indexer runtime shutdown failed", indexer_result),
             ("SlateDB close failed", db_result),
             ("Writer lease release failed", lease_result),
-            ("Indexer runtime shutdown failed", indexer_result),
+            ("Slate writer runtime shutdown failed", slate_writer_result),
         ]
         .into_iter()
         .filter_map(|(context, result)| result.err().map(|err| (context, err)))

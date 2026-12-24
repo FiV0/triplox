@@ -1,12 +1,15 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{bail, Error, Result};
 use edn::kw;
 use edn::symbols::Keyword;
+use futures::{stream, StreamExt, TryStreamExt};
 use slatedb::DbReadOps;
 
-use crate::codec::{self, encode_datatype, encode_i64_bytes, Encode};
-use crate::indexer::{eav_key_to_parts, vae_key_to_parts};
+use crate::codec::{
+    self, decode_datatype, decode_i64, encode_datatype, encode_i64, encode_i64_bytes, Encode,
+};
+use crate::indexer::eav_key_to_parts;
 use crate::iterator::slate_key_iterator::SlateKeyIterator;
 use crate::metadata::PartitionMap;
 use crate::ops::{DataType, Datom, DatomOp, Entid, EntityRef, TxOp};
@@ -186,7 +189,7 @@ fn resolve_value(val: &DataType, attr: &Keyword, schema: &Schema) -> Result<Valu
 }
 
 // Expand schema-only transaction syntax, staging RetractEntity targets for DB-backed resolution.
-fn expand_tx_ops_unresolved(
+pub(crate) fn expand_tx_ops_unresolved(
     ops: &[TxOp],
     schema: &Schema,
 ) -> Result<(Vec<DatomExpanded>, Vec<EntityExpanded>)> {
@@ -248,14 +251,11 @@ fn expand_tx_ops_unresolved(
     Ok((datoms, retract_entities))
 }
 
-fn unique_vae_prefix(attr_eid: i64, value: &DataType) -> Vec<u8> {
-    let mut value_bytes = Vec::new();
-    encode_datatype(value, &mut value_bytes);
-    let attr_bytes = encode_i64_bytes(attr_eid);
-    concat_bytes(&[&[codec::VAE], &value_bytes, &attr_bytes])
-}
-
-fn lookup_ref_not_found(schema: &Schema, attr_eid: i64, value: &DataType) -> anyhow::Error {
+pub(crate) fn lookup_ref_not_found(
+    schema: &Schema,
+    attr_eid: i64,
+    value: &DataType,
+) -> anyhow::Error {
     let attr_kw = schema
         .entid_map
         .get(&attr_eid)
@@ -264,7 +264,7 @@ fn lookup_ref_not_found(schema: &Schema, attr_eid: i64, value: &DataType) -> any
     anyhow::anyhow!("No entity found for lookup ref [{} {:?}]", attr_kw, value)
 }
 
-fn validate_unique_identity_lookup(
+pub(crate) fn validate_unique_identity_lookup(
     schema: &Schema,
     attr_eid: Entid,
     value: &DataType,
@@ -337,52 +337,321 @@ pub(crate) async fn find_live_key_under_prefix(
     }
 }
 
-/// Batch-resolve `[attribute, value]` pairs to entity IDs via the unique-only
-/// VAE index. One forward scan covers all lookups, seeking to each prefix in
-/// sorted order. Returns a map from `(attr_eid, value)` to the owning entity.
-/// Pairs with no entry, or whose latest entry is a retraction, are absent.
+const MAX_SCAN_GROUP_CONCURRENCY: usize = 32;
+
+fn decode_ave_entity(key: &[u8], prefix_len: usize) -> Result<Entid> {
+    if key.len() < prefix_len + codec::TX_EID_OP_SUFFIX {
+        bail!("AVE key too short to contain entity, tx_eid, and op");
+    }
+    let mut cursor = &key[prefix_len..key.len() - codec::TX_EID_OP_SUFFIX];
+    let entity = match decode_datatype(&mut cursor)? {
+        DataType::Long(id) => id,
+        other => bail!("Expected Long entity ID in AVE key, got {:?}", other),
+    };
+    if !cursor.is_empty() {
+        bail!(
+            "Trailing bytes after AVE entity decode: {} bytes remaining",
+            cursor.len()
+        );
+    }
+    Ok(entity)
+}
+
+fn decode_eav_value(key: &[u8], prefix_len: usize) -> Result<DataType> {
+    if key.len() < prefix_len + codec::TX_EID_OP_SUFFIX {
+        bail!("EAV key too short to contain value, tx_eid, and op");
+    }
+    let mut cursor = &key[prefix_len..key.len() - codec::TX_EID_OP_SUFFIX];
+    let value = decode_datatype(&mut cursor)?;
+    if !cursor.is_empty() {
+        bail!(
+            "Trailing bytes after EAV value decode: {} bytes remaining",
+            cursor.len()
+        );
+    }
+    Ok(value)
+}
+
+type UniqueAveItem = (Vec<u8>, Vec<u8>);
+type UniqueAveEntry = ((Entid, Vec<u8>), Option<Entid>);
+type CardOneEavEntry = ((Entid, Entid), Option<DataType>);
+type EntityTriplesEntry = (Entid, Vec<(Entid, DataType)>);
+
+async fn scan_unique_ave_group(
+    db: &slatedb::Db,
+    attr_eid: Entid,
+    mut items: Vec<UniqueAveItem>,
+) -> Result<Vec<UniqueAveEntry>> {
+    items.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    items.dedup_by(|a, b| a.0 == b.0);
+
+    let first_prefix = &items[0].0;
+    let last_prefix = &items[items.len() - 1].0;
+    let end_bound = next_prefix(last_prefix);
+    let mut iter = SlateKeyIterator::scan_range(db, first_prefix, end_bound.as_deref()).await?;
+
+    let mut results = Vec::with_capacity(items.len());
+    for (prefix, encoded_val) in items {
+        let owner = if iter.peek().is_none() {
+            None
+        } else if let Some(live_key) = find_live_key_under_prefix(&mut iter, &prefix).await? {
+            Some(decode_ave_entity(&live_key, prefix.len())?)
+        } else {
+            None
+        };
+        results.push(((attr_eid, encoded_val), owner));
+    }
+    Ok(results)
+}
+
+// Resolve unique (attr_eid, encoded_value) pairs from AVE with one sorted iterator per attribute.
+pub(crate) async fn scan_unique_ave(
+    db: &slatedb::Db,
+    keys: Vec<(Entid, Vec<u8>)>,
+) -> Result<HashMap<(Entid, Vec<u8>), Option<Entid>>> {
+    if keys.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let mut by_attr: HashMap<Entid, Vec<UniqueAveItem>> = HashMap::new();
+    for (attr_eid, encoded_val) in keys {
+        let mut prefix =
+            Vec::with_capacity(codec::CODEC_LENGTH + codec::ATTRIBUTE_LENGTH + encoded_val.len());
+        prefix.push(codec::AVE);
+        encode_i64(attr_eid, &mut prefix);
+        prefix.extend_from_slice(&encoded_val);
+        by_attr
+            .entry(attr_eid)
+            .or_default()
+            .push((prefix, encoded_val));
+    }
+
+    if by_attr.len() == 1 {
+        let (attr_eid, items) = by_attr.into_iter().next().unwrap();
+        let group = scan_unique_ave_group(db, attr_eid, items).await?;
+        return Ok(group.into_iter().collect());
+    }
+
+    let groups: Vec<Vec<UniqueAveEntry>> = stream::iter(by_attr)
+        .map(|(attr_eid, items)| scan_unique_ave_group(db, attr_eid, items))
+        .buffer_unordered(MAX_SCAN_GROUP_CONCURRENCY)
+        .try_collect()
+        .await?;
+
+    let total: usize = groups.iter().map(Vec::len).sum();
+    let mut resolved = HashMap::with_capacity(total);
+    for group in groups {
+        resolved.extend(group);
+    }
+    Ok(resolved)
+}
+
+// Resolve [attribute, value] pairs to entity IDs with sorted AVE iterators.
 pub async fn batch_lookup_unique_eids(
     db: &slatedb::Db,
     lookups: &[(Entid, DataType)],
 ) -> Result<HashMap<(Entid, DataType), Entid>> {
-    let mut prefixes: BTreeMap<Vec<u8>, (Entid, DataType)> = BTreeMap::new();
+    if lookups.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let mut unique_keys: HashMap<(Entid, Vec<u8>), DataType> =
+        HashMap::with_capacity(lookups.len());
     for (attr_eid, value) in lookups {
-        prefixes.insert(
-            unique_vae_prefix(*attr_eid, value),
-            (*attr_eid, value.clone()),
-        );
+        unique_keys
+            .entry((*attr_eid, value.encode()))
+            .or_insert_with(|| value.clone());
     }
 
-    let mut resolved: HashMap<(Entid, DataType), Entid> = HashMap::new();
+    let scan_keys: Vec<(Entid, Vec<u8>)> = unique_keys.keys().cloned().collect();
+    let scanned = scan_unique_ave(db, scan_keys).await?;
 
-    if prefixes.is_empty() {
-        return Ok(resolved);
-    }
-
-    let mut iter = SlateKeyIterator::scan_prefix(db, &[codec::VAE]).await?;
-
-    for (vae_prefix, (attr_eid, value)) in &prefixes {
-        match find_live_key_under_prefix(&mut iter, vae_prefix).await? {
-            Some(key) => {
-                let (_value, _attribute, entity, _tx_eid, _op) = vae_key_to_parts(key)?;
-                match entity {
-                    DataType::Long(eid) => {
-                        resolved.insert((*attr_eid, value.clone()), eid);
-                    }
-                    other => {
-                        return Err(anyhow::anyhow!(
-                            "Expected Long entity ID in VAE key, got {:?}",
-                            other
-                        ));
-                    }
-                }
+    let mut resolved = HashMap::with_capacity(scanned.len());
+    for ((attr_eid, encoded_val), owner) in scanned {
+        if let Some(eid) = owner {
+            if let Some(value) = unique_keys.remove(&(attr_eid, encoded_val)) {
+                resolved.insert((attr_eid, value), eid);
             }
-            // Prefixes are sorted, so no later prefix can match once the range is exhausted.
-            None if iter.peek().is_none() => break,
-            None => {}
         }
     }
+    Ok(resolved)
+}
 
+type CardOnePrefix = [u8; codec::CODEC_LENGTH + codec::ENTITY_LENGTH + codec::ATTRIBUTE_LENGTH];
+
+fn encode_eav_ea_prefix(entity: Entid, attr_eid: Entid) -> CardOnePrefix {
+    let mut buf = [0u8; codec::CODEC_LENGTH + codec::ENTITY_LENGTH + codec::ATTRIBUTE_LENGTH];
+    buf[0] = codec::EAV;
+    let mut entity_vec = Vec::with_capacity(codec::ENTITY_LENGTH);
+    encode_datatype(&DataType::Long(entity), &mut entity_vec);
+    buf[1..1 + codec::ENTITY_LENGTH].copy_from_slice(&entity_vec);
+    buf[1 + codec::ENTITY_LENGTH..].copy_from_slice(&encode_i64_bytes(attr_eid));
+    buf
+}
+
+async fn scan_card_one_eav_group(
+    db: &slatedb::Db,
+    mut items: Vec<(CardOnePrefix, Entid, Entid)>,
+) -> Result<Vec<CardOneEavEntry>> {
+    items.sort_unstable_by_key(|a| a.0);
+    items.dedup_by(|a, b| a.0 == b.0);
+
+    let first_prefix = &items[0].0;
+    let last_prefix = &items[items.len() - 1].0;
+    let end_bound = next_prefix(last_prefix);
+    let mut iter = SlateKeyIterator::scan_range(db, first_prefix, end_bound.as_deref()).await?;
+
+    let mut results = Vec::with_capacity(items.len());
+    for (prefix, entity, attr_eid) in items {
+        let value = if iter.peek().is_none() {
+            None
+        } else if let Some(live_key) = find_live_key_under_prefix(&mut iter, &prefix).await? {
+            Some(decode_eav_value(&live_key, prefix.len())?)
+        } else {
+            None
+        };
+        results.push(((entity, attr_eid), value));
+    }
+    Ok(results)
+}
+
+// Resolve cardinality-one (entity, attr_eid) values from EAV with sorted iterators.
+pub(crate) async fn scan_card_one_eav(
+    db: &slatedb::Db,
+    keys: Vec<(Entid, Entid)>,
+) -> Result<HashMap<(Entid, Entid), Option<DataType>>> {
+    if keys.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let mut by_partition: HashMap<u32, Vec<(CardOnePrefix, Entid, Entid)>> = HashMap::new();
+    for (entity, attr_eid) in keys {
+        let prefix = encode_eav_ea_prefix(entity, attr_eid);
+        by_partition
+            .entry(extract_partition(entity))
+            .or_default()
+            .push((prefix, entity, attr_eid));
+    }
+
+    if by_partition.len() == 1 {
+        let items = by_partition.into_values().next().unwrap();
+        let group = scan_card_one_eav_group(db, items).await?;
+        return Ok(group.into_iter().collect());
+    }
+
+    let groups: Vec<Vec<CardOneEavEntry>> = stream::iter(by_partition.into_values())
+        .map(|items| scan_card_one_eav_group(db, items))
+        .buffer_unordered(MAX_SCAN_GROUP_CONCURRENCY)
+        .try_collect()
+        .await?;
+
+    let total: usize = groups.iter().map(Vec::len).sum();
+    let mut resolved = HashMap::with_capacity(total);
+    for group in groups {
+        resolved.extend(group);
+    }
+    Ok(resolved)
+}
+
+type EntityPrefix = [u8; codec::CODEC_LENGTH + codec::ENTITY_LENGTH];
+
+fn encode_eav_entity_prefix(entity: Entid) -> EntityPrefix {
+    let mut buf = [0u8; codec::CODEC_LENGTH + codec::ENTITY_LENGTH];
+    buf[0] = codec::EAV;
+    let mut entity_vec = Vec::with_capacity(codec::ENTITY_LENGTH);
+    encode_datatype(&DataType::Long(entity), &mut entity_vec);
+    buf[1..].copy_from_slice(&entity_vec);
+    buf
+}
+
+async fn scan_active_entity_triples_group(
+    db: &slatedb::Db,
+    mut items: Vec<(EntityPrefix, Entid)>,
+) -> Result<Vec<EntityTriplesEntry>> {
+    items.sort_unstable_by_key(|a| a.0);
+    items.dedup_by(|a, b| a.0 == b.0);
+
+    let first_prefix = &items[0].0;
+    let last_prefix = &items[items.len() - 1].0;
+    let end_bound = next_prefix(last_prefix);
+    let mut iter = SlateKeyIterator::scan_range(db, first_prefix, end_bound.as_deref()).await?;
+
+    let mut results = Vec::with_capacity(items.len());
+    for (prefix, entity) in items {
+        let mut triples = Vec::new();
+        if iter.peek().is_some() {
+            iter.seek(&prefix).await?;
+            while let Some(key) = iter.peek().cloned() {
+                if !key.starts_with(&prefix) {
+                    break;
+                }
+                if key.len() < prefix.len() + codec::TX_EID_OP_SUFFIX {
+                    bail!("EAV key too short to contain tx_eid and op");
+                }
+                let logical_key_end = key.len() - codec::TX_EID_OP_SUFFIX;
+                let next_group = next_prefix(&key[..logical_key_end]);
+                match key[key.len() - 1] {
+                    codec::ADD => {
+                        let mut cursor = &key[prefix.len()..logical_key_end];
+                        let attribute_id = decode_i64(&mut cursor)?;
+                        let value = decode_datatype(&mut cursor)?;
+                        if !cursor.is_empty() {
+                            bail!(
+                                "Trailing bytes after EAV triple decode: {} bytes remaining",
+                                cursor.len()
+                            );
+                        }
+                        triples.push((attribute_id, value));
+                    }
+                    codec::RETRACT => {}
+                    op => bail!("Unknown EAV operation byte: {}", op),
+                }
+                match next_group {
+                    Some(next_key) => iter.seek(&next_key).await?,
+                    None => break,
+                }
+            }
+        }
+        results.push((entity, triples));
+    }
+    Ok(results)
+}
+
+// Resolve all active (attribute_id, value) triples per entity from EAV with sorted iterators.
+pub(crate) async fn scan_active_entity_triples_eav(
+    db: &slatedb::Db,
+    entities: Vec<Entid>,
+) -> Result<HashMap<Entid, Vec<(Entid, DataType)>>> {
+    if entities.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let mut by_partition: HashMap<u32, Vec<(EntityPrefix, Entid)>> = HashMap::new();
+    for entity in entities {
+        let prefix = encode_eav_entity_prefix(entity);
+        by_partition
+            .entry(extract_partition(entity))
+            .or_default()
+            .push((prefix, entity));
+    }
+
+    if by_partition.len() == 1 {
+        let items = by_partition.into_values().next().unwrap();
+        let group = scan_active_entity_triples_group(db, items).await?;
+        return Ok(group.into_iter().collect());
+    }
+
+    let groups: Vec<Vec<EntityTriplesEntry>> = stream::iter(by_partition.into_values())
+        .map(|items| scan_active_entity_triples_group(db, items))
+        .buffer_unordered(MAX_SCAN_GROUP_CONCURRENCY)
+        .try_collect()
+        .await?;
+
+    let total: usize = groups.iter().map(Vec::len).sum();
+    let mut resolved = HashMap::with_capacity(total);
+    for group in groups {
+        resolved.extend(group);
+    }
     Ok(resolved)
 }
 
@@ -452,15 +721,14 @@ pub(crate) async fn batch_lookup_active_entity_datoms(
     Ok(datoms)
 }
 
-// Resolve expanded datoms and RetractEntity targets together in one VAE batch.
-async fn resolve_lookup_refs(
-    datoms: Vec<DatomExpanded>,
-    retract_entities: Vec<EntityExpanded>,
+/// Collect and validate all lookup refs across expanded datoms and retract-entity targets.
+pub(crate) fn collect_lookup_refs(
+    datoms: &[DatomExpanded],
+    retract_entities: &[EntityExpanded],
     schema: &Schema,
-    db: &slatedb::Db,
-) -> Result<(Vec<DatomWithTempids>, Vec<Entid>)> {
+) -> Result<Vec<(Entid, DataType)>> {
     let mut lookups: Vec<(Entid, DataType)> = Vec::new();
-    for d in &datoms {
+    for d in datoms {
         if let EntityExpanded::LookupRef(a, v) = &d.entity {
             validate_unique_identity_lookup(schema, *a, v)?;
             lookups.push((*a, v.clone()));
@@ -470,15 +738,22 @@ async fn resolve_lookup_refs(
             lookups.push((*a, v.clone()));
         }
     }
-    for retract_entity in &retract_entities {
+    for retract_entity in retract_entities {
         if let EntityExpanded::LookupRef(a, v) = retract_entity {
             validate_unique_identity_lookup(schema, *a, v)?;
             lookups.push((*a, v.clone()));
         }
     }
+    Ok(lookups)
+}
 
-    let resolved_map = batch_lookup_unique_eids(db, &lookups).await?;
-
+/// Apply a pre-resolved lookup-ref map to narrow `DatomExpanded` -> `DatomWithTempids`.
+pub(crate) fn apply_resolved_lookup_refs(
+    datoms: Vec<DatomExpanded>,
+    retract_entities: Vec<EntityExpanded>,
+    resolved_map: &HashMap<(Entid, DataType), Entid>,
+    schema: &Schema,
+) -> Result<(Vec<DatomWithTempids>, Vec<Entid>)> {
     let datoms = datoms
         .into_iter()
         .map(|datom| {
@@ -530,7 +805,19 @@ async fn resolve_lookup_refs(
     Ok((datoms, retract_entities))
 }
 
-fn validate_retract_entity_partition(entity: Entid) -> Result<()> {
+// Resolve expanded datoms and RetractEntity targets together in one sorted AVE batch.
+async fn resolve_lookup_refs(
+    datoms: Vec<DatomExpanded>,
+    retract_entities: Vec<EntityExpanded>,
+    schema: &Schema,
+    db: &slatedb::Db,
+) -> Result<(Vec<DatomWithTempids>, Vec<Entid>)> {
+    let lookups = collect_lookup_refs(&datoms, &retract_entities, schema)?;
+    let resolved_map = batch_lookup_unique_eids(db, &lookups).await?;
+    apply_resolved_lookup_refs(datoms, retract_entities, &resolved_map, schema)
+}
+
+pub(crate) fn validate_retract_entity_partition(entity: Entid) -> Result<()> {
     match extract_partition(entity) {
         DB_PARTITION => bail!("Cannot retract entity {} from the schema partition", entity),
         TX_PARTITION => bail!(
@@ -634,18 +921,21 @@ mod tests {
         schema
     }
 
-    fn unique_vae_key(
-        attr_eid: i64,
+    fn ave_key(
+        attribute: Entid,
         value: &DataType,
-        entity: i64,
-        tx_eid: i64,
+        entity: Entid,
+        tx_eid: Entid,
         op: u8,
     ) -> Vec<u8> {
-        let mut key = unique_vae_prefix(attr_eid, value);
-        key.extend_from_slice(&DataType::Long(entity).encode());
-        key.extend_from_slice(&codec::encode_i64_bytes(tx_eid));
-        key.push(op);
-        key
+        concat_bytes(&[
+            &[codec::AVE],
+            &encode_i64_bytes(attribute),
+            &value.encode(),
+            &DataType::Long(entity).encode(),
+            &encode_i64_bytes(tx_eid),
+            &[op],
+        ])
     }
 
     fn eav_key(
@@ -957,7 +1247,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_batch_lookup_unique_eids_resolves_lookup_after_overshoot() -> Result<()> {
+    async fn test_batch_lookup_unique_eids_resolves_present_and_skips_missing() -> Result<()> {
         let slate = in_memory_slate().await.db;
         let attr_eid = 42;
         let missing_value = DataType::String("a@example.com".into());
@@ -966,7 +1256,7 @@ mod tests {
 
         slate
             .put(
-                &unique_vae_key(attr_eid, &present_value, present_eid, 1, codec::ADD),
+                &ave_key(attr_eid, &present_value, present_eid, 1, codec::ADD),
                 b"",
             )
             .await?;
@@ -986,31 +1276,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_batch_lookup_unique_eids_skips_retracted_entity_for_live_entity() -> Result<()> {
+    async fn test_batch_lookup_unique_eids_returns_reclaimed_owner() -> Result<()> {
         let slate = in_memory_slate().await.db;
         let attr_eid = 42;
         let value = DataType::String("email@example.com".into());
         let retracted_eid = 200;
         let live_eid = 100;
 
-        slate
-            .put(
-                &unique_vae_key(attr_eid, &value, retracted_eid, 1, codec::ADD),
-                b"",
-            )
-            .await?;
-        slate
-            .put(
-                &unique_vae_key(attr_eid, &value, retracted_eid, 2, codec::RETRACT),
-                b"",
-            )
-            .await?;
-        slate
-            .put(
-                &unique_vae_key(attr_eid, &value, live_eid, 3, codec::ADD),
-                b"",
-            )
-            .await?;
+        for key in [
+            ave_key(attr_eid, &value, retracted_eid, 1, codec::ADD),
+            ave_key(attr_eid, &value, retracted_eid, 2, codec::RETRACT),
+            ave_key(attr_eid, &value, live_eid, 3, codec::ADD),
+        ] {
+            slate.put(&key, b"").await?;
+        }
 
         let resolved =
             batch_lookup_unique_eids(slate.as_ref(), &[(attr_eid, value.clone())]).await?;
@@ -1020,29 +1299,72 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_batch_lookup_unique_eids_ignores_only_retracted_entity() -> Result<()> {
+    async fn test_batch_lookup_unique_eids_ignores_retracted_entry() -> Result<()> {
         let slate = in_memory_slate().await.db;
         let attr_eid = 42;
         let value = DataType::String("email@example.com".into());
         let retracted_eid = 100;
 
-        slate
-            .put(
-                &unique_vae_key(attr_eid, &value, retracted_eid, 1, codec::ADD),
-                b"",
-            )
-            .await?;
-        slate
-            .put(
-                &unique_vae_key(attr_eid, &value, retracted_eid, 2, codec::RETRACT),
-                b"",
-            )
-            .await?;
+        for key in [
+            ave_key(attr_eid, &value, retracted_eid, 1, codec::ADD),
+            ave_key(attr_eid, &value, retracted_eid, 2, codec::RETRACT),
+        ] {
+            slate.put(&key, b"").await?;
+        }
 
         let resolved =
             batch_lookup_unique_eids(slate.as_ref(), &[(attr_eid, value.clone())]).await?;
 
         assert!(!resolved.contains_key(&(attr_eid, value)));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_scan_card_one_eav_skips_retracted_and_returns_live() -> Result<()> {
+        let slate = in_memory_slate().await.db;
+        let alice = DataType::String("alice".into());
+        let bob = DataType::String("bob".into());
+        let carol = DataType::String("carol".into());
+
+        for key in [
+            eav_key(100, 10, &alice, 1, codec::ADD),
+            eav_key(100, 10, &alice, 2, codec::RETRACT),
+            eav_key(100, 10, &bob, 2, codec::ADD),
+            eav_key(200, 10, &carol, 1, codec::ADD),
+            eav_key(200, 10, &carol, 2, codec::RETRACT),
+        ] {
+            slate.put(&key, b"").await?;
+        }
+
+        let scanned = scan_card_one_eav(&slate, vec![(100, 10), (200, 10), (300, 10)]).await?;
+        assert_eq!(scanned.get(&(100, 10)), Some(&Some(bob)));
+        assert_eq!(scanned.get(&(200, 10)), Some(&None));
+        assert_eq!(scanned.get(&(300, 10)), Some(&None));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_scan_active_entity_triples_eav_returns_live_triples() -> Result<()> {
+        let slate = in_memory_slate().await.db;
+        let alice = DataType::String("alice".into());
+        let bob = DataType::String("bob".into());
+        let age = DataType::Long(30);
+
+        for key in [
+            eav_key(100, 10, &alice, 1, codec::ADD),
+            eav_key(100, 10, &alice, 2, codec::RETRACT),
+            eav_key(100, 10, &bob, 2, codec::ADD),
+            eav_key(100, 11, &age, 1, codec::ADD),
+        ] {
+            slate.put(&key, b"").await?;
+        }
+
+        let scanned = scan_active_entity_triples_eav(&slate, vec![100, 200]).await?;
+        let t100 = scanned.get(&100).unwrap();
+        assert_eq!(t100.len(), 2);
+        assert!(t100.contains(&(10, bob)));
+        assert!(t100.contains(&(11, age)));
+        assert!(scanned.get(&200).unwrap().is_empty());
         Ok(())
     }
 

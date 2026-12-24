@@ -17,11 +17,31 @@ impl SlateKeyIterator {
         Ok(Self { inner, current_key })
     }
 
-    pub async fn seek(&mut self, key: &[u8]) -> Result<()> {
-        if let Some(current) = &self.current_key {
-            if current.as_ref() >= key {
-                return Ok(());
+    // Open one bounded ascending scan at Memory durability for sorted seeks.
+    pub async fn scan_range(db: &slatedb::Db, start: &[u8], end: Option<&[u8]>) -> Result<Self> {
+        let mut inner = match end {
+            Some(end) => {
+                db.scan_with_options(
+                    Bytes::copy_from_slice(start)..Bytes::copy_from_slice(end),
+                    &DEFAULT_SCAN_OPTIONS,
+                )
+                .await?
             }
+            None => {
+                db.scan_with_options(Bytes::copy_from_slice(start).., &DEFAULT_SCAN_OPTIONS)
+                    .await?
+            }
+        };
+        let current_key = inner.next().await?.map(|kv| kv.key);
+        Ok(Self { inner, current_key })
+    }
+
+    pub async fn seek(&mut self, key: &[u8]) -> Result<()> {
+        let Some(current) = &self.current_key else {
+            return Ok(());
+        };
+        if current.as_ref() >= key {
+            return Ok(());
         }
 
         self.inner.seek(Bytes::copy_from_slice(key)).await?;
@@ -133,6 +153,26 @@ mod tests {
         let mut iter = SlateKeyIterator::scan_prefix(slate.as_ref(), PFX).await?;
         iter.seek(&key(PFX, b"zz")).await?;
 
+        assert_eq!(iter.peek(), None);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_slate_key_iterator_scan_range_respects_bounds() -> Result<()> {
+        let slate = in_memory_slate().await.db;
+
+        slate.put(&key(PFX, b"aa"), b"").await?;
+        slate.put(&key(PFX, b"bb"), b"").await?;
+        slate.put(&key(PFX, b"cc"), b"").await?;
+        slate.put(&key(PFX, b"dd"), b"").await?;
+
+        let mut iter =
+            SlateKeyIterator::scan_range(slate.as_ref(), &key(PFX, b"bb"), Some(&key(PFX, b"dd")))
+                .await?;
+
+        assert_eq!(iter.peek(), Some(&Bytes::from(key(PFX, b"bb"))));
+        assert_eq!(iter.next().await?, Some(Bytes::from(key(PFX, b"cc"))));
+        assert_eq!(iter.next().await?, None);
         assert_eq!(iter.peek(), None);
         Ok(())
     }

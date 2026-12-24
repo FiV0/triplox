@@ -76,7 +76,7 @@ impl<const N: usize> From<[(u32, i64); N]> for PartitionMap {
 }
 
 /// Groups all mutable metadata that evolves with each transaction.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Metadata {
     pub generation: u64,
     pub partition_map: PartitionMap,

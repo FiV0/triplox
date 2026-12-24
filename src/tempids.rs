@@ -20,13 +20,10 @@ fn conflicting_upserts(conflicts: BTreeMap<String, BTreeSet<Entid>>) -> anyhow::
     anyhow::anyhow!("Conflicting upserts: {:?}", conflicts)
 }
 
-async fn resolve_temp_id_avs(
+fn resolve_temp_id_avs_from_map(
     tempid_avs: &[(String, UniqueLookup)],
-    db: &slatedb::Db,
+    resolved: &HashMap<UniqueLookup, Entid>,
 ) -> Result<TempIdMap> {
-    let lookups: Vec<UniqueLookup> = tempid_avs.iter().map(|(_, l)| l.clone()).collect();
-    let resolved = tx::batch_lookup_unique_eids(db, &lookups).await?;
-
     // A tempid may carry several identity assertions; collect every entid they
     // resolve to so that disagreement aborts instead of one binding silently
     // winning by iteration order.
@@ -111,21 +108,26 @@ fn allocation_partitions(
     partitions
 }
 
-/// Resolve tempids by first attempting `:db.unique/identity` upserts, then
-/// allocating any remaining tempid groups.
-pub async fn resolve_tempids(
+/// Resolve tempids using a caller-supplied unique-identity lookup function.
+pub(crate) async fn resolve_tempids_with_lookup<F, Fut>(
     datoms: Vec<DatomWithTempids>,
     schema: &Schema,
-    db: &slatedb::Db,
     partition_map: &mut PartitionMap,
-) -> Result<Vec<Datom>> {
+    mut lookup_unique: F,
+) -> Result<Vec<Datom>>
+where
+    F: FnMut(&[UniqueLookup]) -> Fut,
+    Fut: std::future::Future<Output = Result<HashMap<UniqueLookup, Entid>>>,
+{
     let inferred = infer_tempid_partitions(&datoms);
     let (mut generation, inert_terms) = Generation::from(datoms, schema)?;
     let mut resolved_tempids = BTreeMap::new();
 
     while generation.can_evolve() {
         let tempid_avs = generation.temp_id_avs();
-        let temp_id_map = resolve_temp_id_avs(&tempid_avs, db).await?;
+        let lookups: Vec<UniqueLookup> = tempid_avs.iter().map(|(_, l)| l.clone()).collect();
+        let resolved = lookup_unique(&lookups).await?;
+        let temp_id_map = resolve_temp_id_avs_from_map(&tempid_avs, &resolved)?;
         record_resolutions(&mut resolved_tempids, temp_id_map.clone())?;
         generation = generation.evolve_one_step(&temp_id_map, &resolved_tempids, schema)?;
     }
@@ -150,6 +152,21 @@ pub async fn resolve_tempids(
     datoms.extend(final_populations.allocated);
     datoms.extend(inert_terms);
     Ok(datoms)
+}
+
+/// Resolve tempids by first attempting `:db.unique/identity` upserts, then
+/// allocating any remaining tempid groups.
+pub async fn resolve_tempids(
+    datoms: Vec<DatomWithTempids>,
+    schema: &Schema,
+    db: &slatedb::Db,
+    partition_map: &mut PartitionMap,
+) -> Result<Vec<Datom>> {
+    resolve_tempids_with_lookup(datoms, schema, partition_map, |lookups| {
+        let owned = lookups.to_vec();
+        async move { tx::batch_lookup_unique_eids(db, &owned).await }
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -205,7 +222,7 @@ mod tests {
 
     async fn seed_datom(db: &slatedb::Db, schema: &Schema, datom: Datom) {
         let mut batch = WriteBatch::new();
-        write_index_entries(&mut batch, &[datom], schema, 1).unwrap();
+        write_index_entries(&mut batch, std::slice::from_ref(&datom), schema, 1).unwrap();
         db.write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
             .await
             .unwrap();
