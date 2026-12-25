@@ -255,8 +255,8 @@ impl WritePipeline {
         }
     }
 
-    pub(crate) fn published_rx(&self) -> watch::Receiver<PublishedBasis> {
-        self.published_rx.clone()
+    pub(crate) fn published_rx(&self) -> &watch::Receiver<PublishedBasis> {
+        &self.published_rx
     }
 
     async fn enqueue(&self, ops: Vec<TxOp>, reply: Option<TxReply>) -> Result<TxKey, Error> {
@@ -379,7 +379,7 @@ mod tests {
             runtime.handle.clone(),
             cancel.child_token(),
         );
-        let mut published = pipeline.published_rx();
+        let mut published = pipeline.published_rx().clone();
 
         let schema_res = pipeline.execute_tx(test_schema_tx()).await.unwrap();
         let schema_tx = match schema_res {

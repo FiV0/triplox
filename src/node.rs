@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use anyhow::Error;
 use tokio::runtime::Handle;
-use tokio::sync::watch;
 
 use crate::clock;
 use crate::config::{IncrementalConfig, RemoteStorageConfig};
@@ -17,7 +16,7 @@ use crate::ops::QueryArg;
 use crate::slate::{
     in_memory_slate_with_write_runtime, local_slate, remote_slate, SlateComponents,
 };
-use crate::write_pipeline::{PublishedBasis, WritePipeline};
+use crate::write_pipeline::WritePipeline;
 use edn::query::ParsedQuery;
 use slatedb::config::{FlushOptions, FlushType};
 use tokio_util::sync::CancellationToken;
@@ -34,7 +33,6 @@ const DB_AS_OF_INDEXING_TIMEOUT: Duration = Duration::MAX;
 
 pub struct Node {
     pipeline: WritePipeline,
-    published_rx: watch::Receiver<PublishedBasis>,
     pub(crate) slate: SlateComponents,
     cancel: CancellationToken,
     incremental: IncrementalQueryService,
@@ -62,13 +60,12 @@ impl Node {
             indexer_runtime.handle.clone(),
             cancel.child_token(),
         );
-        let published_rx = pipeline.published_rx();
 
         let incremental = IncrementalQueryService::new(
             incremental_storage_path,
             cancel.clone(),
             &slate,
-            published_rx.clone(),
+            pipeline.published_rx().clone(),
             cdc_poll_interval,
             incremental_config,
         )
@@ -76,7 +73,6 @@ impl Node {
 
         Ok(Node {
             pipeline,
-            published_rx,
             slate,
             cancel,
             incremental,
@@ -181,7 +177,7 @@ impl Node {
     }
 
     async fn db_as_of_with_timeout(&self, tx_key: TxKey, timeout: Duration) -> Result<DB, Error> {
-        let mut rx = self.published_rx.clone();
+        let mut rx = self.pipeline.published_rx().clone();
         let ident_map = tokio::time::timeout(timeout, async {
             let state = rx
                 .wait_for(|basis| basis.latest_tx_key.tx_id >= tx_key.tx_id)
@@ -258,7 +254,7 @@ impl QueryNode for Node {
 
     async fn db(&self) -> Result<DB, Error> {
         let (tx_key, ident_map) = {
-            let basis = self.published_rx.borrow();
+            let basis = self.pipeline.published_rx().borrow();
             (basis.latest_tx_key, basis.schema.ident_map.clone())
         };
         let handle = Handle::current();
@@ -4184,7 +4180,7 @@ mod tests {
         // Fresh local node — bootstrap only, no user transactions yet
         let node = Node::local_node(&root_path).await.unwrap();
         {
-            let basis = node.published_rx.borrow();
+            let basis = node.pipeline.published_rx().borrow();
             let pm = &basis.partition_map;
             // All three partitions must be present even before any user data
             assert!(
@@ -4210,7 +4206,7 @@ mod tests {
         // After restart, all partitions should be present with correct counters
         let node = Node::local_node(&root_path).await.unwrap();
         {
-            let basis = node.published_rx.borrow();
+            let basis = node.pipeline.published_rx().borrow();
             let pm = &basis.partition_map;
             assert!(pm[&crate::partition::USER_PARTITION] > 0);
             assert!(pm[&crate::partition::DB_PARTITION] > 0);
