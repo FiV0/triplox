@@ -233,7 +233,7 @@ impl Indexer {
     /// old values for cardinality:one attributes when a new value is asserted.
     ///
     /// Returns once the write is in the memtable. Use the returned handle to await
-    /// durability. Semantic errors abort without writing to SlateDB.
+    /// durability. On error, nothing is written. Use `write_aborted_tx` to record the abort.
     pub(crate) async fn transact_tx(
         &mut self,
         tx_key: TxKey,
@@ -294,6 +294,29 @@ impl Indexer {
             self.metadata.schema.apply_schema_update(schema_update);
             self.metadata.advance_generation();
         }
+        self.latest_indexed_tx = tx_key;
+
+        Ok(handle)
+    }
+
+    /// Write the transaction entity of an aborted transaction, without its user data.
+    pub(crate) async fn write_aborted_tx(
+        &mut self,
+        tx_key: TxKey,
+        error: String,
+    ) -> Result<WriteHandle, Error> {
+        let mut pending_pm = self.metadata.partition_map.clone();
+        let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
+        pending_pm.set_tx_counter(tx_key.tx_id)?;
+        let datoms = build_tx_entity_datoms(tx_eid, tx_key, false, Some(error));
+        let mut batch = WriteBatch::new();
+        write_index_entries(&mut batch, &datoms, &self.metadata.schema, tx_eid)?;
+        let handle = self
+            .slatedb
+            .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
+            .await?;
+        // An abort does not change the schema, so the metadata generation stays the same.
+        self.metadata.partition_map = pending_pm;
         self.latest_indexed_tx = tx_key;
 
         Ok(handle)
@@ -784,7 +807,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_transact_failure_aborts_without_writing_to_storage() -> Result<(), Error> {
+    async fn test_transact_failure_writes_only_aborted_tx_entity() -> Result<(), Error> {
         let components = in_memory_slate().await;
         let mut indexer = bootstrapped_indexer(&components).await;
         let before_latest = indexer.latest_tx_key();
@@ -808,6 +831,15 @@ mod tests {
             latest_tx_key_from_sdb(components.db.as_ref()).await?,
             before_latest
         );
+
+        indexer.write_aborted_tx(tx_key, err.to_string()).await?;
+
+        assert_eq!(indexer.latest_tx_key(), tx_key);
+        assert_eq!(
+            latest_tx_key_from_sdb(components.db.as_ref()).await?,
+            tx_key
+        );
+        assert!(find_first_user_entity(&components.db).await.is_err());
 
         Ok(())
     }

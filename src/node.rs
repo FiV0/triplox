@@ -17,7 +17,7 @@ use crate::ops::QueryArg;
 use crate::slate::{
     in_memory_slate_with_write_runtime, local_slate, remote_slate, SlateComponents,
 };
-use crate::write_pipeline::{PublishedBasis, WritePipeline, WritePipelineConfig};
+use crate::write_pipeline::{PublishedBasis, WritePipeline};
 use edn::query::ParsedQuery;
 use slatedb::config::{FlushOptions, FlushType};
 use tokio_util::sync::CancellationToken;
@@ -50,7 +50,6 @@ impl Node {
         cdc_poll_interval: Duration,
         indexer_runtime: IndexerRuntime,
         incremental_config: IncrementalConfig,
-        pipeline_config: WritePipelineConfig,
     ) -> Result<Self, Error> {
         let metadata = crate::bootstrap::init_db(&slate).await?;
         let latest_tx = latest_tx_key_from_sdb(slate.db.as_ref()).await?;
@@ -62,7 +61,6 @@ impl Node {
             Box::new(clock::SystemClock),
             indexer_runtime.handle.clone(),
             cancel.child_token(),
-            pipeline_config,
         );
         let published_rx = pipeline.published_rx();
 
@@ -104,7 +102,6 @@ impl Node {
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
             indexer_runtime,
             incremental_config,
-            WritePipelineConfig::default(),
         )
         .await
         .unwrap()
@@ -128,7 +125,6 @@ impl Node {
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
             indexer_runtime,
             incremental_config,
-            WritePipelineConfig::default(),
         )
         .await
     }
@@ -150,7 +146,6 @@ impl Node {
             Duration::from_micros(storage.cdc_poll_interval_us.get()),
             indexer_runtime,
             incremental_config,
-            WritePipelineConfig::default(),
         )
         .await
     }
@@ -326,6 +321,25 @@ mod tests {
         let error = error.to_string();
         let re = Regex::new(pattern).expect("valid regex");
         assert!(re.is_match(&error), "unexpected error: {}", error);
+    }
+
+    /// Assert that `db` holds one aborted tx entity for `tx_id` and that its error contains `error`.
+    async fn assert_aborted_tx_entity(db: &DB, tx_id: i64, error: &str) {
+        let query = format!(
+            "{{:find [?ident ?error]
+              :where [[?tx :db/txId {tx_id}]
+                      [?tx :db/txResult ?r]
+                      [?r :db/ident ?ident]
+                      [?tx :db/txError ?error]]}}"
+        );
+        let result = db.query(query).await.unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0][0], DataType::Keyword(kw!(:db.tx/aborted)));
+        assert!(
+            matches!(&result[0][1], DataType::String(s) if s.contains(error)),
+            "expected an error that contains {error:?}, got {:?}",
+            result[0][1]
+        );
     }
 
     fn parse_query(input: &str) -> ParsedQuery {
@@ -990,33 +1004,24 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_aborted_tx_writes_nothing_to_storage() {
+    async fn test_db_as_of_aborted_submit_tx_opens_basis() {
         let node = Node::memory_node().await;
         define_test_schema(&node).await;
-        let before = node.db().await.unwrap().tx_key();
 
-        let result = node
-            .execute_tx(vec![TxOp::Add {
+        // submit_tx has no reply, so the tx entity is the only record of the abort.
+        let aborted_tx = node
+            .submit_tx(vec![TxOp::Add {
                 entity: "e".into(),
                 attribute: kw!(:nonexistent),
                 value: "x".into(),
             }])
             .await
             .unwrap();
-        match result {
-            TransactionResult::TxAborted(_, err) => {
-                assert!(
-                    err.to_string().contains("nonexistent"),
-                    "expected abort error for unknown attribute, got {}",
-                    err
-                );
-            }
-            other => panic!("expected aborted tx, got {other:?}"),
-        }
 
-        // Without an external TxLog, semantic aborts do not advance latest_tx_key or write to SlateDB.
-        let after = node.db().await.unwrap().tx_key();
-        assert_eq!(after, before);
+        let db = node.db_as_of(aborted_tx).await.unwrap();
+        assert_eq!(db.tx_key(), aborted_tx);
+        assert_aborted_tx_entity(&db, aborted_tx.tx_id, "nonexistent").await;
+        assert_eq!(node.db().await.unwrap().tx_key(), aborted_tx);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1190,6 +1195,49 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn test_local_node_restart_does_not_reuse_aborted_tx_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let root_path = dir.path().to_path_buf();
+
+        let node = Node::local_node(&root_path).await.unwrap();
+        define_test_schema(&node).await;
+        let result = node
+            .execute_tx(vec![TxOp::Add {
+                entity: "e".into(),
+                attribute: kw!(:nonexistent),
+                value: "x".into(),
+            }])
+            .await
+            .unwrap();
+        let aborted_tx = match result {
+            TransactionResult::TxAborted(k, _) => k,
+            other => panic!("expected aborted tx, got {other:?}"),
+        };
+        node.close().await.unwrap();
+
+        let node = Node::local_node(&root_path).await.unwrap();
+        let db = node.db().await.unwrap();
+        assert_eq!(db.tx_key(), aborted_tx);
+        assert_aborted_tx_entity(&db, aborted_tx.tx_id, "nonexistent").await;
+
+        let result = node
+            .execute_tx(vec![TxOp::Add {
+                entity: "alice".into(),
+                attribute: kw!(:name),
+                value: "alice".into(),
+            }])
+            .await
+            .unwrap();
+        let committed_tx = match result {
+            TransactionResult::TxCommitted(k) => k,
+            other => panic!("expected committed tx, got {other:?}"),
+        };
+        assert_eq!(committed_tx.tx_id, aborted_tx.tx_id + 1);
+
+        node.close().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_db_serves_only_flushed_transactions() {
         let indexer_runtime = IndexerRuntime::start().await.unwrap();
         let slate = crate::slate::in_memory_slate_with_flush_interval(
@@ -1207,7 +1255,6 @@ mod tests {
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
             indexer_runtime,
             IncrementalConfig::default(),
-            WritePipelineConfig::default(),
         )
         .await
         .unwrap();
@@ -3271,7 +3318,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_aborted_tx_returns_error_without_persisting_tx_entity() {
+    async fn test_aborted_tx_entity() {
         let node = Node::memory_node().await;
         define_test_schema(&node).await;
 
@@ -3295,11 +3342,8 @@ mod tests {
             _ => panic!("Expected aborted, got {:?}", result),
         };
 
-        // No aborted tx entity is written to SlateDB in V2.
         let db = node.db().await.unwrap();
-        let query_str = format!("{{:find [?tx] :where [[?tx :db/txId {}]]}}", basis.tx_id);
-        let result = db.query(query_str).await.unwrap();
-        assert!(result.is_empty());
+        assert_aborted_tx_entity(&db, basis.tx_id, "nonexistent").await;
     }
 
     // --- Lookup ref tests ---

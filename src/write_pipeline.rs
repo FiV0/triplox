@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use anyhow::Error;
+use anyhow::{Context, Error};
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -14,21 +14,7 @@ use crate::ops::TxOp;
 use crate::schema::Schema;
 use crate::transaction::TxKey;
 
-const DEFAULT_CHANNEL_CAPACITY: usize = 256;
-
-/// Configuration for the direct-to-SlateDB serial write pipeline.
-#[derive(Clone, Debug)]
-pub struct WritePipelineConfig {
-    pub channel_capacity: usize,
-}
-
-impl Default for WritePipelineConfig {
-    fn default() -> Self {
-        Self {
-            channel_capacity: DEFAULT_CHANNEL_CAPACITY,
-        }
-    }
-}
+const CHANNEL_CAPACITY: usize = 256;
 
 /// Latest durable basis and schema published by the writer for lock-free reads.
 #[derive(Clone)]
@@ -76,14 +62,11 @@ impl TxKeyAllocator {
 }
 
 enum PendingPublication {
-    Committed {
+    /// A committed or aborted transaction. Both write a tx entity.
+    Written {
         basis: PublishedBasis,
         handle: slatedb::WriteHandle,
-        delivery: TxDelivery,
-    },
-    Aborted {
-        tx_key: TxKey,
-        error: Error,
+        outcome: TransactionResult,
         delivery: TxDelivery,
     },
     StorageError {
@@ -107,9 +90,10 @@ async fn run_durable_publisher(
 
     while let Some(item) = pending_rx.recv().await {
         match item {
-            PendingPublication::Committed {
+            PendingPublication::Written {
                 basis,
                 handle,
+                outcome,
                 delivery,
             } => {
                 let tx_key = basis.latest_tx_key;
@@ -126,7 +110,7 @@ async fn run_durable_publisher(
                 match handle.await_durable().await {
                     Ok(()) => {
                         let _ = published_tx.send(basis);
-                        send_reply(delivery, Ok(TransactionResult::TxCommitted(tx_key)));
+                        send_reply(delivery, Ok(outcome));
                     }
                     Err(err) => {
                         let msg = format!(
@@ -140,30 +124,6 @@ async fn run_durable_publisher(
                         send_reply(delivery, Err(anyhow::anyhow!(msg)));
                     }
                 }
-            }
-            PendingPublication::Aborted {
-                tx_key,
-                error,
-                delivery,
-            } => {
-                if let Some(reason) = &fatal_error {
-                    send_reply(
-                        delivery,
-                        Err(anyhow::anyhow!(
-                            "SlateDB durability failed before tx {}: {reason}",
-                            tx_key.tx_id
-                        )),
-                    );
-                    continue;
-                }
-                // Advance processed_tx_id so db_as_of unblocks, but keep latest_tx_key at the last commit.
-                published_tx.send_modify(|basis| {
-                    basis.processed_tx_id = basis.processed_tx_id.max(tx_key.tx_id);
-                });
-                send_reply(
-                    delivery,
-                    Ok(TransactionResult::TxAborted(tx_key, error.into())),
-                );
             }
             PendingPublication::StorageError {
                 tx_key,
@@ -200,8 +160,18 @@ async fn run_serial_writer(
         };
 
         let tx_key = req.tx_key;
-        let item = match indexer.transact_tx(tx_key, req.ops).await {
-            Ok(handle) => PendingPublication::Committed {
+        let written = match indexer.transact_tx(tx_key, req.ops).await {
+            Ok(handle) => Ok((handle, TransactionResult::TxCommitted(tx_key))),
+            // A storage failure is fatal, so it is not recorded as an abort.
+            Err(err) if err.downcast_ref::<slatedb::Error>().is_some() => Err(err),
+            Err(err) => indexer
+                .write_aborted_tx(tx_key, format!("{err:#}"))
+                .await
+                .with_context(|| format!("Failed to write aborted tx entity for: {err:#}"))
+                .map(|handle| (handle, TransactionResult::TxAborted(tx_key, err.into()))),
+        };
+        let item = match written {
+            Ok((handle, outcome)) => PendingPublication::Written {
                 basis: PublishedBasis {
                     latest_tx_key: tx_key,
                     processed_tx_id: tx_key.tx_id,
@@ -210,18 +180,12 @@ async fn run_serial_writer(
                     durable_error: None,
                 },
                 handle,
+                outcome,
                 delivery: req.delivery,
             },
-            Err(err) if err.downcast_ref::<slatedb::Error>().is_some() => {
-                PendingPublication::StorageError {
-                    tx_key,
-                    error: err.to_string(),
-                    delivery: req.delivery,
-                }
-            }
-            Err(error) => PendingPublication::Aborted {
+            Err(err) => PendingPublication::StorageError {
                 tx_key,
-                error,
+                error: format!("{err:#}"),
                 delivery: req.delivery,
             },
         };
@@ -246,7 +210,6 @@ impl WritePipeline {
         clock: Box<dyn SystemTimeSource>,
         indexer_handle: Handle,
         cancel: CancellationToken,
-        config: WritePipelineConfig,
     ) -> Self {
         let initial_tx = indexer.latest_tx_key();
         let initial_basis = PublishedBasis {
@@ -257,7 +220,7 @@ impl WritePipeline {
             durable_error: None,
         };
         let (published_tx, published_rx) = watch::channel(initial_basis);
-        let (tx, rx) = mpsc::channel(config.channel_capacity.max(1));
+        let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (pending_tx, pending_rx) = mpsc::unbounded_channel();
         let allocator = Arc::new(Mutex::new(TxKeyAllocator::new(initial_tx, clock)));
         let worker_handle = Handle::current();
@@ -354,7 +317,6 @@ mod tests {
             Box::new(SystemClock),
             runtime.handle.clone(),
             cancel.child_token(),
-            WritePipelineConfig::default(),
         );
         let mut published = pipeline.published_rx();
 
@@ -365,7 +327,7 @@ mod tests {
         };
         assert_eq!(published.borrow().latest_tx_key, schema_tx);
 
-        // Semantic abort must not advance latest_tx_key, but must advance processed_tx_id.
+        // A semantic abort writes a tx entity, so it advances the basis like a commit.
         let abort_res = pipeline
             .execute_tx(vec![TxOp::put([(kw!(:age), "not-a-long".into())])])
             .await
@@ -374,7 +336,7 @@ mod tests {
             TransactionResult::TxAborted(k, _) => k,
             TransactionResult::TxCommitted(k) => panic!("expected abort, got commit {k:?}"),
         };
-        assert_eq!(published.borrow().latest_tx_key, schema_tx);
+        assert_eq!(published.borrow().latest_tx_key, aborted_tx);
         assert_eq!(published.borrow().processed_tx_id, aborted_tx.tx_id);
 
         // Async submit returns immediately and advances latest_tx_key once processed.
