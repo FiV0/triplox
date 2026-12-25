@@ -10,7 +10,7 @@ use crate::partition::{
     USER_PARTITION,
 };
 use crate::schema::{bootstrap_schema, bootstrap_schema_tx, load_schema_from_indices, Schema};
-use crate::slate::{SlateComponents, DEFAULT_WRITE_OPTIONS, MEMORY_SCAN_OPTIONS};
+use crate::slate::{SlateComponents, DEFAULT_WRITE_OPTIONS, DURABLE_SCAN_OPTIONS};
 use crate::tempids;
 use crate::transaction::TxKey;
 use crate::tx;
@@ -47,7 +47,7 @@ pub(crate) async fn scan_partition_counters(slatedb: &Db) -> Result<PartitionMap
 
         let prefix = concat_bytes(&[&[codec::EAV], &partition_entity_prefix(partition)]);
         let mut iter = slatedb
-            .scan_prefix_with_options(&prefix, .., &MEMORY_SCAN_OPTIONS)
+            .scan_prefix_with_options(&prefix, .., &DURABLE_SCAN_OPTIONS)
             .await
             .context("Failed to scan EAV partition prefix")?;
 
