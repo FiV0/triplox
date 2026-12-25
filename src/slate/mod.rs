@@ -20,7 +20,6 @@ use tokio::runtime::{Handle, Runtime};
 
 use crate::config::RemoteStorageConfig;
 use crate::util::random_string;
-use crate::writer_lease::{WriterLease, WriterLeaseConfig};
 
 pub const DEFAULT_BLOCK_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const DEFAULT_META_CACHE_BYTES: u64 = 512 * 1024 * 1024;
@@ -112,32 +111,19 @@ impl std::fmt::Debug for SlateComponents {
     }
 }
 
-async fn open_slate_with_lease(
+async fn open_slate(
     object_path: String,
     object_store: Arc<dyn ObjectStore>,
     settings: Settings,
     write_runtime: Option<&Handle>,
-) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
-    let lease = WriterLease::acquire(
-        object_store.clone(),
-        &object_path,
-        WriterLeaseConfig::default(),
-    )
-    .await?;
-
+) -> Result<SlateComponents, anyhow::Error> {
     let mut builder = Db::builder(object_path.clone(), object_store.clone())
         .with_settings(settings)
         .with_db_cache(default_db_cache(), 0);
     if let Some(write_runtime) = write_runtime {
         builder = builder.with_write_runtime(write_runtime.clone());
     }
-    let db = match builder.build().await {
-        Ok(db) => Arc::new(db),
-        Err(err) => {
-            let _ = lease.release().await;
-            return Err(err.into());
-        }
-    };
+    let db = Arc::new(builder.build().await?);
     let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
         db.clone(),
         object_path.clone(),
@@ -145,15 +131,12 @@ async fn open_slate_with_lease(
         Some(default_range_stats_cache()),
         None,
     ));
-    Ok((
-        SlateComponents {
-            db,
-            object_path,
-            object_store,
-            range_stats,
-        },
-        lease,
-    ))
+    Ok(SlateComponents {
+        db,
+        object_path,
+        object_store,
+        range_stats,
+    })
 }
 
 async fn build_in_memory_slate(write_runtime: Option<&Handle>) -> SlateComponents {
@@ -191,20 +174,27 @@ pub async fn in_memory_slate() -> SlateComponents {
 // SlateDB's batch-writer, which every write and `Db::close` go through, runs on `write_runtime`.
 pub async fn in_memory_slate_with_write_runtime(
     write_runtime: &Handle,
-) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
+) -> Result<SlateComponents, anyhow::Error> {
+    in_memory_slate_with_flush_interval(write_runtime, DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL).await
+}
+
+pub(crate) async fn in_memory_slate_with_flush_interval(
+    write_runtime: &Handle,
+    flush_interval: Duration,
+) -> Result<SlateComponents, anyhow::Error> {
     let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
     let path = format!("tmp/triplox-{}", random_string(10));
     let settings = Settings {
-        flush_interval: Some(DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL),
+        flush_interval: Some(flush_interval),
         ..Settings::default()
     };
-    open_slate_with_lease(path, object_store, settings, Some(write_runtime)).await
+    open_slate(path, object_store, settings, Some(write_runtime)).await
 }
 
 pub async fn local_slate(
     root_path: &Path,
     write_runtime: &Handle,
-) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
+) -> Result<SlateComponents, anyhow::Error> {
     let object_store: Arc<dyn ObjectStore> =
         Arc::new(LocalFileSystem::new_with_prefix(root_path)?.with_fsync(true));
     let slate_path = "triplox".to_string();
@@ -214,13 +204,13 @@ pub async fn local_slate(
         garbage_collector_options: Some(default_garbage_collector_options()),
         ..Settings::default()
     };
-    open_slate_with_lease(slate_path, object_store, settings, Some(write_runtime)).await
+    open_slate(slate_path, object_store, settings, Some(write_runtime)).await
 }
 
 pub async fn remote_slate(
     storage: &RemoteStorageConfig,
     write_runtime: &Handle,
-) -> Result<(SlateComponents, WriterLease), anyhow::Error> {
+) -> Result<SlateComponents, anyhow::Error> {
     let s3 = AmazonS3Builder::new()
         .with_endpoint(&storage.endpoint)
         .with_bucket_name(&storage.bucket)
@@ -252,7 +242,7 @@ pub async fn remote_slate(
         ..Settings::default()
     };
     // TODO: hardcoded path — reconsider when adding database creation functions
-    open_slate_with_lease(
+    open_slate(
         "triplox".to_string(),
         object_store,
         settings,
@@ -280,4 +270,10 @@ pub const DEFAULT_SCAN_OPTIONS: ScanOptions = ScanOptions {
     order: slatedb::IterationOrder::Ascending,
     filter_context: None,
     tracing_options: None,
+};
+
+// Reads only data flushed to durable storage, so client queries never see unflushed memtable writes.
+pub const DURABLE_SCAN_OPTIONS: ScanOptions = ScanOptions {
+    durability_filter: DurabilityLevel::Remote,
+    ..DEFAULT_SCAN_OPTIONS
 };

@@ -30,13 +30,14 @@ impl Default for WritePipelineConfig {
     }
 }
 
-/// Latest committed basis and schema published by the writer for lock-free reads.
+/// Latest durable basis and schema published by the writer for lock-free reads.
 #[derive(Clone)]
 pub(crate) struct PublishedBasis {
     pub latest_tx_key: TxKey,
     pub processed_tx_id: i64,
     pub schema: Arc<Schema>,
     pub partition_map: PartitionMap,
+    pub durable_error: Option<String>,
 }
 
 enum TxDelivery {
@@ -74,30 +75,110 @@ impl TxKeyAllocator {
     }
 }
 
-fn send_durable_reply(
-    delivery: TxDelivery,
-    result: Result<TransactionResult, Error>,
-    worker_handle: &Handle,
-    write_handle: Option<slatedb::WriteHandle>,
+enum PendingPublication {
+    Committed {
+        basis: PublishedBasis,
+        handle: slatedb::WriteHandle,
+        delivery: TxDelivery,
+    },
+    Aborted {
+        tx_key: TxKey,
+        error: Error,
+        delivery: TxDelivery,
+    },
+    StorageError {
+        tx_key: TxKey,
+        error: String,
+        delivery: TxDelivery,
+    },
+}
+
+fn send_reply(delivery: TxDelivery, outcome: Result<TransactionResult, Error>) {
+    if let TxDelivery::Durable(reply) = delivery {
+        let _ = reply.send(outcome);
+    }
+}
+
+async fn run_durable_publisher(
+    mut pending_rx: mpsc::UnboundedReceiver<PendingPublication>,
+    published_tx: watch::Sender<PublishedBasis>,
 ) {
-    let TxDelivery::Durable(reply) = delivery else {
-        return;
-    };
-    match (result, write_handle) {
-        (Ok(TransactionResult::TxCommitted(tx_key)), Some(handle)) => {
-            worker_handle.spawn(async move {
-                let outcome = match handle.await_durable().await {
-                    Ok(()) => Ok(TransactionResult::TxCommitted(tx_key)),
-                    Err(err) => Err(anyhow::anyhow!(
-                        "SlateDB durability wait failed for tx {}: {err}",
-                        tx_key.tx_id
-                    )),
-                };
-                let _ = reply.send(outcome);
-            });
-        }
-        (other, _) => {
-            let _ = reply.send(other);
+    let mut fatal_error: Option<String> = None;
+
+    while let Some(item) = pending_rx.recv().await {
+        match item {
+            PendingPublication::Committed {
+                basis,
+                handle,
+                delivery,
+            } => {
+                let tx_key = basis.latest_tx_key;
+                if let Some(reason) = &fatal_error {
+                    send_reply(
+                        delivery,
+                        Err(anyhow::anyhow!(
+                            "SlateDB durability failed before tx {}: {reason}",
+                            tx_key.tx_id
+                        )),
+                    );
+                    continue;
+                }
+                match handle.await_durable().await {
+                    Ok(()) => {
+                        let _ = published_tx.send(basis);
+                        send_reply(delivery, Ok(TransactionResult::TxCommitted(tx_key)));
+                    }
+                    Err(err) => {
+                        let msg = format!(
+                            "SlateDB durability wait failed for tx {}: {err}",
+                            tx_key.tx_id
+                        );
+                        fatal_error = Some(msg.clone());
+                        published_tx.send_modify(|published| {
+                            published.durable_error = Some(msg.clone());
+                        });
+                        send_reply(delivery, Err(anyhow::anyhow!(msg)));
+                    }
+                }
+            }
+            PendingPublication::Aborted {
+                tx_key,
+                error,
+                delivery,
+            } => {
+                if let Some(reason) = &fatal_error {
+                    send_reply(
+                        delivery,
+                        Err(anyhow::anyhow!(
+                            "SlateDB durability failed before tx {}: {reason}",
+                            tx_key.tx_id
+                        )),
+                    );
+                    continue;
+                }
+                // Advance processed_tx_id so db_as_of unblocks, but keep latest_tx_key at the last commit.
+                published_tx.send_modify(|basis| {
+                    basis.processed_tx_id = basis.processed_tx_id.max(tx_key.tx_id);
+                });
+                send_reply(
+                    delivery,
+                    Ok(TransactionResult::TxAborted(tx_key, error.into())),
+                );
+            }
+            PendingPublication::StorageError {
+                tx_key,
+                error,
+                delivery,
+            } => {
+                let msg = format!("SlateDB write failed for tx {}: {error}", tx_key.tx_id);
+                if fatal_error.is_none() {
+                    fatal_error = Some(msg.clone());
+                    published_tx.send_modify(|published| {
+                        published.durable_error = Some(msg.clone());
+                    });
+                }
+                send_reply(delivery, Err(anyhow::anyhow!(msg)));
+            }
         }
     }
 }
@@ -105,8 +186,7 @@ fn send_durable_reply(
 async fn run_serial_writer(
     mut indexer: Indexer,
     mut rx: mpsc::Receiver<WriteRequest>,
-    published_tx: watch::Sender<PublishedBasis>,
-    worker_handle: Handle,
+    pending_tx: mpsc::UnboundedSender<PendingPublication>,
     cancel: CancellationToken,
 ) {
     loop {
@@ -120,33 +200,33 @@ async fn run_serial_writer(
         };
 
         let tx_key = req.tx_key;
-        match indexer.transact_tx_with_handle(tx_key, req.ops).await {
-            Ok(handle) => {
-                let _ = published_tx.send(PublishedBasis {
+        let item = match indexer.transact_tx_with_handle(tx_key, req.ops).await {
+            Ok(handle) => PendingPublication::Committed {
+                basis: PublishedBasis {
                     latest_tx_key: tx_key,
                     processed_tx_id: tx_key.tx_id,
                     schema: Arc::new(indexer.metadata().schema.clone()),
                     partition_map: indexer.metadata().partition_map.clone(),
-                });
-                send_durable_reply(
-                    req.delivery,
-                    Ok(TransactionResult::TxCommitted(tx_key)),
-                    &worker_handle,
-                    Some(handle),
-                );
+                    durable_error: None,
+                },
+                handle,
+                delivery: req.delivery,
+            },
+            Err(err) if err.downcast_ref::<slatedb::Error>().is_some() => {
+                PendingPublication::StorageError {
+                    tx_key,
+                    error: err.to_string(),
+                    delivery: req.delivery,
+                }
             }
-            Err(err) => {
-                // Advance processed_tx_id so db_as_of unblocks, but keep latest_tx_key at the last commit.
-                published_tx.send_modify(|basis| {
-                    basis.processed_tx_id = basis.processed_tx_id.max(tx_key.tx_id);
-                });
-                send_durable_reply(
-                    req.delivery,
-                    Ok(TransactionResult::TxAborted(tx_key, err.into())),
-                    &worker_handle,
-                    None,
-                );
-            }
+            Err(error) => PendingPublication::Aborted {
+                tx_key,
+                error,
+                delivery: req.delivery,
+            },
+        };
+        if pending_tx.send(item).is_err() {
+            break;
         }
     }
 }
@@ -156,7 +236,8 @@ pub(crate) struct WritePipeline {
     sender: Option<mpsc::Sender<WriteRequest>>,
     allocator: Arc<Mutex<TxKeyAllocator>>,
     published_rx: watch::Receiver<PublishedBasis>,
-    worker: JoinHandle<()>,
+    writer: JoinHandle<()>,
+    publisher: JoinHandle<()>,
 }
 
 impl WritePipeline {
@@ -173,25 +254,23 @@ impl WritePipeline {
             processed_tx_id: initial_tx.tx_id,
             schema: Arc::new(indexer.metadata().schema.clone()),
             partition_map: indexer.metadata().partition_map.clone(),
+            durable_error: None,
         };
         let (published_tx, published_rx) = watch::channel(initial_basis);
         let (tx, rx) = mpsc::channel(config.channel_capacity.max(1));
+        let (pending_tx, pending_rx) = mpsc::unbounded_channel();
         let allocator = Arc::new(Mutex::new(TxKeyAllocator::new(initial_tx, clock)));
         let worker_handle = Handle::current();
 
-        let worker = indexer_handle.spawn(run_serial_writer(
-            indexer,
-            rx,
-            published_tx,
-            worker_handle,
-            cancel,
-        ));
+        let writer = indexer_handle.spawn(run_serial_writer(indexer, rx, pending_tx, cancel));
+        let publisher = worker_handle.spawn(run_durable_publisher(pending_rx, published_tx));
 
         Self {
             sender: Some(tx),
             allocator,
             published_rx,
-            worker,
+            writer,
+            publisher,
         }
     }
 
@@ -235,9 +314,16 @@ impl WritePipeline {
 
     pub(crate) async fn shutdown(mut self) -> Result<(), Error> {
         drop(self.sender.take());
-        self.worker
+        let writer_res = self
+            .writer
             .await
-            .map_err(|err| anyhow::anyhow!("Write pipeline worker panicked: {err}"))
+            .map_err(|err| anyhow::anyhow!("Write pipeline worker panicked: {err}"));
+        let publisher_res = self
+            .publisher
+            .await
+            .map_err(|err| anyhow::anyhow!("Durability publisher panicked: {err}"));
+        writer_res?;
+        publisher_res
     }
 }
 
@@ -253,7 +339,7 @@ mod tests {
     #[tokio::test]
     async fn test_serial_pipeline_commit_abort_and_submit() {
         let runtime = IndexerRuntime::start().await.unwrap();
-        let (slate, lease) = in_memory_slate_with_write_runtime(&runtime.handle)
+        let slate = in_memory_slate_with_write_runtime(&runtime.handle)
             .await
             .unwrap();
         let metadata = crate::bootstrap::init_db(&slate).await.unwrap();
@@ -305,7 +391,6 @@ mod tests {
         pipeline.shutdown().await.unwrap();
         cancel.cancel();
         slate.db.close().await.unwrap();
-        lease.release().await.unwrap();
         runtime.shutdown().await.unwrap();
     }
 }

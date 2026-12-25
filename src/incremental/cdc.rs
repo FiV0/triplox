@@ -22,7 +22,7 @@ use crate::ops::{DataType, Datom, DatomOp};
 use crate::partition::extract_counter;
 use crate::schema::Schema;
 use crate::slate::cdc::{datoms_from_cdc_batch, CdcCursor, CdcStream};
-use crate::slate::DEFAULT_SCAN_OPTIONS;
+use crate::slate::DURABLE_SCAN_OPTIONS;
 use crate::transaction::TxKey;
 use crate::write_pipeline::PublishedBasis;
 
@@ -253,7 +253,7 @@ where
 {
     let index = scan.index();
     let mut iter = db
-        .scan_prefix_with_options(scan.prefix(), .., &DEFAULT_SCAN_OPTIONS)
+        .scan_prefix_with_options(scan.prefix(), .., &DURABLE_SCAN_OPTIONS)
         .await?;
 
     let mut latest_by_triple = HashMap::new();
@@ -346,6 +346,7 @@ pub(crate) mod test_support {
             processed_tx_id: basis.tx_id,
             schema: Arc::new(schema),
             partition_map: PartitionMap::new(),
+            durable_error: None,
         });
         tx
     }
@@ -358,7 +359,12 @@ pub(crate) mod test_support {
     pub(crate) async fn write_scan_datoms(db: &slatedb::Db, tx_eid: i64, datoms: &[Datom]) {
         let mut batch = slatedb::WriteBatch::new();
         crate::indexer::write_index_entries(&mut batch, datoms, &test_schema(), tx_eid).unwrap();
-        db.write(batch).await.unwrap();
+        db.write(batch)
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
     }
 }
 

@@ -15,6 +15,7 @@ use crate::tempids;
 use crate::transaction::TxKey;
 use crate::tx;
 use crate::util::concat_bytes;
+use slatedb::config::{FlushOptions, FlushType};
 use slatedb::{Db, WriteBatch};
 
 const META_KEY_VERSION: &[u8] = b"version";
@@ -135,11 +136,22 @@ pub async fn init_db(slate: &SlateComponents) -> Result<Metadata> {
             // Write version
             let version = env!("CARGO_PKG_VERSION");
             batch.put(&version_key, version.as_bytes());
-            slate
+            let handle = slate
                 .db
                 .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
                 .await
-                .unwrap();
+                .context("Failed to write bootstrap schema")?;
+            slate
+                .db
+                .flush_with_options(FlushOptions {
+                    flush_type: FlushType::Wal,
+                })
+                .await
+                .context("Failed to flush bootstrap schema")?;
+            handle
+                .await_durable()
+                .await
+                .context("Failed to confirm bootstrap durability")?;
 
             // Derive counters from the just-written index
             let pm = scan_partition_counters(&slate.db).await?;

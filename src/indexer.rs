@@ -232,10 +232,11 @@ impl Indexer {
     /// Transact a set of operations, automatically retracting old values for
     /// cardinality:one attributes when a new value is asserted.
     #[cfg(test)]
+    #[cfg(test)]
     pub async fn transact_tx(&mut self, tx_key: TxKey, tx_ops: Vec<TxOp>) -> Result<TxKey, Error> {
-        self.transact_tx_with_handle(tx_key, tx_ops)
-            .await
-            .map(|_| tx_key)
+        let handle = self.transact_tx_with_handle(tx_key, tx_ops).await?;
+        handle.await_durable().await?;
+        Ok(tx_key)
     }
 
     /// Transact one set of operations directly into SlateDB and return its write handle.

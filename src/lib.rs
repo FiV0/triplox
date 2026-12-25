@@ -31,7 +31,6 @@ mod union_find;
 pub mod upsert_resolution;
 mod util;
 mod write_pipeline;
-mod writer_lease;
 
 pub mod config;
 pub mod node;

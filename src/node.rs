@@ -18,7 +18,6 @@ use crate::slate::{
     in_memory_slate_with_write_runtime, local_slate, remote_slate, SlateComponents,
 };
 use crate::write_pipeline::{PublishedBasis, WritePipeline, WritePipelineConfig};
-use crate::writer_lease::WriterLease;
 use edn::query::ParsedQuery;
 use slatedb::config::{FlushOptions, FlushType};
 use tokio_util::sync::CancellationToken;
@@ -37,7 +36,6 @@ pub struct Node {
     pipeline: WritePipeline,
     published_rx: watch::Receiver<PublishedBasis>,
     pub(crate) slate: SlateComponents,
-    writer_lease: WriterLease,
     cancel: CancellationToken,
     incremental: IncrementalQueryService,
     indexer_runtime: IndexerRuntime,
@@ -45,10 +43,9 @@ pub struct Node {
 
 impl Node {
     /// Shared writer setup: bootstrap or recover metadata from EAV, start the
-    /// V2 micro-batch write pipeline, and start the incremental query service.
+    /// direct-to-SlateDB write pipeline, and start the incremental query service.
     async fn from_slate(
         slate: SlateComponents,
-        writer_lease: WriterLease,
         incremental_storage_path: PathBuf,
         cdc_poll_interval: Duration,
         indexer_runtime: IndexerRuntime,
@@ -83,7 +80,6 @@ impl Node {
             pipeline,
             published_rx,
             slate,
-            writer_lease,
             cancel,
             incremental,
             indexer_runtime,
@@ -96,12 +92,11 @@ impl Node {
 
     pub async fn memory_node_with_incremental(incremental_config: IncrementalConfig) -> Self {
         let indexer_runtime = IndexerRuntime::start().await.unwrap();
-        let (slate, writer_lease) = in_memory_slate_with_write_runtime(&indexer_runtime.handle)
+        let slate = in_memory_slate_with_write_runtime(&indexer_runtime.handle)
             .await
             .unwrap();
         Self::from_slate(
             slate,
-            writer_lease,
             std::env::temp_dir().join(format!(
                 "triplox-dbsp-incremental-{}",
                 crate::util::random_string(10)
@@ -126,10 +121,9 @@ impl Node {
         let indexer_runtime = IndexerRuntime::start().await?;
         let db_path = storage_path.join("db");
         std::fs::create_dir_all(&db_path)?;
-        let (slate, writer_lease) = local_slate(&db_path, &indexer_runtime.handle).await?;
+        let slate = local_slate(&db_path, &indexer_runtime.handle).await?;
         Self::from_slate(
             slate,
-            writer_lease,
             storage_path.join("dbsp"),
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
             indexer_runtime,
@@ -149,10 +143,9 @@ impl Node {
     ) -> Result<Self, Error> {
         let indexer_runtime = IndexerRuntime::start().await?;
         std::fs::create_dir_all(&storage.cache_path)?;
-        let (slate, writer_lease) = remote_slate(storage, &indexer_runtime.handle).await?;
+        let slate = remote_slate(storage, &indexer_runtime.handle).await?;
         Self::from_slate(
             slate,
-            writer_lease,
             storage.cache_path.join("dbsp"),
             Duration::from_micros(storage.cdc_poll_interval_us.get()),
             indexer_runtime,
@@ -167,17 +160,15 @@ impl Node {
         let incremental_result = self.incremental.shutdown().await;
         self.cancel.cancel();
         // SlateDB's batch-writer runs on the indexer runtime, and db.close() waits
-        // for that task to finish flushing and shut down. Keep the runtime and
-        // writer lease alive until db.close() completes.
+        // for that task to finish flushing and shut down. Keep the runtime alive
+        // until db.close() completes.
         let db_result = self.slate.db.close().await.map_err(Error::from);
-        let lease_result = self.writer_lease.release().await;
         let indexer_result = self.indexer_runtime.shutdown().await;
 
         let mut errors = [
             ("Write pipeline shutdown failed", pipeline_result),
             ("Incremental query shutdown failed", incremental_result),
             ("SlateDB close failed", db_result),
-            ("Writer lease release failed", lease_result),
             ("Indexer runtime shutdown failed", indexer_result),
         ]
         .into_iter()
@@ -198,12 +189,24 @@ impl Node {
         let mut rx = self.published_rx.clone();
         let ident_map = tokio::time::timeout(timeout, async {
             let state = rx
-                .wait_for(|basis| basis.processed_tx_id >= tx_key.tx_id)
+                .wait_for(|basis| {
+                    basis.processed_tx_id >= tx_key.tx_id || basis.durable_error.is_some()
+                })
                 .await
                 .map_err(|_| {
                     anyhow::anyhow!("Writer shut down while waiting for tx {}", tx_key.tx_id)
                 })?;
-            Ok::<_, Error>(state.schema.ident_map.clone())
+            if state.processed_tx_id >= tx_key.tx_id {
+                return Ok::<_, Error>(state.schema.ident_map.clone());
+            }
+            let reason = state
+                .durable_error
+                .as_deref()
+                .unwrap_or("unknown durability error");
+            Err(anyhow::anyhow!(
+                "Write failed before tx {} became durable: {reason}",
+                tx_key.tx_id
+            ))
         })
         .await
         .map_err(|_| TriploxError::TxIndexingTimeout {
@@ -1187,20 +1190,185 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_local_node_writer_lease_blocks_second_writer_until_close() {
+    async fn test_db_serves_only_flushed_transactions() {
+        let indexer_runtime = IndexerRuntime::start().await.unwrap();
+        let slate = crate::slate::in_memory_slate_with_flush_interval(
+            &indexer_runtime.handle,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+        let node = Node::from_slate(
+            slate,
+            std::env::temp_dir().join(format!(
+                "triplox-dbsp-incremental-{}",
+                crate::util::random_string(10)
+            )),
+            DEFAULT_LOCAL_CDC_POLL_INTERVAL,
+            indexer_runtime,
+            IncrementalConfig::default(),
+            WritePipelineConfig::default(),
+        )
+        .await
+        .unwrap();
+
+        let schema_tx = node.submit_tx(test_schema_tx()).await.unwrap();
+        // Wait until the indexer writes the schema tx to the memtable, then flush it.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while latest_tx_key_from_sdb(node.slate.db.as_ref())
+                .await
+                .unwrap()
+                .tx_id
+                < schema_tx.tx_id
+            {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
+        flush_wal(&node).await;
+        assert_eq!(node.db_as_of(schema_tx).await.unwrap().tx_key(), schema_tx);
+
+        // Submit a data tx without flushing the WAL.
+        let unflushed_tx = node
+            .submit_tx(vec![TxOp::Add {
+                entity: "alice".into(),
+                attribute: kw!(:name),
+                value: "alice".into(),
+            }])
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while latest_tx_key_from_sdb(node.slate.db.as_ref())
+                .await
+                .unwrap()
+                .tx_id
+                < unflushed_tx.tx_id
+            {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        // Unflushed tx must stay hidden from db(), db_as_of(), and both temporal and atemporal queries.
+        let db = node.db().await.unwrap();
+        assert_eq!(db.tx_key(), schema_tx);
+        let temporal_query = "
+            {:find [?name]
+             :where [[?e :name ?name]]}
+        ";
+        let atemporal_query = "
+            {:find [?e]
+             :where [[?e :name _]]}
+        ";
+        assert!(db.query(temporal_query).await.unwrap().is_empty());
+        assert!(db.query(atemporal_query).await.unwrap().is_empty());
+
+        let timeout_err = node
+            .db_as_of_with_timeout(unflushed_tx, Duration::from_millis(50))
+            .await
+            .err()
+            .expect("db_as_of must wait until WAL flush");
+        assert!(timeout_err
+            .downcast_ref::<TriploxError>()
+            .is_some_and(|e| matches!(e, TriploxError::TxIndexingTimeout { .. })));
+
+        // Flush the WAL and confirm db() and db_as_of() now serve the flushed tx.
+        flush_wal(&node).await;
+        let flushed_db = node.db_as_of(unflushed_tx).await.unwrap();
+        assert_eq!(flushed_db.tx_key(), unflushed_tx);
+        assert_eq!(node.db().await.unwrap().tx_key(), unflushed_tx);
+        assert_eq!(
+            flushed_db.query(temporal_query).await.unwrap(),
+            vec![vec![DataType::String("alice".to_string())]]
+        );
+        assert_eq!(flushed_db.query(atemporal_query).await.unwrap().len(), 1);
+
+        node.close().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_fenced_writer_does_not_serve_unflushed_transactions() {
         let dir = tempfile::tempdir().unwrap();
         let root_path = dir.path().to_path_buf();
 
         let node1 = Node::local_node(&root_path).await.unwrap();
-        let second = Node::local_node(&root_path).await;
+        define_test_schema(&node1).await;
+        let alice_tx = match node1
+            .execute_tx(vec![TxOp::Add {
+                entity: "alice".into(),
+                attribute: kw!(:name),
+                value: "alice".into(),
+            }])
+            .await
+            .unwrap()
+        {
+            TransactionResult::TxCommitted(k) => k,
+            TransactionResult::TxAborted(_, err) => panic!("alice tx aborted: {err}"),
+        };
+
+        // Opening a second writer fences node1 in SlateDB.
+        let node2 = Node::local_node(&root_path).await.unwrap();
+
+        let fenced_exec = node1
+            .execute_tx(vec![TxOp::Add {
+                entity: "bob".into(),
+                attribute: kw!(:name),
+                value: "bob".into(),
+            }])
+            .await;
         assert!(
-            second.is_err(),
-            "second writer must be rejected while lease is active"
+            fenced_exec.is_err(),
+            "fenced writer must fail execute_tx instead of reporting commit"
         );
 
-        node1.close().await.unwrap();
+        let fenced_submit = node1
+            .submit_tx(vec![TxOp::Add {
+                entity: "charlie".into(),
+                attribute: kw!(:name),
+                value: "charlie".into(),
+            }])
+            .await
+            .unwrap();
+        let db_as_of_err =
+            tokio::time::timeout(Duration::from_secs(2), node1.db_as_of(fenced_submit))
+                .await
+                .expect("db_as_of on fenced writer must fail promptly");
+        assert!(
+            db_as_of_err.is_err(),
+            "db_as_of on fenced writer must return an error"
+        );
 
-        let node2 = Node::local_node(&root_path).await.unwrap();
+        // node1 must stay at the last flushed tx and reject queries once SlateDB closes it as fenced.
+        let query = "
+            {:find [?name]
+             :where [[?e :name ?name]]}
+        ";
+        let db1 = node1.db().await.unwrap();
+        assert_eq!(db1.tx_key(), alice_tx);
+        assert!(
+            db1.query(query).await.is_err(),
+            "fenced SlateDB handle must reject queries after detecting newer writer"
+        );
+
+        // node2 reads durable state and commits new transactions cleanly.
+        let db2 = node2.db().await.unwrap();
+        assert_eq!(
+            db2.query(query).await.unwrap(),
+            vec![vec![DataType::String("alice".to_string())]]
+        );
+        let carol = node2
+            .execute_tx(vec![TxOp::Add {
+                entity: "carol".into(),
+                attribute: kw!(:name),
+                value: "carol".into(),
+            }])
+            .await
+            .unwrap();
+        assert!(matches!(carol, TransactionResult::TxCommitted(_)));
+
+        let _ = node1.close().await;
         node2.close().await.unwrap();
     }
 
