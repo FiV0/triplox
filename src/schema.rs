@@ -10,7 +10,7 @@ use crate::codec;
 use crate::indexer::eav_key_to_parts;
 use crate::ops::{DataType, Datom, DatomOp, Entid, EntityRef, TxOp};
 use crate::partition::{partition_entity_prefix, DB_PARTITION};
-use crate::slate::DEFAULT_SCAN_OPTIONS;
+use crate::slate::MEMORY_SCAN_OPTIONS;
 use crate::util::concat_bytes;
 
 // --- Reserved entity IDs ---
@@ -842,7 +842,7 @@ where
 {
     let prefix = concat_bytes(&[&[codec::EAV], &partition_entity_prefix(DB_PARTITION)]);
     let mut iter = sdb
-        .scan_prefix_with_options(&prefix, .., &DEFAULT_SCAN_OPTIONS)
+        .scan_prefix_with_options(&prefix, .., &MEMORY_SCAN_OPTIONS)
         .await?;
 
     let mut schema = Schema::default();

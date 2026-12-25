@@ -4,7 +4,7 @@ pub mod cdc;
 
 use slatedb::config::{
     CompactorOptions, DurabilityLevel, GarbageCollectorDirectoryOptions, GarbageCollectorOptions,
-    ObjectStoreCacheOptions, ReadOptions, ScanOptions, Settings, WriteOptions,
+    ObjectStoreCacheOptions, ScanOptions, Settings, WriteOptions,
 };
 use slatedb::db_cache::foyer::{FoyerCache, FoyerCacheOptions};
 use slatedb::db_cache::{DbCache, SplitCache};
@@ -253,15 +253,9 @@ pub async fn remote_slate(
 
 pub const DEFAULT_WRITE_OPTIONS: WriteOptions = WriteOptions { seqnum: 0 };
 
-pub const MEMORY_READ_OPTIONS: ReadOptions = ReadOptions {
-    durability_filter: DurabilityLevel::Memory,
-    dirty: false,
-    cache_blocks: true,
-    filter_context: None,
-    tracing_options: None,
-};
-
-pub const DEFAULT_SCAN_OPTIONS: ScanOptions = ScanOptions {
+// Also reads writes that are in the memtable but not yet durable. The indexer needs this, because it
+// processes the next transaction before the previous one has been flushed.
+pub const MEMORY_SCAN_OPTIONS: ScanOptions = ScanOptions {
     durability_filter: DurabilityLevel::Memory,
     dirty: false,
     read_ahead_bytes: 1,
@@ -275,5 +269,5 @@ pub const DEFAULT_SCAN_OPTIONS: ScanOptions = ScanOptions {
 // Reads only data flushed to durable storage, so client queries never see unflushed memtable writes.
 pub const DURABLE_SCAN_OPTIONS: ScanOptions = ScanOptions {
     durability_filter: DurabilityLevel::Remote,
-    ..DEFAULT_SCAN_OPTIONS
+    ..MEMORY_SCAN_OPTIONS
 };

@@ -18,7 +18,7 @@ use crate::ops::DataType;
 use crate::ops::{Datom, DatomOp, Entid, TxOp};
 use crate::partition::{extract_counter, partition_entity_prefix, tx_eid_from_tx_id, TX_PARTITION};
 use crate::schema::{Schema, DB_TX_ABORTED, DB_TX_COMMITTED};
-use crate::slate::{DEFAULT_SCAN_OPTIONS, DEFAULT_WRITE_OPTIONS};
+use crate::slate::{DEFAULT_WRITE_OPTIONS, MEMORY_SCAN_OPTIONS};
 use crate::tempids;
 use crate::transaction::TxKey;
 use crate::tx;
@@ -134,7 +134,7 @@ where
 {
     let eav_tx_prefix = concat_bytes(&[&[codec::EAV], &partition_entity_prefix(TX_PARTITION)]);
     let mut iter = sdb
-        .scan_prefix_with_options(&eav_tx_prefix, .., &DEFAULT_SCAN_OPTIONS)
+        .scan_prefix_with_options(&eav_tx_prefix, .., &MEMORY_SCAN_OPTIONS)
         .await?;
     let mut first_eid: Option<i64> = None;
     let mut system_time: Option<crate::clock::Instant> = None;

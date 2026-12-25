@@ -12,7 +12,6 @@ use crate::metadata::PartitionMap;
 use crate::ops::{DataType, Datom, DatomOp, Entid, EntityRef, TxOp};
 use crate::partition::{extract_partition, DB_PARTITION, TX_PARTITION};
 use crate::schema::{Schema, Unique, ValueType};
-use crate::slate::DEFAULT_SCAN_OPTIONS;
 use crate::util::{concat_bytes, next_prefix};
 
 // ---------------------------------------------------------------------------
