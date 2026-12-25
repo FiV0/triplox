@@ -25,7 +25,8 @@ pub const DEFAULT_BLOCK_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const DEFAULT_META_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 pub const DEFAULT_RANGE_STATS_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 const DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(1);
-const DEFAULT_LOCAL_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(5);
+// Each flush fsyncs a new WAL file and its parent directory, so batch a bit longer than in-memory.
+const DEFAULT_LOCAL_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(10);
 const OBJECT_STORE_IO_THREADS: usize = 2;
 
 // Drives all S3 HTTP I/O, so a pooled connection doesn't depend on the runtime that opened it.
