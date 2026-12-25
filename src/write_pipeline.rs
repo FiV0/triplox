@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Error};
+use anyhow::{bail, Context, Error};
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -49,12 +49,24 @@ impl TxKeyAllocator {
         }
     }
 
-    fn allocate_tx_key(&mut self) -> TxKey {
+    /// Assign the next `TxKey`. Errors without consuming a tx_id if the clock is behind
+    /// the previous transaction, so `:db/txInstant` never decreases.
+    fn allocate_tx_key(&mut self) -> Result<TxKey, Error> {
+        let system_time = self.clock.now();
+        // We don't expect the clock to go backwards in normal operation, so surface it as
+        // an error rather than silently reusing the previous system time.
+        // TODO: revisit. A transaction committed with a clock far in the future blocks all
+        // writes, even across restarts, until the clock catches up.
+        if system_time < self.last_system_time {
+            bail!(
+                "System clock went backwards: {system_time} is before the previous transaction's system time {}",
+                self.last_system_time
+            );
+        }
         let tx_id = self.next_tx_id;
         self.next_tx_id += 1;
-        let system_time = self.clock.now().max(self.last_system_time);
         self.last_system_time = system_time;
-        TxKey { tx_id, system_time }
+        Ok(TxKey { tx_id, system_time })
     }
 }
 
@@ -242,7 +254,7 @@ impl WritePipeline {
             .await
             .map_err(|_| anyhow::anyhow!("Write pipeline stopped accepting transactions"))?;
         let mut alloc = self.allocator.lock().unwrap();
-        let tx_key = alloc.allocate_tx_key();
+        let tx_key = alloc.allocate_tx_key()?;
         permit.send(WriteRequest { tx_key, ops, reply });
         drop(alloc);
         Ok(tx_key)
@@ -280,11 +292,44 @@ impl WritePipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clock::SystemClock;
+    use crate::clock::{st_from_unix_epoch, MockClock, SystemClock};
     use crate::indexer_runtime::IndexerRuntime;
     use crate::schema::test_schema_tx;
     use crate::slate::in_memory_slate_with_write_runtime;
     use edn::kw;
+
+    #[test]
+    fn test_allocate_tx_key_rejects_decreasing_system_time() {
+        let latest_tx_key = TxKey {
+            tx_id: 7,
+            system_time: st_from_unix_epoch(100),
+        };
+        let clock = MockClock::new(vec![
+            st_from_unix_epoch(99),
+            st_from_unix_epoch(100),
+            st_from_unix_epoch(200),
+            st_from_unix_epoch(150),
+            st_from_unix_epoch(201),
+        ]);
+        let mut allocator = TxKeyAllocator::new(latest_tx_key, Box::new(clock));
+
+        // Behind the persisted latest transaction, as after a restart.
+        let err = allocator.allocate_tx_key().unwrap_err();
+        assert!(err.to_string().contains("System clock went backwards"));
+
+        // An equal system time is allowed, and the failure did not consume a tx_id.
+        let equal = allocator.allocate_tx_key().unwrap();
+        assert_eq!(equal.tx_id, 8);
+        assert_eq!(equal.system_time, st_from_unix_epoch(100));
+
+        assert_eq!(allocator.allocate_tx_key().unwrap().tx_id, 9);
+        assert!(allocator.allocate_tx_key().is_err());
+
+        // Allocation recovers once the clock has caught up.
+        let recovered = allocator.allocate_tx_key().unwrap();
+        assert_eq!(recovered.tx_id, 10);
+        assert_eq!(recovered.system_time, st_from_unix_epoch(201));
+    }
 
     #[tokio::test]
     async fn test_serial_pipeline_commit_abort_and_submit() {
