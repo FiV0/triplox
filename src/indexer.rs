@@ -1,4 +1,4 @@
-use anyhow::{bail, Context, Error, Result};
+use anyhow::{bail, Error, Result};
 use bytes::Bytes;
 use slatedb::Db;
 use slatedb::DbReadOps;
@@ -230,24 +230,48 @@ impl Indexer {
         self.latest_indexed_tx
     }
 
-    /// Transact a set of operations directly into SlateDB, automatically retracting
-    /// old values for cardinality:one attributes when a new value is asserted.
+    /// Transact a set of operations, automatically retracting old values for
+    /// cardinality:one attributes when a new value is asserted.
     ///
-    /// On error, nothing is written.
+    /// Pipeline reads go directly against the DB (the indexer is the only
+    /// writer, so they see the latest committed state). Pipeline writes are
+    /// buffered in a `WriteBatch` and committed atomically at the end.
+    ///
+    /// Returns once the write is in the memtable. Use the returned handle to await
+    /// durability. An error means that neither a commit nor an abort was recorded.
+    pub(crate) async fn transact_tx(
+        &mut self,
+        tx_key: TxKey,
+        tx_ops: Vec<TxOp>,
+    ) -> Result<(WriteHandle, TransactionResult), Error> {
+        match self.transact_tx_inner(tx_key, tx_ops).await {
+            Ok(handle) => Ok((handle, TransactionResult::TxCommitted(tx_key))),
+            Err(e) => match self.write_aborted_tx(tx_key, format!("{:#}", e)).await {
+                // semantic error
+                Ok(handle) => Ok((handle, TransactionResult::TxAborted(tx_key, e.into()))),
+                // technical error
+                Err(abort_err) => Err(abort_err.context(format!(
+                    "Failed to write aborted tx entity for {}; original transaction error: {:#}",
+                    tx_key.tx_id, e
+                ))),
+            },
+        }
+    }
+
     async fn transact_tx_inner(
         &mut self,
         tx_key: TxKey,
         tx_ops: Vec<TxOp>,
     ) -> Result<WriteHandle, Error> {
-        // 1. Clone PartitionMap and derive the tx entity ID from the assigned tx_id.
+        // 1. Clone PartitionMap + derive the tx entity id from the assigned tx_id
         let mut pending_pm = self.metadata.partition_map.clone();
         let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
         pending_pm.set_tx_counter(tx_key.tx_id)?;
 
-        // 2. Expand TxOps, resolve lookup refs, and lower RetractEntity to retractions.
+        // 2. Expand TxOps, resolve lookup refs, and lower RetractEntity to retractions
         let with_tempids = tx::expand_tx_ops(&tx_ops, &self.metadata.schema, &self.slatedb).await?;
 
-        // 3. Validate explicit entity IDs before tempids become concrete IDs.
+        // 3. Validate explicit entity IDs before tempids become concrete IDs
         tx::validate_allocated_entity_ids(
             &with_tempids,
             &self.metadata.schema,
@@ -264,23 +288,27 @@ impl Indexer {
         .await?;
         datoms.extend(build_tx_entity_datoms(tx_eid, tx_key, true, None));
 
-        // 5. Validate user datoms (intra-tx conflicts judge user intent, pre-finalize).
+        // 5. Validate user datoms (intra-tx conflicts judge user intent, pre-finalize)
         let validation = self.metadata.schema.validate_datoms(&datoms)?;
 
-        // 6. Finalize datoms (card-one rewrite) against current storage state.
+        // 6. Finalize datoms (card-one rewrite) against current storage state
+        // This step can't invalidate the datom set because it can only ever do two things:
+        // - Drop an assert whose value is already stored. No conflict possible.
+        // - Add a retract for a stored value. By construction it's valid, and validation ensured
+        //   that there is at most one assert per (entity, card-one attribute) pair.
         let datoms = self.finalize_datoms_for_commit(datoms).await?;
 
-        // 7. Unique validation (needs the auto-generated card-one retracts).
+        // 7. Unique validation (needs the auto-generated card-one retracts)
         self.validate_unique_constraints(&datoms).await?;
 
-        // 8. Prepare schema update before writing to avoid leaking rejected datoms.
+        // 8. Prepare schema update before writing to avoid leaking rejected datoms
         let schema_update = if validation.schema_changes_detected {
             Some(self.metadata.schema.prepare_schema_update(&datoms)?)
         } else {
             None
         };
 
-        // 9. Write indices and commit into SlateDB memtable.
+        // 9. Write indices + commit
         let mut batch = WriteBatch::new();
         write_index_entries(&mut batch, &datoms, &self.metadata.schema, tx_eid)?;
         let handle = self
@@ -288,61 +316,16 @@ impl Indexer {
             .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
             .await?;
 
-        // 10. Apply metadata updates on success only.
+        // 10. Apply on success only
         self.metadata.partition_map = pending_pm;
         if let Some(schema_update) = schema_update.filter(|update| !update.is_empty()) {
             self.metadata.schema.apply_schema_update(schema_update);
             self.metadata.advance_generation();
         }
+
         self.latest_indexed_tx = tx_key;
 
         Ok(handle)
-    }
-
-    /// Write the transaction entity of an aborted transaction, without its user data.
-    async fn write_aborted_tx(
-        &mut self,
-        tx_key: TxKey,
-        error: String,
-    ) -> Result<WriteHandle, Error> {
-        let mut pending_pm = self.metadata.partition_map.clone();
-        let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
-        pending_pm.set_tx_counter(tx_key.tx_id)?;
-        let datoms = build_tx_entity_datoms(tx_eid, tx_key, false, Some(error));
-        let mut batch = WriteBatch::new();
-        write_index_entries(&mut batch, &datoms, &self.metadata.schema, tx_eid)?;
-        let handle = self
-            .slatedb
-            .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
-            .await?;
-        // An abort does not change the schema, so the metadata generation stays the same.
-        self.metadata.partition_map = pending_pm;
-        self.latest_indexed_tx = tx_key;
-
-        Ok(handle)
-    }
-
-    /// Transact a set of operations and record a rejected transaction as aborted.
-    ///
-    /// Returns once the write is in the memtable. Use the returned handle to await
-    /// durability. An error means that neither a commit nor an abort was recorded.
-    pub(crate) async fn transact_tx(
-        &mut self,
-        tx_key: TxKey,
-        tx_ops: Vec<TxOp>,
-    ) -> Result<(WriteHandle, TransactionResult), Error> {
-        match self.transact_tx_inner(tx_key, tx_ops).await {
-            Ok(handle) => Ok((handle, TransactionResult::TxCommitted(tx_key))),
-            // A storage failure is fatal, so it is not recorded as an abort.
-            Err(err) if err.downcast_ref::<slatedb::Error>().is_some() => Err(err),
-            Err(err) => {
-                let handle = self
-                    .write_aborted_tx(tx_key, format!("{err:#}"))
-                    .await
-                    .with_context(|| format!("Failed to write aborted tx entity for: {err:#}"))?;
-                Ok((handle, TransactionResult::TxAborted(tx_key, err.into())))
-            }
-        }
     }
 
     async fn finalize_datoms_for_commit(&self, datoms: Vec<Datom>) -> Result<Vec<Datom>, Error> {
@@ -496,6 +479,28 @@ impl Indexer {
         }
 
         Ok(())
+    }
+
+    /// Write an aborted transaction entity (no user data) when transact_tx fails.
+    async fn write_aborted_tx(
+        &mut self,
+        tx_key: TxKey,
+        error: String,
+    ) -> Result<WriteHandle, Error> {
+        let mut pending_pm = self.metadata.partition_map.clone();
+        let tx_eid = tx_eid_from_tx_id(tx_key.tx_id);
+        pending_pm.set_tx_counter(tx_key.tx_id)?;
+        let datoms = build_tx_entity_datoms(tx_eid, tx_key, false, Some(error));
+        let mut batch = WriteBatch::new();
+        write_index_entries(&mut batch, &datoms, &self.metadata.schema, tx_eid)?;
+        let handle = self
+            .slatedb
+            .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
+            .await?;
+        // No need to advance generation for aborted transactions
+        self.metadata.partition_map = pending_pm;
+        self.latest_indexed_tx = tx_key;
+        Ok(handle)
     }
 }
 
@@ -823,13 +828,6 @@ mod tests {
         Ok(())
     }
 
-    fn test_tx_key(tx_id: i64) -> TxKey {
-        TxKey {
-            tx_id,
-            system_time: st_from_unix_epoch(tx_id as u64 * 100),
-        }
-    }
-
     #[tokio::test]
     async fn test_transact_failure_writes_only_aborted_tx_entity() -> Result<(), Error> {
         let components = in_memory_slate().await;
@@ -863,7 +861,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_transact_storage_failure_is_not_an_abort() -> Result<(), Error> {
+    async fn test_transact_fails_when_abort_cannot_be_written() -> Result<(), Error> {
         let components = in_memory_slate().await;
         let mut indexer = bootstrapped_indexer(&components).await;
         let before_latest = indexer.latest_tx_key();
@@ -878,10 +876,19 @@ mod tests {
             .unwrap_err();
 
         assert!(err.downcast_ref::<slatedb::Error>().is_some());
-        assert!(!format!("{err:#}").contains("aborted tx entity"));
+        assert!(err
+            .to_string()
+            .contains("Failed to write aborted tx entity for 2"));
         assert_eq!(indexer.latest_tx_key(), before_latest);
 
         Ok(())
+    }
+
+    fn test_tx_key(tx_id: i64) -> TxKey {
+        TxKey {
+            tx_id,
+            system_time: st_from_unix_epoch(tx_id as u64 * 100),
+        }
     }
 
     // TODO(#96): replace explicit entity IDs with query-based verification
