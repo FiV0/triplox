@@ -229,19 +229,12 @@ impl Indexer {
         self.latest_indexed_tx
     }
 
-    /// Transact a set of operations, automatically retracting old values for
-    /// cardinality:one attributes when a new value is asserted.
-    #[cfg(test)]
-    #[cfg(test)]
-    pub async fn transact_tx(&mut self, tx_key: TxKey, tx_ops: Vec<TxOp>) -> Result<TxKey, Error> {
-        let handle = self.transact_tx_with_handle(tx_key, tx_ops).await?;
-        handle.await_durable().await?;
-        Ok(tx_key)
-    }
-
-    /// Transact one set of operations directly into SlateDB and return its write handle.
-    /// Semantic errors abort without writing to SlateDB.
-    pub(crate) async fn transact_tx_with_handle(
+    /// Transact a set of operations directly into SlateDB, automatically retracting
+    /// old values for cardinality:one attributes when a new value is asserted.
+    ///
+    /// Returns once the write is in the memtable. Use the returned handle to await
+    /// durability. Semantic errors abort without writing to SlateDB.
+    pub(crate) async fn transact_tx(
         &mut self,
         tx_key: TxKey,
         tx_ops: Vec<TxOp>,
@@ -687,7 +680,8 @@ mod tests {
             attribute: kw!(:name),
             value: "alan".into(),
         }];
-        indexer.transact_tx(tx_key, tx_ops).await.unwrap();
+        let handle = indexer.transact_tx(tx_key, tx_ops).await?;
+        handle.await_durable().await?;
 
         // Verify an EAV entry in USER_PARTITION exists (errors if none found)
         find_first_user_entity(&slate).await?;
@@ -1168,6 +1162,9 @@ mod tests {
                     },
                 ],
             )
+            .await?
+            // Queries only read durable data.
+            .await_durable()
             .await?;
 
         let query: ParsedQuery = r#"[:find ?e ?name :where [?e :name ?name]]"#.parse()?;

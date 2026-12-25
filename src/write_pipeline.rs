@@ -200,7 +200,7 @@ async fn run_serial_writer(
         };
 
         let tx_key = req.tx_key;
-        let item = match indexer.transact_tx_with_handle(tx_key, req.ops).await {
+        let item = match indexer.transact_tx(tx_key, req.ops).await {
             Ok(handle) => PendingPublication::Committed {
                 basis: PublishedBasis {
                     latest_tx_key: tx_key,
