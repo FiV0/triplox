@@ -14,7 +14,7 @@ use crate::ops::TxOp;
 use crate::schema::Schema;
 use crate::transaction::TxKey;
 
-const DEFAULT_CHANNEL_CAPACITY: usize = 64;
+const DEFAULT_CHANNEL_CAPACITY: usize = 256;
 
 /// Configuration for the direct-to-SlateDB serial write pipeline.
 #[derive(Clone, Debug)]
