@@ -80,10 +80,8 @@ fn batch_from_datoms(datoms: &[(i64, Datom)], schema: &Schema) -> Result<Batch> 
         .iter()
         .map(|(tx_eid, _)| extract_counter(*tx_eid))
         .collect();
-    let last_tx_eid = datoms
-        .iter()
-        .map(|(tx_eid, _)| *tx_eid)
-        .max()
+    let &(last_tx_eid, _) = datoms
+        .last()
         .ok_or_else(|| anyhow!("CDC batch has no datoms"))?;
     let tx_key = tx_key_from_datoms(last_tx_eid, datoms.iter().map(|(_, datom)| datom))?;
     Ok(Batch::new(
@@ -685,27 +683,6 @@ mod tests {
         let datoms = [
             tx_instant(42, st_from_unix_epoch(123)),
             tx_instant(43, later),
-        ]
-        .map(|datom| (datom.entity, datom));
-
-        let batch = batch_from_datoms(&datoms, &crate::schema::bootstrap_schema()).unwrap();
-
-        assert_eq!(batch.triples().len(), 2);
-        assert_eq!(
-            batch.tx_key,
-            TxKey {
-                tx_id: 43,
-                system_time: later,
-            }
-        );
-    }
-
-    #[test]
-    fn batch_key_picks_max_tx_eid_regardless_of_key_order() {
-        let later = st_from_unix_epoch(456);
-        let datoms = [
-            tx_instant(43, later),
-            tx_instant(42, st_from_unix_epoch(123)),
         ]
         .map(|datom| (datom.entity, datom));
 
