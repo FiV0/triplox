@@ -26,15 +26,13 @@ pub(crate) struct PublishedBasis {
     pub durable_error: Option<String>,
 }
 
-enum TxDelivery {
-    Async,
-    Durable(oneshot::Sender<Result<TransactionResult, Error>>),
-}
+type TxReply = oneshot::Sender<Result<TransactionResult, Error>>;
 
 struct WriteRequest {
     tx_key: TxKey,
     ops: Vec<TxOp>,
-    delivery: TxDelivery,
+    /// Set by `execute_tx`, which waits for the durable outcome.
+    reply: Option<TxReply>,
 }
 
 struct TxKeyAllocator {
@@ -67,17 +65,17 @@ enum PendingPublication {
         basis: PublishedBasis,
         handle: slatedb::WriteHandle,
         outcome: TransactionResult,
-        delivery: TxDelivery,
+        reply: Option<TxReply>,
     },
     StorageError {
         tx_key: TxKey,
         error: String,
-        delivery: TxDelivery,
+        reply: Option<TxReply>,
     },
 }
 
-fn send_reply(delivery: TxDelivery, outcome: Result<TransactionResult, Error>) {
-    if let TxDelivery::Durable(reply) = delivery {
+fn send_reply(reply: Option<TxReply>, outcome: Result<TransactionResult, Error>) {
+    if let Some(reply) = reply {
         let _ = reply.send(outcome);
     }
 }
@@ -94,12 +92,12 @@ async fn run_durable_publisher(
                 basis,
                 handle,
                 outcome,
-                delivery,
+                reply,
             } => {
                 let tx_key = basis.latest_tx_key;
                 if let Some(reason) = &fatal_error {
                     send_reply(
-                        delivery,
+                        reply,
                         Err(anyhow::anyhow!(
                             "SlateDB durability failed before tx {}: {reason}",
                             tx_key.tx_id
@@ -110,7 +108,7 @@ async fn run_durable_publisher(
                 match handle.await_durable().await {
                     Ok(()) => {
                         let _ = published_tx.send(basis);
-                        send_reply(delivery, Ok(outcome));
+                        send_reply(reply, Ok(outcome));
                     }
                     Err(err) => {
                         let msg = format!(
@@ -121,14 +119,14 @@ async fn run_durable_publisher(
                         published_tx.send_modify(|published| {
                             published.durable_error = Some(msg.clone());
                         });
-                        send_reply(delivery, Err(anyhow::anyhow!(msg)));
+                        send_reply(reply, Err(anyhow::anyhow!(msg)));
                     }
                 }
             }
             PendingPublication::StorageError {
                 tx_key,
                 error,
-                delivery,
+                reply,
             } => {
                 let msg = format!("SlateDB write failed for tx {}: {error}", tx_key.tx_id);
                 if fatal_error.is_none() {
@@ -137,7 +135,7 @@ async fn run_durable_publisher(
                         published.durable_error = Some(msg.clone());
                     });
                 }
-                send_reply(delivery, Err(anyhow::anyhow!(msg)));
+                send_reply(reply, Err(anyhow::anyhow!(msg)));
             }
         }
     }
@@ -181,12 +179,12 @@ async fn run_serial_writer(
                 },
                 handle,
                 outcome,
-                delivery: req.delivery,
+                reply: req.reply,
             },
             Err(err) => PendingPublication::StorageError {
                 tx_key,
                 error: format!("{err:#}"),
-                delivery: req.delivery,
+                reply: req.reply,
             },
         };
         if pending_tx.send(item).is_err() {
@@ -241,7 +239,7 @@ impl WritePipeline {
         self.published_rx.clone()
     }
 
-    async fn enqueue(&self, ops: Vec<TxOp>, delivery: TxDelivery) -> Result<TxKey, Error> {
+    async fn enqueue(&self, ops: Vec<TxOp>, reply: Option<TxReply>) -> Result<TxKey, Error> {
         let sender = self
             .sender
             .as_ref()
@@ -252,24 +250,20 @@ impl WritePipeline {
             .map_err(|_| anyhow::anyhow!("Write pipeline stopped accepting transactions"))?;
         let mut alloc = self.allocator.lock().unwrap();
         let tx_key = alloc.allocate_tx_key();
-        permit.send(WriteRequest {
-            tx_key,
-            ops,
-            delivery,
-        });
+        permit.send(WriteRequest { tx_key, ops, reply });
         drop(alloc);
         Ok(tx_key)
     }
 
     /// Admit a transaction in strict FIFO order and return its assigned TxKey right away.
     pub(crate) async fn submit_tx(&self, ops: Vec<TxOp>) -> Result<TxKey, Error> {
-        self.enqueue(ops, TxDelivery::Async).await
+        self.enqueue(ops, None).await
     }
 
     /// Admit a transaction and wait until SlateDB flushes it durably to storage.
     pub(crate) async fn execute_tx(&self, ops: Vec<TxOp>) -> Result<TransactionResult, Error> {
         let (reply_tx, reply_rx) = oneshot::channel();
-        self.enqueue(ops, TxDelivery::Durable(reply_tx)).await?;
+        self.enqueue(ops, Some(reply_tx)).await?;
         reply_rx
             .await
             .map_err(|_| anyhow::anyhow!("Write pipeline shut down before transaction completed"))?
