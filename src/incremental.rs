@@ -398,6 +398,7 @@ impl IncrementalQueryServiceInner {
                 command = commands.recv() => match command {
                     Some(IncrementalCommand::Register { plan, response }) => {
                         // No batch is routed between this read and the registry insert, so no lock with CDC is needed.
+                        // CDC routes a batch only once it is published, so this basis covers every earlier batch.
                         let basis = self.published.borrow().latest_tx_key;
                         self.start_registration(*plan, basis, response).await;
                     }

@@ -8,7 +8,7 @@ use edn::kw;
 use futures::{stream, StreamExt, TryStreamExt};
 use log::info;
 use slatedb::object_store::ObjectStore;
-use slatedb::WalReader;
+use slatedb::{RowEntry, WalReader};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -17,7 +17,7 @@ use crate::codec::{self, Encode};
 use crate::inc_query::{IncrementalQueryPlan, PatternPlan, PatternSlot};
 use crate::incremental::worker::Batch;
 use crate::incremental::{CdcBatch, EncodedTriple};
-use crate::indexer::{aev_key_to_parts, ave_key_to_parts};
+use crate::indexer::{aev_key_to_parts, ave_key_to_parts, eav_key_to_parts};
 use crate::ops::{DataType, Datom, DatomOp};
 use crate::partition::extract_counter;
 use crate::schema::Schema;
@@ -91,6 +91,19 @@ fn batch_from_datoms(datoms: &[(i64, Datom)], schema: &Schema) -> Result<Batch> 
     ))
 }
 
+/// The id of the newest transaction in a WAL file. `None` if the file has no index entries.
+fn last_tx_id(entries: &[RowEntry]) -> Result<Option<i64>> {
+    entries
+        .iter()
+        .rev()
+        .find(|entry| entry.key.first() == Some(&codec::EAV))
+        .map(|entry| {
+            let (_, _, _, tx_eid, _) = eav_key_to_parts(entry.key.clone())?;
+            Ok(extract_counter(tx_eid))
+        })
+        .transpose()
+}
+
 pub(super) fn spawn_cdc_loop(
     object_path: String,
     object_store: Arc<dyn ObjectStore>,
@@ -112,7 +125,7 @@ pub(super) fn spawn_cdc_loop(
 async fn run_cdc_loop(
     object_path: String,
     object_store: Arc<dyn ObjectStore>,
-    published: watch::Receiver<PublishedBasis>,
+    mut published: watch::Receiver<PublishedBasis>,
     batches: mpsc::UnboundedSender<CdcBatch>,
     cancel: CancellationToken,
     poll_interval: Duration,
@@ -126,7 +139,19 @@ async fn run_cdc_loop(
     );
 
     while let Some(batch) = stream.next_batch().await? {
-        let schema = Arc::clone(&published.borrow().schema);
+        let Some(last_tx_id) = last_tx_id(&batch.entries)? else {
+            continue;
+        };
+        // A WAL file is readable before its transactions are published. Until then the schema can
+        // lack attributes the file uses, and a query registered at the older basis would miss it.
+        let schema = tokio::select! {
+            _ = cancel.cancelled() => break,
+            basis = published.wait_for(|basis| basis.latest_tx_key.tx_id >= last_tx_id) => match basis {
+                Ok(basis) => Arc::clone(&basis.schema),
+                Err(_) if cancel.is_cancelled() => break,
+                Err(_) => bail!("Write pipeline stopped before publishing tx {last_tx_id}"),
+            },
+        };
         let datoms = datoms_from_cdc_batch(&batch.entries, &schema)?;
         if datoms.is_empty() {
             continue;
@@ -376,6 +401,7 @@ mod tests {
     use crate::clock::{st_from_unix_epoch, Instant};
     use crate::inc_query::test_support::{query_plan, test_schema, AGE_ATTR_ID, NAME_ATTR_ID};
     use crate::partition::tx_eid_from_tx_id;
+    use crate::schema::{Attribute, SchemaUpdate, ValueType};
 
     fn scan_datom(entity: i64, attribute: edn::Keyword, value: DataType, op: DatomOp) -> Datom {
         Datom {
@@ -593,18 +619,24 @@ mod tests {
         assert!(result.is_ok());
     }
 
-    #[tokio::test]
-    async fn cdc_loop_cancel_ends_wait_for_routing_ack() {
-        let slate = crate::slate::in_memory_slate().await;
-        let schema = crate::schema::bootstrap_schema();
+    fn tx_instant(tx_id: i64, instant: Instant) -> Datom {
+        Datom {
+            entity: tx_eid_from_tx_id(tx_id),
+            attribute: kw!(:db/txInstant),
+            value: DataType::Instant(instant),
+            op: DatomOp::Assert,
+        }
+    }
+
+    // Writes `datoms` as transaction 1 in a flushed WAL file.
+    async fn flush_first_tx(
+        slate: &crate::slate::SlateComponents,
+        datoms: &[Datom],
+        schema: &Schema,
+    ) {
         let mut batch = slatedb::WriteBatch::new();
-        crate::indexer::write_index_entries(
-            &mut batch,
-            &[tx_instant(1, st_from_unix_epoch(123))],
-            &schema,
-            tx_eid_from_tx_id(1),
-        )
-        .unwrap();
+        crate::indexer::write_index_entries(&mut batch, datoms, schema, tx_eid_from_tx_id(1))
+            .unwrap();
         slate.db.write(batch).await.unwrap();
         slate
             .db
@@ -613,7 +645,114 @@ mod tests {
             })
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn cdc_loop_waits_until_batch_is_published() {
+        const NEW_ATTR_ID: i64 = 1000;
+        let slate = crate::slate::in_memory_slate().await;
+        let old_schema = crate::schema::bootstrap_schema();
+        let mut new_schema = old_schema.clone();
+        new_schema.apply_schema_update(SchemaUpdate {
+            idents: vec![(NEW_ATTR_ID, kw!(:name))],
+            attributes: vec![(
+                NEW_ATTR_ID,
+                Attribute {
+                    value_type: ValueType::String,
+                    multival: false,
+                    unique: None,
+                },
+            )],
+        });
+        let instant = st_from_unix_epoch(123);
+        let datoms = [
+            scan_datom(42, kw!(:name), "Alice".into(), DatomOp::Assert),
+            tx_instant(1, instant),
+        ];
+        flush_first_tx(&slate, &datoms, &new_schema).await;
+
+        // The WAL file is readable, but the published basis and schema are still behind it.
+        let published = test_support::published_at(*crate::bootstrap::BOOTSTRAP_TX_KEY, old_schema);
+        let (batches, mut receiver) = mpsc::unbounded_channel();
+        let cancel = CancellationToken::new();
+        let cdc = tokio::spawn(run_cdc_loop(
+            slate.object_path,
+            slate.object_store,
+            published.subscribe(),
+            batches,
+            cancel.clone(),
+            Duration::from_micros(250),
+        ));
+        let early = tokio::time::timeout(Duration::from_millis(100), receiver.recv()).await;
+        assert!(early.is_err(), "CDC stopped or routed an unpublished batch");
+
+        let tx_key = TxKey {
+            tx_id: 1,
+            system_time: instant,
+        };
+        published.send_modify(|basis| {
+            basis.latest_tx_key = tx_key;
+            basis.schema = Arc::new(new_schema);
+        });
+        let CdcBatch { batch, routed } =
+            tokio::time::timeout(Duration::from_secs(5), receiver.recv())
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(batch.tx_key, tx_key);
+        assert!(batch
+            .triples()
+            .iter()
+            .any(|triple| triple.0.attribute == NEW_ATTR_ID));
+
+        routed.send(()).unwrap();
+        cancel.cancel();
+        tokio::time::timeout(Duration::from_secs(5), cdc)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn cdc_loop_cancel_ends_wait_for_published_basis() {
+        let slate = crate::slate::in_memory_slate().await;
+        let schema = crate::schema::bootstrap_schema();
+        flush_first_tx(&slate, &[tx_instant(1, st_from_unix_epoch(123))], &schema).await;
+        // Transaction 1 is never published, as after a storage failure.
         let published = test_support::published_at(*crate::bootstrap::BOOTSTRAP_TX_KEY, schema);
+        let (batches, mut receiver) = mpsc::unbounded_channel();
+        let cancel = CancellationToken::new();
+        let cdc = tokio::spawn(run_cdc_loop(
+            slate.object_path,
+            slate.object_store,
+            published.subscribe(),
+            batches,
+            cancel.clone(),
+            Duration::from_micros(250),
+        ));
+        let early = tokio::time::timeout(Duration::from_millis(100), receiver.recv()).await;
+        assert!(early.is_err(), "CDC stopped or routed an unpublished batch");
+
+        cancel.cancel();
+        tokio::time::timeout(Duration::from_secs(5), cdc)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn cdc_loop_cancel_ends_wait_for_routing_ack() {
+        let slate = crate::slate::in_memory_slate().await;
+        let schema = crate::schema::bootstrap_schema();
+        let instant = st_from_unix_epoch(123);
+        flush_first_tx(&slate, &[tx_instant(1, instant)], &schema).await;
+        let tx_key = TxKey {
+            tx_id: 1,
+            system_time: instant,
+        };
+        let published = test_support::published_at(tx_key, schema);
         let (batches, mut receiver) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
         let cdc = tokio::spawn(run_cdc_loop(
@@ -639,15 +778,6 @@ mod tests {
             .unwrap()
             .unwrap();
         drop(routed);
-    }
-
-    fn tx_instant(tx_id: i64, instant: Instant) -> Datom {
-        Datom {
-            entity: tx_eid_from_tx_id(tx_id),
-            attribute: kw!(:db/txInstant),
-            value: DataType::Instant(instant),
-            op: DatomOp::Assert,
-        }
     }
 
     #[test]
