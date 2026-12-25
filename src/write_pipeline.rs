@@ -81,6 +81,7 @@ enum PendingPublication {
     StorageError {
         tx_key: TxKey,
         error: String,
+        /// Only for error reporting: gives the `execute_tx` caller the real cause of the failure.
         reply: Option<TxReply>,
     },
 }
