@@ -184,24 +184,12 @@ impl Node {
         let mut rx = self.published_rx.clone();
         let ident_map = tokio::time::timeout(timeout, async {
             let state = rx
-                .wait_for(|basis| {
-                    basis.latest_tx_key.tx_id >= tx_key.tx_id || basis.durable_error.is_some()
-                })
+                .wait_for(|basis| basis.latest_tx_key.tx_id >= tx_key.tx_id)
                 .await
                 .map_err(|_| {
                     anyhow::anyhow!("Writer shut down while waiting for tx {}", tx_key.tx_id)
                 })?;
-            if state.latest_tx_key.tx_id >= tx_key.tx_id {
-                return Ok::<_, Error>(state.schema.ident_map.clone());
-            }
-            let reason = state
-                .durable_error
-                .as_deref()
-                .unwrap_or("unknown durability error");
-            Err(anyhow::anyhow!(
-                "Write failed before tx {} became durable: {reason}",
-                tx_key.tx_id
-            ))
+            Ok::<_, Error>(state.schema.ident_map.clone())
         })
         .await
         .map_err(|_| TriploxError::TxIndexingTimeout {
@@ -1378,14 +1366,15 @@ mod tests {
             }])
             .await
             .unwrap();
-        let db_as_of_err =
-            tokio::time::timeout(Duration::from_secs(2), node1.db_as_of(fenced_submit))
-                .await
-                .expect("db_as_of on fenced writer must fail promptly");
-        assert!(
-            db_as_of_err.is_err(),
-            "db_as_of on fenced writer must return an error"
-        );
+        // The fenced tx never becomes durable, so db_as_of keeps waiting for it.
+        let timeout_err = node1
+            .db_as_of_with_timeout(fenced_submit, Duration::from_millis(50))
+            .await
+            .err()
+            .expect("db_as_of on fenced writer must not serve the tx");
+        assert!(timeout_err
+            .downcast_ref::<TriploxError>()
+            .is_some_and(|e| matches!(e, TriploxError::TxIndexingTimeout { .. })));
 
         // node1 must stay at the last flushed tx and reject queries once SlateDB closes it as fenced.
         let query = "

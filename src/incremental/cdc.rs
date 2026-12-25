@@ -345,7 +345,6 @@ pub(crate) mod test_support {
             latest_tx_key: basis,
             schema: Arc::new(schema),
             partition_map: PartitionMap::new(),
-            durable_error: None,
         });
         tx
     }

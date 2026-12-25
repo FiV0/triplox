@@ -5,6 +5,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
+use tracing::error;
 
 use crate::clock::{Instant, SystemTimeSource};
 use crate::indexer::Indexer;
@@ -22,7 +23,6 @@ pub(crate) struct PublishedBasis {
     pub latest_tx_key: TxKey,
     pub schema: Arc<Schema>,
     pub partition_map: PartitionMap,
-    pub durable_error: Option<String>,
 }
 
 type TxReply = oneshot::Sender<Result<TransactionResult, Error>>;
@@ -79,6 +79,8 @@ fn send_reply(reply: Option<TxReply>, outcome: Result<TransactionResult, Error>)
     }
 }
 
+/// Publishes each write once it is durable. The first storage failure is logged and
+/// stops the basis from advancing, so `db_as_of` waits for later transactions.
 async fn run_durable_publisher(
     mut pending_rx: mpsc::UnboundedReceiver<PendingPublication>,
     published_tx: watch::Sender<PublishedBasis>,
@@ -114,10 +116,8 @@ async fn run_durable_publisher(
                             "SlateDB durability wait failed for tx {}: {err}",
                             tx_key.tx_id
                         );
+                        error!("{msg}; no further transactions will be published");
                         fatal_error = Some(msg.clone());
-                        published_tx.send_modify(|published| {
-                            published.durable_error = Some(msg.clone());
-                        });
                         send_reply(reply, Err(anyhow::anyhow!(msg)));
                     }
                 }
@@ -129,10 +129,8 @@ async fn run_durable_publisher(
             } => {
                 let msg = format!("SlateDB write failed for tx {}: {error}", tx_key.tx_id);
                 if fatal_error.is_none() {
+                    error!("{msg}; no further transactions will be published");
                     fatal_error = Some(msg.clone());
-                    published_tx.send_modify(|published| {
-                        published.durable_error = Some(msg.clone());
-                    });
                 }
                 send_reply(reply, Err(anyhow::anyhow!(msg)));
             }
@@ -173,7 +171,6 @@ async fn run_serial_writer(
                     latest_tx_key: tx_key,
                     schema: Arc::new(indexer.metadata().schema.clone()),
                     partition_map: indexer.metadata().partition_map.clone(),
-                    durable_error: None,
                 },
                 handle,
                 outcome,
@@ -212,7 +209,6 @@ impl WritePipeline {
             latest_tx_key: initial_tx,
             schema: Arc::new(indexer.metadata().schema.clone()),
             partition_map: indexer.metadata().partition_map.clone(),
-            durable_error: None,
         };
         let (published_tx, published_rx) = watch::channel(initial_basis);
         let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
