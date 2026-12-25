@@ -140,36 +140,16 @@ async fn open_slate(
     })
 }
 
-async fn build_in_memory_slate(write_runtime: Option<&Handle>) -> SlateComponents {
+pub async fn in_memory_slate() -> SlateComponents {
     let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
     let path = format!("tmp/triplox-{}", random_string(10));
-    let mut builder = Db::builder(path.clone(), object_store.clone())
-        .with_settings(Settings {
-            flush_interval: Some(DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL),
-            ..Settings::default()
-        })
-        .with_db_cache(default_db_cache(), 0);
-    if let Some(write_runtime) = write_runtime {
-        builder = builder.with_write_runtime(write_runtime.clone());
-    }
-    let db = Arc::new(builder.build().await.unwrap());
-    let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
-        db.clone(),
-        path.clone(),
-        object_store.clone(),
-        Some(default_range_stats_cache()),
-        None,
-    ));
-    SlateComponents {
-        db,
-        object_path: path,
-        object_store,
-        range_stats,
-    }
-}
-
-pub async fn in_memory_slate() -> SlateComponents {
-    build_in_memory_slate(None).await
+    let settings = Settings {
+        flush_interval: Some(DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL),
+        ..Settings::default()
+    };
+    open_slate(path, object_store, settings, None)
+        .await
+        .unwrap()
 }
 
 // SlateDB's batch-writer, which every write and `Db::close` go through, runs on `write_runtime`.
