@@ -225,6 +225,7 @@ impl WritePipeline {
         };
         let (published_tx, published_rx) = watch::channel(initial_basis);
         let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
+        // TODO: only SlateDB's `max_unflushed_bytes` limits this, which misses the schema copy in each entry.
         let (pending_tx, pending_rx) = mpsc::unbounded_channel();
         let allocator = Arc::new(Mutex::new(TxKeyAllocator::new(initial_tx, clock)));
         let worker_handle = Handle::current();
