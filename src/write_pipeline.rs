@@ -80,7 +80,7 @@ enum PendingPublication {
     },
     StorageError {
         tx_key: TxKey,
-        error: String,
+        error: Error,
         /// Only for error reporting: gives the `execute_tx` caller the real cause of the failure.
         reply: Option<TxReply>,
     },
@@ -92,13 +92,27 @@ fn send_reply(reply: Option<TxReply>, outcome: Result<TransactionResult, Error>)
     }
 }
 
+/// Like `{err:#}`, but skips causes the message already contains. `slatedb::Error`
+/// includes its source in its own message, so `{err:#}` would print it twice.
+fn render_error(err: &Error) -> String {
+    let mut msg = err.to_string();
+    for cause in err.chain().skip(1) {
+        let cause = cause.to_string();
+        if !msg.contains(&cause) {
+            msg.push_str(": ");
+            msg.push_str(&cause);
+        }
+    }
+    msg
+}
+
 /// Publishes each write once it is durable. The first storage failure is logged and
 /// stops the basis from advancing, so `db_as_of` waits for later transactions.
 async fn run_durable_publisher(
     mut pending_rx: mpsc::UnboundedReceiver<PendingPublication>,
     published_tx: watch::Sender<PublishedBasis>,
 ) {
-    let mut fatal_error: Option<String> = None;
+    let mut fatal_error: Option<Error> = None;
 
     while let Some(item) = pending_rx.recv().await {
         match item {
@@ -113,8 +127,9 @@ async fn run_durable_publisher(
                     send_reply(
                         reply,
                         Err(anyhow::anyhow!(
-                            "SlateDB durability failed before tx {}: {reason}",
-                            tx_key.tx_id
+                            "SlateDB durability failed before tx {}: {}",
+                            tx_key.tx_id,
+                            render_error(reason)
                         )),
                     );
                     continue;
@@ -125,13 +140,15 @@ async fn run_durable_publisher(
                         send_reply(reply, Ok(outcome));
                     }
                     Err(err) => {
-                        let msg = format!(
-                            "SlateDB durability wait failed for tx {}: {err}",
+                        let err = Error::new(err).context(format!(
+                            "SlateDB durability wait failed for tx {}",
                             tx_key.tx_id
-                        );
+                        ));
+                        let msg = render_error(&err);
                         error!("{msg}; no further transactions will be published");
-                        fatal_error = Some(msg.clone());
+                        // `Error` is not `Clone`, so the caller gets a rendered copy.
                         send_reply(reply, Err(anyhow::anyhow!(msg)));
+                        fatal_error = Some(err);
                     }
                 }
             }
@@ -140,10 +157,11 @@ async fn run_durable_publisher(
                 error,
                 reply,
             } => {
-                let msg = format!("SlateDB write failed for tx {}: {error}", tx_key.tx_id);
+                let err = error.context(format!("SlateDB write failed for tx {}", tx_key.tx_id));
+                let msg = render_error(&err);
                 if fatal_error.is_none() {
                     error!("{msg}; no further transactions will be published");
-                    fatal_error = Some(msg.clone());
+                    fatal_error = Some(err);
                 }
                 send_reply(reply, Err(anyhow::anyhow!(msg)));
             }
@@ -179,9 +197,9 @@ async fn run_serial_writer(
                 outcome,
                 reply: req.reply,
             },
-            Err(err) => PendingPublication::StorageError {
+            Err(error) => PendingPublication::StorageError {
                 tx_key,
-                error: format!("{err:#}"),
+                error,
                 reply: req.reply,
             },
         };
@@ -321,6 +339,23 @@ mod tests {
         let recovered = allocator.allocate_tx_key().unwrap();
         assert_eq!(recovered.tx_id, 10);
         assert_eq!(recovered.system_time, st_from_unix_epoch(201));
+    }
+
+    #[test]
+    fn test_render_error_prints_each_cause_once() {
+        // SlateDB prints "connection failed" itself, but not the cause below it.
+        let source = anyhow::anyhow!("host unreachable").context("connection failed");
+        let err = Error::new(
+            slatedb::Error::unavailable("object store error".to_string())
+                .with_source(source.into()),
+        )
+        .context("SlateDB write failed for tx 7");
+
+        assert_eq!(
+            render_error(&err),
+            "SlateDB write failed for tx 7: Unavailable error: object store error \
+             (connection failed): host unreachable"
+        );
     }
 
     #[tokio::test]
