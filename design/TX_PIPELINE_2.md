@@ -5,7 +5,6 @@ Version 0.4
 ## Overview
 
 The V2 transaction pipeline removes the external `TxLog` and stores all data in one single-writer SlateDB database on S3.
-This document specifies the single-database architecture from `design/NEW_INGEST_ARCHITECTURE.md`.
 The database keeps only the six query indices (`EAV`, `AVE`, `AEV`, `AE`, `AV`, and `VAE`) plus `META_INDEX`.
 
 On the single-threaded write path, one `tpx-indexer` thread ran lookups (20%), resolution (20%), key encoding (15%), and SlateDB `batch_writer` memtable inserts (36%) in sequence.
