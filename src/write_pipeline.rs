@@ -190,6 +190,10 @@ async fn run_serial_writer(
             Ok((handle, outcome)) => PendingPublication::Written {
                 basis: PublishedBasis {
                     latest_tx_key: tx_key,
+                    // TODO: this deep-copies the schema for every transaction. SlateDB's
+                    // `max_unflushed_bytes` does not count these copies, so a large schema and many
+                    // small unflushed transactions can use a lot of memory. Keep an `Arc<Schema>`
+                    // in the indexer metadata and replace it only when the schema changes.
                     schema: Arc::new(indexer.metadata().schema.clone()),
                     partition_map: indexer.metadata().partition_map.clone(),
                 },
@@ -233,7 +237,8 @@ impl WritePipeline {
         };
         let (published_tx, published_rx) = watch::channel(initial_basis);
         let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
-        // TODO: only SlateDB's `max_unflushed_bytes` limits this, which misses the schema copy in each entry.
+        // Unbounded, but SlateDB's `max_unflushed_bytes` limits it indirectly: every written entry
+        // belongs to an unflushed write. See the TODO on the schema copy in `run_serial_writer`.
         let (pending_tx, pending_rx) = mpsc::unbounded_channel();
         let allocator = Arc::new(Mutex::new(TxKeyAllocator::new(initial_tx, clock)));
         let worker_handle = Handle::current();
