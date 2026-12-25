@@ -215,7 +215,7 @@ async fn run_serial_writer(
 
 /// Single-writer transaction pipeline that writes directly to SlateDB without an external TxLog.
 pub(crate) struct WritePipeline {
-    sender: Option<mpsc::Sender<WriteRequest>>,
+    sender: mpsc::Sender<WriteRequest>,
     allocator: Arc<Mutex<TxKeyAllocator>>,
     published_rx: watch::Receiver<PublishedBasis>,
     writer: JoinHandle<()>,
@@ -247,7 +247,7 @@ impl WritePipeline {
         let publisher = worker_handle.spawn(run_durable_publisher(pending_rx, published_tx));
 
         Self {
-            sender: Some(tx),
+            sender: tx,
             allocator,
             published_rx,
             writer,
@@ -260,11 +260,8 @@ impl WritePipeline {
     }
 
     async fn enqueue(&self, ops: Vec<TxOp>, reply: Option<TxReply>) -> Result<TxKey, Error> {
-        let sender = self
+        let permit = self
             .sender
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("Write pipeline is shut down"))?;
-        let permit = sender
             .reserve()
             .await
             .map_err(|_| anyhow::anyhow!("Write pipeline stopped accepting transactions"))?;
@@ -289,8 +286,8 @@ impl WritePipeline {
             .map_err(|_| anyhow::anyhow!("Write pipeline shut down before transaction completed"))?
     }
 
-    pub(crate) async fn shutdown(mut self) -> Result<(), Error> {
-        drop(self.sender.take());
+    pub(crate) async fn shutdown(self) -> Result<(), Error> {
+        drop(self.sender);
         let writer_res = self
             .writer
             .await
