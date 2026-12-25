@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use anyhow::{bail, Context, Error};
+use anyhow::{bail, Error};
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -168,17 +168,7 @@ async fn run_serial_writer(
         };
 
         let tx_key = req.tx_key;
-        let written = match indexer.transact_tx(tx_key, req.ops).await {
-            Ok(handle) => Ok((handle, TransactionResult::TxCommitted(tx_key))),
-            // A storage failure is fatal, so it is not recorded as an abort.
-            Err(err) if err.downcast_ref::<slatedb::Error>().is_some() => Err(err),
-            Err(err) => indexer
-                .write_aborted_tx(tx_key, format!("{err:#}"))
-                .await
-                .with_context(|| format!("Failed to write aborted tx entity for: {err:#}"))
-                .map(|handle| (handle, TransactionResult::TxAborted(tx_key, err.into()))),
-        };
-        let item = match written {
+        let item = match indexer.transact_tx(tx_key, req.ops).await {
             Ok((handle, outcome)) => PendingPublication::Written {
                 basis: PublishedBasis {
                     latest_tx_key: tx_key,

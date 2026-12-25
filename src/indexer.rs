@@ -1,4 +1,4 @@
-use anyhow::{bail, Error, Result};
+use anyhow::{bail, Context, Error, Result};
 use bytes::Bytes;
 use slatedb::Db;
 use slatedb::DbReadOps;
@@ -14,6 +14,7 @@ use crate::codec::{
 };
 use crate::iterator::slate_key_iterator::SlateKeyIterator;
 use crate::metadata::Metadata;
+use crate::node::TransactionResult;
 use crate::ops::DataType;
 use crate::ops::{Datom, DatomOp, Entid, TxOp};
 use crate::partition::{extract_counter, partition_entity_prefix, tx_eid_from_tx_id, TX_PARTITION};
@@ -232,9 +233,8 @@ impl Indexer {
     /// Transact a set of operations directly into SlateDB, automatically retracting
     /// old values for cardinality:one attributes when a new value is asserted.
     ///
-    /// Returns once the write is in the memtable. Use the returned handle to await
-    /// durability. On error, nothing is written. Use `write_aborted_tx` to record the abort.
-    pub(crate) async fn transact_tx(
+    /// On error, nothing is written.
+    async fn transact_tx_inner(
         &mut self,
         tx_key: TxKey,
         tx_ops: Vec<TxOp>,
@@ -300,7 +300,7 @@ impl Indexer {
     }
 
     /// Write the transaction entity of an aborted transaction, without its user data.
-    pub(crate) async fn write_aborted_tx(
+    async fn write_aborted_tx(
         &mut self,
         tx_key: TxKey,
         error: String,
@@ -320,6 +320,29 @@ impl Indexer {
         self.latest_indexed_tx = tx_key;
 
         Ok(handle)
+    }
+
+    /// Transact a set of operations and record a rejected transaction as aborted.
+    ///
+    /// Returns once the write is in the memtable. Use the returned handle to await
+    /// durability. An error means that neither a commit nor an abort was recorded.
+    pub(crate) async fn transact_tx(
+        &mut self,
+        tx_key: TxKey,
+        tx_ops: Vec<TxOp>,
+    ) -> Result<(WriteHandle, TransactionResult), Error> {
+        match self.transact_tx_inner(tx_key, tx_ops).await {
+            Ok(handle) => Ok((handle, TransactionResult::TxCommitted(tx_key))),
+            // A storage failure is fatal, so it is not recorded as an abort.
+            Err(err) if err.downcast_ref::<slatedb::Error>().is_some() => Err(err),
+            Err(err) => {
+                let handle = self
+                    .write_aborted_tx(tx_key, format!("{err:#}"))
+                    .await
+                    .with_context(|| format!("Failed to write aborted tx entity for: {err:#}"))?;
+                Ok((handle, TransactionResult::TxAborted(tx_key, err.into())))
+            }
+        }
     }
 
     async fn finalize_datoms_for_commit(&self, datoms: Vec<Datom>) -> Result<Vec<Datom>, Error> {
@@ -590,10 +613,11 @@ mod tests {
             tx_id: 1,
             system_time: st_from_unix_epoch(1),
         };
-        indexer
+        let (_, outcome) = indexer
             .transact_tx(schema_tx_key, test_schema_tx())
             .await
             .unwrap();
+        assert!(matches!(outcome, TransactionResult::TxCommitted(_)));
         indexer
     }
 
@@ -703,7 +727,7 @@ mod tests {
             attribute: kw!(:name),
             value: "alan".into(),
         }];
-        let handle = indexer.transact_tx(tx_key, tx_ops).await?;
+        let (handle, _) = indexer.transact_tx(tx_key, tx_ops).await?;
         handle.await_durable().await?;
 
         // Verify an EAV entry in USER_PARTITION exists (errors if none found)
@@ -810,10 +834,9 @@ mod tests {
     async fn test_transact_failure_writes_only_aborted_tx_entity() -> Result<(), Error> {
         let components = in_memory_slate().await;
         let mut indexer = bootstrapped_indexer(&components).await;
-        let before_latest = indexer.latest_tx_key();
         let tx_key = test_tx_key(2);
 
-        let err = indexer
+        let (_, outcome) = indexer
             .transact_tx(
                 tx_key,
                 vec![TxOp::Add {
@@ -822,24 +845,41 @@ mod tests {
                     value: "x".into(),
                 }],
             )
-            .await
-            .unwrap_err();
+            .await?;
 
+        let TransactionResult::TxAborted(aborted_tx, err) = outcome else {
+            panic!("expected abort, got {outcome:?}");
+        };
+        assert_eq!(aborted_tx, tx_key);
         assert!(err.to_string().contains("Unknown attribute"));
-        assert_eq!(indexer.latest_tx_key(), before_latest);
-        assert_eq!(
-            latest_tx_key_from_sdb(components.db.as_ref()).await?,
-            before_latest
-        );
-
-        indexer.write_aborted_tx(tx_key, err.to_string()).await?;
-
         assert_eq!(indexer.latest_tx_key(), tx_key);
         assert_eq!(
             latest_tx_key_from_sdb(components.db.as_ref()).await?,
             tx_key
         );
         assert!(find_first_user_entity(&components.db).await.is_err());
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_transact_storage_failure_is_not_an_abort() -> Result<(), Error> {
+        let components = in_memory_slate().await;
+        let mut indexer = bootstrapped_indexer(&components).await;
+        let before_latest = indexer.latest_tx_key();
+        components.db.close().await?;
+
+        let err = indexer
+            .transact_tx(
+                test_tx_key(2),
+                vec![TxOp::put([(kw!(:name), "alice".into())])],
+            )
+            .await
+            .unwrap_err();
+
+        assert!(err.downcast_ref::<slatedb::Error>().is_some());
+        assert!(!format!("{err:#}").contains("aborted tx entity"));
+        assert_eq!(indexer.latest_tx_key(), before_latest);
 
         Ok(())
     }
@@ -953,7 +993,7 @@ mod tests {
             tx_id: 3,
             system_time: st_from_unix_epoch(200),
         };
-        indexer
+        let (_, outcome) = indexer
             .transact_tx(
                 tx2,
                 vec![TxOp::Add {
@@ -963,6 +1003,7 @@ mod tests {
                 }],
             )
             .await?;
+        assert!(matches!(outcome, TransactionResult::TxCommitted(_)));
 
         // Count EAV entries for entity, name attr — should be 1 ADD, 0 RETRACTs
         let (add_count, retract_count) = count_eav_ops(&slate, entity_id, name_id).await?;
@@ -1008,7 +1049,7 @@ mod tests {
             system_time: st_from_unix_epoch(200),
         };
         let err = indexer
-            .transact_tx(
+            .transact_tx_inner(
                 tx2,
                 vec![
                     TxOp::Retract {
@@ -1071,7 +1112,7 @@ mod tests {
             system_time: st_from_unix_epoch(200),
         };
         let err = indexer
-            .transact_tx(
+            .transact_tx_inner(
                 tx2,
                 vec![
                     TxOp::Add {
@@ -1121,7 +1162,7 @@ mod tests {
             system_time: st_from_unix_epoch(100),
         };
         let err = indexer
-            .transact_tx(
+            .transact_tx_inner(
                 tx,
                 vec![TxOp::put([
                     (kw!(:db/id), DataType::Long(name_id)),
@@ -1195,6 +1236,7 @@ mod tests {
                 ],
             )
             .await?
+            .0
             // Queries only read durable data.
             .await_durable()
             .await?;
@@ -1494,7 +1536,7 @@ mod tests {
                 value: DataType::Long(30),
             },
         ];
-        let err = indexer.transact_tx(tx_key, tx_ops).await.unwrap_err();
+        let err = indexer.transact_tx_inner(tx_key, tx_ops).await.unwrap_err();
         assert!(err.to_string().contains("No entity found for lookup ref"));
         Ok(())
     }
@@ -1608,7 +1650,7 @@ mod tests {
             );
         }
 
-        indexer
+        let (_, outcome) = indexer
             .transact_tx(
                 test_tx_key(4),
                 vec![
@@ -1617,6 +1659,7 @@ mod tests {
                 ],
             )
             .await?;
+        assert!(matches!(outcome, TransactionResult::TxCommitted(_)));
         for attribute_id in [name_id, age_id, tags_id] {
             assert_eq!(
                 count_eav_ops(&slate, entity_id, attribute_id).await?,
@@ -1633,7 +1676,7 @@ mod tests {
         let mut indexer = bootstrapped_indexer(&components).await;
 
         let schema_err = indexer
-            .transact_tx(
+            .transact_tx_inner(
                 test_tx_key(2),
                 vec![TxOp::RetractEntity(EntityRef::Id(crate::schema::DB_IDENT))],
             )
@@ -1642,7 +1685,7 @@ mod tests {
         assert!(schema_err.to_string().contains("schema partition"));
 
         let tx_err = indexer
-            .transact_tx(
+            .transact_tx_inner(
                 test_tx_key(3),
                 vec![TxOp::RetractEntity(EntityRef::Id(tx_eid_from_tx_id(1)))],
             )
@@ -1651,12 +1694,13 @@ mod tests {
         assert!(tx_err.to_string().contains("transaction partition"));
 
         let unallocated = crate::partition::make_entity_id(crate::partition::USER_PARTITION, 999);
-        indexer
+        let (_, outcome) = indexer
             .transact_tx(
                 test_tx_key(4),
                 vec![TxOp::RetractEntity(EntityRef::Id(unallocated))],
             )
             .await?;
+        assert!(matches!(outcome, TransactionResult::TxCommitted(_)));
         Ok(())
     }
 
