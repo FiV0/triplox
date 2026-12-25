@@ -673,7 +673,6 @@ mod tests {
     fn set_basis(published: &watch::Sender<PublishedBasis>, basis_tx_id: i64) {
         published.send_modify(|b| {
             b.latest_tx_key = test_tx_key_with_tx_id(basis_tx_id);
-            b.processed_tx_id = basis_tx_id;
         });
     }
 

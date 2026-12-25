@@ -185,13 +185,13 @@ impl Node {
         let ident_map = tokio::time::timeout(timeout, async {
             let state = rx
                 .wait_for(|basis| {
-                    basis.processed_tx_id >= tx_key.tx_id || basis.durable_error.is_some()
+                    basis.latest_tx_key.tx_id >= tx_key.tx_id || basis.durable_error.is_some()
                 })
                 .await
                 .map_err(|_| {
                     anyhow::anyhow!("Writer shut down while waiting for tx {}", tx_key.tx_id)
                 })?;
-            if state.processed_tx_id >= tx_key.tx_id {
+            if state.latest_tx_key.tx_id >= tx_key.tx_id {
                 return Ok::<_, Error>(state.schema.ident_map.clone());
             }
             let reason = state

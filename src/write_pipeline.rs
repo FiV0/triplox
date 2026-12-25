@@ -20,7 +20,6 @@ const CHANNEL_CAPACITY: usize = 256;
 #[derive(Clone)]
 pub(crate) struct PublishedBasis {
     pub latest_tx_key: TxKey,
-    pub processed_tx_id: i64,
     pub schema: Arc<Schema>,
     pub partition_map: PartitionMap,
     pub durable_error: Option<String>,
@@ -172,7 +171,6 @@ async fn run_serial_writer(
             Ok((handle, outcome)) => PendingPublication::Written {
                 basis: PublishedBasis {
                     latest_tx_key: tx_key,
-                    processed_tx_id: tx_key.tx_id,
                     schema: Arc::new(indexer.metadata().schema.clone()),
                     partition_map: indexer.metadata().partition_map.clone(),
                     durable_error: None,
@@ -212,7 +210,6 @@ impl WritePipeline {
         let initial_tx = indexer.latest_tx_key();
         let initial_basis = PublishedBasis {
             latest_tx_key: initial_tx,
-            processed_tx_id: initial_tx.tx_id,
             schema: Arc::new(indexer.metadata().schema.clone()),
             partition_map: indexer.metadata().partition_map.clone(),
             durable_error: None,
@@ -331,7 +328,6 @@ mod tests {
             TransactionResult::TxCommitted(k) => panic!("expected abort, got commit {k:?}"),
         };
         assert_eq!(published.borrow().latest_tx_key, aborted_tx);
-        assert_eq!(published.borrow().processed_tx_id, aborted_tx.tx_id);
 
         // Async submit returns immediately and advances latest_tx_key once processed.
         let async_tx = pipeline

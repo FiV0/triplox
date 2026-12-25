@@ -343,7 +343,6 @@ pub(crate) mod test_support {
     pub(crate) fn published_at(basis: TxKey, schema: Schema) -> watch::Sender<PublishedBasis> {
         let (tx, _) = watch::channel(PublishedBasis {
             latest_tx_key: basis,
-            processed_tx_id: basis.tx_id,
             schema: Arc::new(schema),
             partition_map: PartitionMap::new(),
             durable_error: None,
