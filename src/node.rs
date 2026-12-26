@@ -351,7 +351,7 @@ mod tests {
             value: "bob".into(),
         }];
 
-        // submit_tx returns once committed to the memtable with a monotonic TxKey.
+        // submit_tx returns a monotonic TxKey once the transaction is queued, before it is indexed.
         let tx_key = node.submit_tx(tx_ops).await.unwrap();
         assert_eq!(tx_key.tx_id, 2);
 
