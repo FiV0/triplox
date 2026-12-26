@@ -399,44 +399,6 @@ pub struct ValidationReport {
     pub schema_changes_detected: bool,
 }
 
-#[derive(Debug)]
-struct AddRetractSet<T> {
-    adds: HashSet<T>,
-    retracts: HashSet<T>,
-}
-
-impl<T> Default for AddRetractSet<T> {
-    fn default() -> Self {
-        Self {
-            adds: HashSet::new(),
-            retracts: HashSet::new(),
-        }
-    }
-}
-
-type AEVValidationMap<'a> =
-    HashMap<(Entid, &'a Attribute), HashMap<Entid, AddRetractSet<DataType>>>;
-
-#[derive(Debug)]
-enum ValidationConflict {
-    TypeMismatch {
-        entity: Entid,
-        attribute: Keyword,
-        value: DataType,
-        expected: ValueType,
-    },
-    AddRetractConflict {
-        entity: Entid,
-        attribute: Keyword,
-        values: Vec<DataType>,
-    },
-    CardinalityOneAddConflict {
-        entity: Entid,
-        attribute: Keyword,
-        values: Vec<DataType>,
-    },
-}
-
 const FAST_ATTR_TABLE_CAP: usize = 4096;
 
 #[inline]
@@ -513,41 +475,143 @@ impl Schema {
     /// are merely witnessed so the caller can decide whether a schema delta must
     /// be prepared in a separate pass.
     pub fn validate_datoms(&self, datoms: &[Datom]) -> Result<ValidationReport> {
-        let (aev, schema_changes_detected) = self.build_aev_validation_map(datoms)?;
+        let mut schema_changes_detected = false;
+        let mut first_type_mismatch: Option<(usize, ValueType)> = None;
+        let mut card_one: Vec<(Entid, Entid, usize)> = Vec::with_capacity(datoms.len());
 
-        let mut conflicts = self.type_mismatches(&aev);
-        conflicts.extend(self.add_retract_conflicts(&aev));
-        conflicts.extend(self.cardinality_conflicts(&aev));
+        for (idx, datom) in datoms.iter().enumerate() {
+            let attribute_id = datom.attribute;
+            let attr = self.get_attribute_by_id(attribute_id).ok_or_else(|| {
+                anyhow::anyhow!("Unknown attribute: {}", self.format_attribute(attribute_id))
+            })?;
 
-        // TODO(#187): report all conflicts instead of only the first
-        if let Some(conflict) = conflicts.first() {
-            return Err(match conflict {
-                ValidationConflict::TypeMismatch {
-                    entity,
-                    attribute,
-                    value,
-                    expected,
-                } => anyhow::anyhow!(
-                    "Type mismatch for attribute {} on entity {}: expected {}, got {:?}",
-                    attribute, entity, expected, value
-                ),
-                ValidationConflict::AddRetractConflict {
-                    entity,
-                    attribute,
-                    values,
-                } => anyhow::anyhow!(
-                    "Transaction cannot both assert and retract {:?} for attribute {} on entity {}",
-                    values, attribute, entity
-                ),
-                ValidationConflict::CardinalityOneAddConflict {
-                    entity,
-                    attribute,
-                    values,
-                } => anyhow::anyhow!(
+            if is_schema_attribute(attribute_id) {
+                schema_changes_detected = true;
+            }
+
+            if first_type_mismatch.is_none() && !attr.value_type.matches(&datom.value) {
+                first_type_mismatch = Some((idx, attr.value_type));
+            }
+
+            if !attr.multival {
+                card_one.push((datom.entity, attribute_id, idx));
+            }
+        }
+
+        if let Some((idx, expected)) = first_type_mismatch {
+            let datom = &datoms[idx];
+            let attribute_ident = self
+                .entid_map
+                .get(&datom.attribute)
+                .cloned()
+                .unwrap_or_else(|| kw!(:db/unknown));
+            return Err(anyhow::anyhow!(
+                "Type mismatch for attribute {} on entity {}: expected {}, got {:?}",
+                attribute_ident,
+                datom.entity,
+                expected,
+                datom.value
+            ));
+        }
+
+        if card_one.len() > 1 {
+            // Sort contiguous tuples so duplicate (entity, attribute) entries sit adjacent without HashMaps.
+            card_one.sort_unstable_by_key(|&(entity, attr_id, _)| (entity, attr_id));
+
+            let mut first_card_one_conflict: Option<(Entid, Entid, Vec<DataType>)> = None;
+            let mut start = 0;
+            while start < card_one.len() {
+                let (entity, attribute_id, _) = card_one[start];
+                let mut end = start + 1;
+                while end < card_one.len()
+                    && card_one[end].0 == entity
+                    && card_one[end].1 == attribute_id
+                {
+                    end += 1;
+                }
+
+                if end - start >= 2 {
+                    let mut first_add: Option<&DataType> = None;
+                    let mut distinct_adds: Vec<&DataType> = Vec::new();
+                    let mut has_retract = false;
+
+                    for &(_, _, idx) in &card_one[start..end] {
+                        let datom = &datoms[idx];
+                        match datom.op {
+                            DatomOp::Assert => match first_add {
+                                None => first_add = Some(&datom.value),
+                                Some(existing) if existing == &datom.value => {}
+                                Some(existing) => {
+                                    if distinct_adds.is_empty() {
+                                        distinct_adds.push(existing);
+                                    }
+                                    if !distinct_adds.contains(&&datom.value) {
+                                        distinct_adds.push(&datom.value);
+                                    }
+                                }
+                            },
+                            DatomOp::Retract => has_retract = true,
+                        }
+                    }
+
+                    if has_retract {
+                        if let Some(first_val) = first_add {
+                            let mut overlap: Vec<DataType> = Vec::new();
+                            for &(_, _, idx) in &card_one[start..end] {
+                                let datom = &datoms[idx];
+                                if datom.op != DatomOp::Retract {
+                                    continue;
+                                }
+                                let matches_add = if distinct_adds.is_empty() {
+                                    first_val == &datom.value
+                                } else {
+                                    distinct_adds.contains(&&datom.value)
+                                };
+                                if matches_add && !overlap.contains(&datom.value) {
+                                    overlap.push(datom.value.clone());
+                                }
+                            }
+                            if !overlap.is_empty() {
+                                let attribute_ident = self
+                                    .entid_map
+                                    .get(&attribute_id)
+                                    .cloned()
+                                    .unwrap_or_else(|| kw!(:db/unknown));
+                                return Err(anyhow::anyhow!(
+                                    "Transaction cannot both assert and retract {:?} for attribute {} on entity {}",
+                                    overlap,
+                                    attribute_ident,
+                                    entity
+                                ));
+                            }
+                        }
+                    }
+
+                    if !distinct_adds.is_empty() && first_card_one_conflict.is_none() {
+                        first_card_one_conflict = Some((
+                            entity,
+                            attribute_id,
+                            distinct_adds.into_iter().cloned().collect(),
+                        ));
+                    }
+                }
+
+                start = end;
+            }
+
+            if let Some((entity, attribute_id, values)) = first_card_one_conflict {
+                let attribute_ident = self
+                    .entid_map
+                    .get(&attribute_id)
+                    .cloned()
+                    .unwrap_or_else(|| kw!(:db/unknown));
+                return Err(anyhow::anyhow!(
                     "Transaction cannot assert multiple values {:?} for cardinality-one attribute {} on entity {}",
-                    values, attribute, entity
-                ),
-            });
+                    values,
+                    attribute_ident,
+                    entity
+                ));
+            }
         }
 
         Ok(ValidationReport {
@@ -644,116 +708,6 @@ impl Schema {
             idents: ident_updates,
             attributes: attribute_updates,
         })
-    }
-
-    fn build_aev_validation_map(&self, datoms: &[Datom]) -> Result<(AEVValidationMap<'_>, bool)> {
-        let mut aev: AEVValidationMap<'_> = HashMap::new();
-        let mut schema_changes_detected = false;
-
-        for datom in datoms {
-            let attribute_id = datom.attribute;
-            let attr = self.get_attribute_by_id(attribute_id).ok_or_else(|| {
-                anyhow::anyhow!("Unknown attribute: {}", self.format_attribute(attribute_id))
-            })?;
-
-            if is_schema_attribute(attribute_id) {
-                schema_changes_detected = true;
-            }
-
-            let entry = aev
-                .entry((attribute_id, attr))
-                .or_default()
-                .entry(datom.entity)
-                .or_default();
-
-            match datom.op {
-                DatomOp::Assert => {
-                    entry.adds.insert(datom.value.clone());
-                }
-                DatomOp::Retract => {
-                    entry.retracts.insert(datom.value.clone());
-                }
-            }
-        }
-
-        Ok((aev, schema_changes_detected))
-    }
-
-    fn type_mismatches(&self, aev: &AEVValidationMap<'_>) -> Vec<ValidationConflict> {
-        let mut conflicts = Vec::new();
-        for ((attribute_id, attribute), evs) in aev {
-            for (entity, values) in evs {
-                for value in values.adds.iter().chain(values.retracts.iter()) {
-                    if !attribute.value_type.matches(value) {
-                        let attribute_ident = self
-                            .entid_map
-                            .get(attribute_id)
-                            .cloned()
-                            .unwrap_or_else(|| kw!(:db/unknown));
-                        conflicts.push(ValidationConflict::TypeMismatch {
-                            entity: *entity,
-                            attribute: attribute_ident,
-                            value: value.clone(),
-                            expected: attribute.value_type,
-                        });
-                    }
-                }
-            }
-        }
-        conflicts
-    }
-
-    fn add_retract_conflicts(&self, aev: &AEVValidationMap<'_>) -> Vec<ValidationConflict> {
-        let mut conflicts = Vec::new();
-        for ((attribute_id, attribute), evs) in aev {
-            if attribute.multival {
-                continue;
-            }
-            for (entity, values) in evs {
-                let overlap: Vec<_> = values
-                    .adds
-                    .intersection(&values.retracts)
-                    .cloned()
-                    .collect();
-                if !overlap.is_empty() {
-                    let attribute_ident = self
-                        .entid_map
-                        .get(attribute_id)
-                        .cloned()
-                        .unwrap_or_else(|| kw!(:db/unknown));
-                    conflicts.push(ValidationConflict::AddRetractConflict {
-                        entity: *entity,
-                        attribute: attribute_ident,
-                        values: overlap,
-                    });
-                }
-            }
-        }
-        conflicts
-    }
-
-    fn cardinality_conflicts(&self, aev: &AEVValidationMap<'_>) -> Vec<ValidationConflict> {
-        let mut conflicts = Vec::new();
-        for ((attribute_id, attribute), evs) in aev {
-            if attribute.multival {
-                continue;
-            }
-            for (entity, values) in evs {
-                if values.adds.len() > 1 {
-                    let attribute_ident = self
-                        .entid_map
-                        .get(attribute_id)
-                        .cloned()
-                        .unwrap_or_else(|| kw!(:db/unknown));
-                    conflicts.push(ValidationConflict::CardinalityOneAddConflict {
-                        entity: *entity,
-                        attribute: attribute_ident,
-                        values: values.adds.iter().cloned().collect(),
-                    });
-                }
-            }
-        }
-        conflicts
     }
 
     /// Apply pre-validated schema changes (post-commit, infallible).
@@ -1414,6 +1368,75 @@ mod tests {
         ];
         let validation = schema.validate_datoms(&to_datoms(&ops, &schema)).unwrap();
         assert!(!validation.schema_changes_detected);
+    }
+
+    #[test]
+    fn test_validate_datoms_allows_duplicate_identical_card_one_asserts() {
+        let schema = bootstrapped_schema_with_person_name();
+        let ops = [
+            TxOp::Add {
+                entity: EntityRef::Id(200),
+                attribute: kw!(:name),
+                value: "Alice".into(),
+            },
+            TxOp::Add {
+                entity: EntityRef::Id(200),
+                attribute: kw!(:name),
+                value: "Alice".into(),
+            },
+        ];
+        let validation = schema.validate_datoms(&to_datoms(&ops, &schema)).unwrap();
+        assert!(!validation.schema_changes_detected);
+    }
+
+    #[test]
+    fn test_validate_datoms_allows_retract_old_and_assert_new_card_one() {
+        let schema = bootstrapped_schema_with_person_name();
+        let ops = [
+            TxOp::Retract {
+                entity: EntityRef::Id(200),
+                attribute: kw!(:name),
+                value: "Alice".into(),
+            },
+            TxOp::Add {
+                entity: EntityRef::Id(200),
+                attribute: kw!(:name),
+                value: "Bob".into(),
+            },
+        ];
+        let validation = schema.validate_datoms(&to_datoms(&ops, &schema)).unwrap();
+        assert!(!validation.schema_changes_detected);
+    }
+
+    #[test]
+    fn test_validate_datoms_reports_add_retract_before_cardinality_conflict() {
+        let schema = bootstrapped_schema_with_person_name();
+        let ops = [
+            TxOp::Add {
+                entity: EntityRef::Id(200),
+                attribute: kw!(:name),
+                value: "Alice".into(),
+            },
+            TxOp::Add {
+                entity: EntityRef::Id(200),
+                attribute: kw!(:name),
+                value: "Bob".into(),
+            },
+            TxOp::Retract {
+                entity: EntityRef::Id(201),
+                attribute: kw!(:name),
+                value: "Carol".into(),
+            },
+            TxOp::Add {
+                entity: EntityRef::Id(201),
+                attribute: kw!(:name),
+                value: "Carol".into(),
+            },
+        ];
+        let err = schema
+            .validate_datoms(&to_datoms(&ops, &schema))
+            .unwrap_err();
+        assert!(err.to_string().contains("both assert and retract"));
     }
 
     #[tokio::test]
