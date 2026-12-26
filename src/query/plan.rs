@@ -806,9 +806,46 @@ fn plan_stages(
     }
 }
 
+fn filter_variables(variables: &[Variable], allowed: &[Variable]) -> Vec<Variable> {
+    variables
+        .iter()
+        .filter(|variable| allowed.contains(*variable))
+        .cloned()
+        .collect()
+}
+
+fn nested_incoming_variables(
+    stages: &[LogicalStage],
+    descriptor_id: PatternId,
+    descriptor_variables: &[Variable],
+) -> Result<Vec<Variable>> {
+    let participant = ParticipantRef::Pattern(descriptor_id);
+    let previous_targets =
+        std::iter::once(&[][..]).chain(stages.iter().map(LogicalStage::target_variables));
+    let mut layouts = stages
+        .iter()
+        .zip(previous_targets)
+        .filter(|(stage, _)| stage.participants.contains(&participant))
+        .map(|(stage, previous_target)| {
+            if stage.proposers.contains(&participant) {
+                previous_target
+            } else {
+                stage.target_variables()
+            }
+        });
+    let input_layout = layouts.next().ok_or_else(|| {
+        anyhow::anyhow!("Descriptor {descriptor_id} is not placed in any logical stage")
+    })?;
+    ensure!(
+        layouts.next().is_none(),
+        "Descriptor {descriptor_id} participates in multiple logical stages"
+    );
+    Ok(filter_variables(input_layout, descriptor_variables))
+}
+
 fn plan_descriptor(
     descriptor: Descriptor,
-    incoming_variables: Option<Vec<Variable>>,
+    stages: &[LogicalStage],
     variable_order: &[Variable],
 ) -> Result<LogicalDescriptor> {
     let kind = match descriptor.kind {
@@ -825,12 +862,9 @@ fn plan_descriptor(
             output,
         },
         DescriptorKind::Or { branches } => {
-            let incoming_variables = incoming_variables.expect("OR has an incoming layout");
-            let variable_order = variable_order
-                .iter()
-                .filter(|variable| descriptor.variables.contains(variable))
-                .cloned()
-                .collect::<Vec<_>>();
+            let incoming_variables =
+                nested_incoming_variables(stages, descriptor.id, &descriptor.variables)?;
+            let variable_order = filter_variables(variable_order, &descriptor.variables);
             let branches = branches
                 .into_iter()
                 .enumerate()
@@ -847,18 +881,15 @@ fn plan_descriptor(
             LogicalDescriptorKind::Or { branches }
         }
         DescriptorKind::Not { children } => {
-            let incoming_variables = incoming_variables.expect("NOT has an incoming layout");
+            let incoming_variables =
+                nested_incoming_variables(stages, descriptor.id, &descriptor.variables)?;
             ensure!(
                 incoming_variables.iter().collect::<HashSet<_>>()
                     == descriptor.variables.iter().collect::<HashSet<_>>(),
                 "NOT descriptor {} incoming layout does not contain every correlated variable",
                 descriptor.id
             );
-            let variable_order = variable_order
-                .iter()
-                .filter(|variable| descriptor.variables.contains(variable))
-                .cloned()
-                .collect::<Vec<_>>();
+            let variable_order = filter_variables(variable_order, &descriptor.variables);
             LogicalDescriptorKind::Not {
                 children: plan_scope(children, &variable_order, Some(incoming_variables))
                     .with_context(|| format!("Failed to plan NOT descriptor {}", descriptor.id))?,
@@ -905,51 +936,9 @@ fn plan_scope(
     }
     let variable_order = scope_order.as_slice();
     let stages = plan_stages(&descriptors, variable_order, incoming_variables.as_deref())?;
-    let mut descriptor_input_layouts = HashMap::new();
-    let mut previous_target: &[Variable] = &[];
-    // TODO: This descriptor_input_layouts magic looks smelly. This should be one fold/walk over
-    // LogicalDescriptor's and LogicalPlan's. The only descriptors that really need the input
-    // are NOT and OR and they only participate in one stage anyway.
-    for stage in &stages {
-        for participant in &stage.participants {
-            let ParticipantRef::Pattern(id) = participant else {
-                continue;
-            };
-            let input_layout = if stage.proposers.contains(participant) {
-                previous_target
-            } else {
-                &stage.target_variables
-            };
-            descriptor_input_layouts.entry(*id).or_insert(input_layout);
-        }
-        previous_target = &stage.target_variables;
-    }
     let descriptors = descriptors
         .into_iter()
-        .map(|descriptor| {
-            let descriptor_input_layout = match &descriptor.kind {
-                DescriptorKind::Or { .. } | DescriptorKind::Not { .. } => {
-                    let input_layout =
-                        descriptor_input_layouts
-                            .get(&descriptor.id)
-                            .ok_or_else(|| {
-                                anyhow::anyhow!(
-                                    "Descriptor {} is not placed in any logical stage",
-                                    descriptor.id
-                                )
-                            })?;
-                    Some(
-                        input_layout
-                            .iter()
-                            .filter(|variable| descriptor.variables.contains(*variable))
-                            .cloned()
-                            .collect(),
-                    )
-                }
-                _ => None,
-            };
-            plan_descriptor(descriptor, descriptor_input_layout, variable_order)
-        })
+        .map(|descriptor| plan_descriptor(descriptor, &stages, variable_order))
         .collect::<Result<Vec<_>>>()?;
     Ok(LogicalPlan {
         incoming_variables,
@@ -1485,6 +1474,41 @@ mod tests {
         assert!(branches
             .iter()
             .all(|branch| branch.incoming_variables() == Some(&[var("?x")][..])));
+    }
+
+    #[test]
+    fn nested_incoming_variables_derives_single_stage_layout() {
+        let stages = vec![
+            LogicalStage {
+                added: vec![var("?x")],
+                proposers: refs(&[0]),
+                participants: refs(&[0, 1]),
+                target_variables: vec![var("?x")],
+            },
+            LogicalStage {
+                added: vec![var("?y")],
+                proposers: refs(&[2]),
+                participants: refs(&[0, 2]),
+                target_variables: vec![var("?x"), var("?y")],
+            },
+        ];
+
+        assert_eq!(
+            nested_incoming_variables(&stages, 1, &[var("?x"), var("?z")]).unwrap(),
+            vec![var("?x")]
+        );
+        assert_eq!(
+            nested_incoming_variables(&stages, 2, &[var("?x"), var("?y")]).unwrap(),
+            vec![var("?x")]
+        );
+        assert!(nested_incoming_variables(&stages, 99, &[var("?x")])
+            .unwrap_err()
+            .to_string()
+            .contains("not placed in any logical stage"));
+        assert!(nested_incoming_variables(&stages, 0, &[var("?x")])
+            .unwrap_err()
+            .to_string()
+            .contains("multiple logical stages"));
     }
 
     // materialization
