@@ -193,8 +193,7 @@ def benchmark(args, benchmark_args):
     config_path = directory / "server.toml"
     config_path.write_text(string.Template((BENCH / "server.toml").read_text()).substitute(
         rustfs_port=rustfs_port, port=port,
-        cache_path=json.dumps(str(directory / "cache")),
-        log_path=json.dumps(str(directory / "log" / "log"))))
+        cache_path=json.dumps(str(directory / "cache"))))
     config = tomllib.loads(config_path.read_text())
     storage, incremental = config["storage"], config["incremental"]
     metadata = {
@@ -202,7 +201,7 @@ def benchmark(args, benchmark_args):
         "merger_threads": incremental["merger_threads"],
         "shared_cache_mib": incremental["cache_mib"], "cdc_poll_ms": 200,
         "remote_flush_us": storage["wal_flush_interval_us"],
-        "storage": "RustFS", "log": "local file",
+        "storage": "RustFS",
         "rustfs_image": RUSTFS_IMAGE, "server_binary": str(binary),
         "server_sha256": digest,
         "server_cpu_quota": None, "server_memory_mib": None,

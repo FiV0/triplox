@@ -33,8 +33,6 @@ resource "aws_instance" "triplox" {
     cache_path          = var.triplox_cache_path
     disk_mode           = var.triplox_disk_mode
     triplox_bucket      = local.triplox_bucket
-    automq_private_ip   = aws_instance.automq.private_ip
-    kafka_topic         = var.kafka_topic
     triplox_port        = var.triplox_port
     triplox_image       = var.triplox_image
     ssm_access_key_name = local.ssm_access_key_name

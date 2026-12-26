@@ -8,12 +8,11 @@
 # is unauthenticated, so only ever set a tight CIDR (your own IP/32).
 # admin_cidr = "203.0.113.10/32"
 
-# Triplox image to deploy. The published image includes the kafka feature.
+# Triplox image to deploy.
 # Pin to a version for reproducible stress runs.
 triplox_image = "ghcr.io/fiv0/triplox:snapshot"
 
 # --- Instance sizing (x86_64; Graviton swap is a later change) ---
-# automq_instance_type  = "r6i.large"    # memory-leaning broker
 # triplox_instance_type = "m6id.xlarge"  # NVMe instance-store for the cache
 # triplox_disk_mode     = "nvme"         # or "ebs" for a dedicated gp3 cache volume
 

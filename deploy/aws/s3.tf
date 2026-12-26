@@ -10,23 +10,9 @@ resource "aws_s3_bucket" "triplox" {
   tags          = { Name = local.triplox_bucket }
 }
 
-resource "aws_s3_bucket" "automq_data" {
-  bucket        = local.automq_data_bucket
-  force_destroy = true
-  tags          = { Name = local.automq_data_bucket }
-}
-
-resource "aws_s3_bucket" "automq_ops" {
-  bucket        = local.automq_ops_bucket
-  force_destroy = true
-  tags          = { Name = local.automq_ops_bucket }
-}
-
 locals {
   bucket_ids = {
-    triplox     = aws_s3_bucket.triplox.id
-    automq_data = aws_s3_bucket.automq_data.id
-    automq_ops  = aws_s3_bucket.automq_ops.id
+    triplox = aws_s3_bucket.triplox.id
   }
 }
 

@@ -67,11 +67,6 @@ secret_key = "$S3_SECRET_KEY"
 region = "${region}"
 cache_path = "${cache_path}"
 
-[log]
-type = "kafka"
-bootstrap_servers = "${automq_private_ip}:9092"
-topic = "${kafka_topic}"
-
 [server]
 host = "0.0.0.0"
 port = ${triplox_port}
@@ -80,8 +75,7 @@ set -x
 chown 20000:20000 /etc/triplox/triplox.toml
 chmod 600 /etc/triplox/triplox.toml
 
-# --- Pull + run Triplox (public GHCR image, no login). Restart loops until
-#     AutoMQ + the topic are ready (no cross-host depends_on). ---
+# --- Pull + run Triplox (public GHCR image, no login). ---
 docker pull '${triplox_image}'
 docker run -d --name triplox --restart unless-stopped \
   -p ${triplox_port}:${triplox_port} \
