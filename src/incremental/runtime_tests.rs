@@ -303,7 +303,7 @@ impl Fixture {
             published: self.inner.published.clone(),
             retire_timeout: WAIT,
             cdc_cancel: CancellationToken::new(),
-            cdc_task: None,
+            cdc_task: std::sync::Mutex::new(None),
         };
         let task = tokio::spawn(async move {
             self.inner.run(command_receiver, batch_receiver).await;
@@ -656,7 +656,7 @@ async fn shutdown_stops_cdc_before_workers() {
     let (release, gate) = oneshot::channel::<()>();
     let (mut service, mut dispatcher) = fixture.start();
     service.retire_timeout = SHORT_RETIRE_TIMEOUT;
-    service.cdc_task = Some(tokio::spawn(async move {
+    *service.cdc_task.get_mut().unwrap() = Some(tokio::spawn(async move {
         let _ = gate.await;
         Ok(())
     }));
@@ -683,7 +683,7 @@ async fn shutdown_reports_cdc_error_and_cleanup_failure() {
     std::fs::remove_dir(&storage_path).unwrap();
     std::fs::write(&storage_path, "not a directory").unwrap();
     let (mut service, mut dispatcher) = fixture.start();
-    service.cdc_task = Some(tokio::spawn(async { Err(anyhow!("cdc failed")) }));
+    *service.cdc_task.get_mut().unwrap() = Some(tokio::spawn(async { Err(anyhow!("cdc failed")) }));
 
     let message = format!("{:#}", service.shutdown().await.unwrap_err());
     assert!(
@@ -702,7 +702,7 @@ async fn shutdown_reports_cdc_error_and_cleanup_failure() {
 async fn shutdown_reports_cdc_task_panic() {
     let fixture = Fixture::new(4).await;
     let (mut service, mut dispatcher) = fixture.start();
-    service.cdc_task = Some(tokio::spawn(async {
+    *service.cdc_task.get_mut().unwrap() = Some(tokio::spawn(async {
         panic!("cdc task panic");
         #[allow(unreachable_code)]
         Ok(())
@@ -762,7 +762,7 @@ async fn shutdown_waits_for_pending_build_and_rejects_it() {
     let (release, mut pending) = fixture.gated_build(vec![]);
     let stop = fixture.stop(pending.handle);
     let (service, mut dispatcher) = fixture.start();
-    let shutdown = tokio::spawn(service.shutdown());
+    let shutdown = tokio::spawn(async move { service.shutdown().await });
     // The dispatcher stops the query when it starts the shutdown.
     within(stop.token.cancelled()).await;
     // A build cannot be interrupted, so shutdown waits for it.

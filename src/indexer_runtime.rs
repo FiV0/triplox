@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use anyhow::{anyhow, Context, Result};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
@@ -10,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct IndexerRuntime {
     pub(crate) handle: Handle,
     stop: CancellationToken,
-    thread: Option<std::thread::JoinHandle<()>>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl IndexerRuntime {
@@ -47,14 +49,19 @@ impl IndexerRuntime {
         Ok(Self {
             handle,
             stop,
-            thread: Some(thread),
+            thread: Mutex::new(Some(thread)),
         })
     }
 
     // Drops the tasks still on the runtime and joins the thread.
-    pub(crate) async fn shutdown(mut self) -> Result<()> {
+    pub(crate) async fn shutdown(&self) -> Result<()> {
         self.stop.cancel();
-        let Some(thread) = self.thread.take() else {
+        let Some(thread) = self
+            .thread
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take()
+        else {
             return Ok(());
         };
         tokio::task::spawn_blocking(move || thread.join())

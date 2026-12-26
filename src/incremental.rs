@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
@@ -136,7 +136,7 @@ pub(crate) struct IncrementalQueryService {
     retire_timeout: Duration,
     cdc_cancel: CancellationToken,
     // TODO: remove the option
-    cdc_task: Option<JoinHandle<Result<()>>>,
+    cdc_task: Mutex<Option<JoinHandle<Result<()>>>>,
 }
 
 // Starts on a blocking thread, as the pool spawns its DBSP worker and merger threads.
@@ -203,7 +203,7 @@ impl IncrementalQueryService {
             published,
             retire_timeout: options.retire_timeout,
             cdc_cancel: cancel.child_token(),
-            cdc_task: None,
+            cdc_task: Mutex::new(None),
         };
         Ok((service, batches))
     }
@@ -217,7 +217,7 @@ impl IncrementalQueryService {
         cdc_poll_interval: Duration,
         config: IncrementalConfig,
     ) -> Result<Self> {
-        let (mut service, batches) = Self::new_with_batch_sender(
+        let (service, batches) = Self::new_with_batch_sender(
             storage_root,
             &cancel,
             slate.db.clone(),
@@ -225,7 +225,7 @@ impl IncrementalQueryService {
             IncrementalQueryOptions::for_config(config),
         )
         .await?;
-        service.cdc_task = Some(spawn_cdc_loop(
+        *service.cdc_task.lock().unwrap() = Some(spawn_cdc_loop(
             slate.object_path.clone(),
             slate.object_store.clone(),
             published,
@@ -269,9 +269,13 @@ impl IncrementalQueryService {
     }
 
     // Stops CDC before the dispatcher stops the workers.
-    pub(crate) async fn shutdown(mut self) -> Result<()> {
+    pub(crate) async fn shutdown(&self) -> Result<()> {
         self.cdc_cancel.cancel();
-        let cdc_task = self.cdc_task.take();
+        let cdc_task = self
+            .cdc_task
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take();
         let commands = self.commands.clone();
         // A task, so a shutdown that times out still finishes in the background.
         let shutdown = tokio::spawn(async move {
