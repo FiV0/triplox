@@ -98,10 +98,6 @@ jobs:
             type=raw,value=${{ steps.version.outputs.minor }},enable=${{ steps.version.outputs.stable == 'true' }}
             type=sha,prefix=sha-
 
-      # The published image is always built with the kafka feature enabled
-      # (rdkafka, which needs cmake). Kafka support is purely additive, so this
-      # single image is a superset that serves every storage mode, kafka
-      # included -- there is no separate -kafka variant.
       - name: Build and push
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
@@ -113,7 +109,5 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_SHA=${{ github.sha }}
-            BUILD_PACKAGES=cmake
-            CARGO_FEATURES=kafka
           cache-from: type=gha
           cache-to: type=gha,mode=max

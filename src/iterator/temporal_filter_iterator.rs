@@ -7,7 +7,7 @@ use slatedb::{DbMetadataOps, DbReadOps};
 use tokio::runtime::Handle;
 
 use crate::codec;
-use crate::slate::DEFAULT_SCAN_OPTIONS;
+use crate::slate::DURABLE_SCAN_OPTIONS;
 use crate::util::next_prefix;
 
 use super::slate_iterator::{Extractor, Index};
@@ -59,7 +59,7 @@ where
         let prefix_bytes = Bytes::from(prefix.to_vec());
         let as_of_encoded = codec::encode_entid_bytes(as_of);
         let iterator =
-            handle.block_on(slate.scan_prefix_with_options(prefix, .., &DEFAULT_SCAN_OPTIONS))?;
+            handle.block_on(slate.scan_prefix_with_options(prefix, .., &DURABLE_SCAN_OPTIONS))?;
 
         let mut iter = Self {
             inner: iterator,
@@ -289,7 +289,11 @@ mod tests {
         components
             .db
             .put(&pair_key(&prefix, &entity_3, &carol, 10, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let prefix_len = prefix.len();
         let db = components.db;
@@ -343,7 +347,11 @@ mod tests {
         components
             .db
             .put(&pair_key(&prefix, &bob, &entity_2, 10, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let exact = pair(&alice, &entity_2);
         let prefix_len = prefix.len();
@@ -382,7 +390,11 @@ mod tests {
 
         slate
             .put(&make_key(PFX, b"alice", t1, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
         let handle = tokio::runtime::Handle::current();
@@ -420,7 +432,11 @@ mod tests {
             .await;
         slate
             .put(&make_key(PFX, b"alice", t2, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
         let handle = tokio::runtime::Handle::current();
@@ -448,7 +464,11 @@ mod tests {
 
         slate
             .put(&make_key(PFX, b"alice", t1, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
         let handle = tokio::runtime::Handle::current();
@@ -485,7 +505,13 @@ mod tests {
             .put(&make_key(PFX, b"alice", t1, codec::ADD), b"")
             .await;
         slate.put(&make_key(PFX, b"bob", t1, codec::ADD), b"").await;
-        slate.put(&make_key(PFX, b"bob", t2, codec::ADD), b"").await;
+        slate
+            .put(&make_key(PFX, b"bob", t2, codec::ADD), b"")
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
         let handle = tokio::runtime::Handle::current();
@@ -536,7 +562,11 @@ mod tests {
             .await;
         slate
             .put(&make_key(PFX, b"alice", t3, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
 
@@ -616,7 +646,11 @@ mod tests {
         slate.put(&make_key(PFX, b"bob", t1, codec::ADD), b"").await;
         slate
             .put(&make_key(PFX, b"charlie", t1, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
         let handle = tokio::runtime::Handle::current();
@@ -669,7 +703,13 @@ mod tests {
         slate
             .put(&make_key(PFX, b"alice", t2, codec::RETRACT), b"")
             .await;
-        slate.put(&make_key(PFX, b"bob", t1, codec::ADD), b"").await;
+        slate
+            .put(&make_key(PFX, b"bob", t1, codec::ADD), b"")
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
 
@@ -727,7 +767,11 @@ mod tests {
             .await;
         slate
             .put(&make_key(PFX, b"alice", t3, codec::ADD), b"")
-            .await;
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
 

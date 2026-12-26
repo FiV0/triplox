@@ -658,7 +658,7 @@ mod tests {
         ave.extend_from_slice(&entity);
         ave.extend_from_slice(&tx_eid);
         ave.push(op);
-        slate.put(&ave, b"").await?;
+        let mut last = slate.put(&ave, b"").await?;
 
         if op == codec::ADD {
             let mut ae = vec![codec::AE];
@@ -669,8 +669,9 @@ mod tests {
             let mut av = vec![codec::AV];
             av.extend_from_slice(&attribute);
             av.extend_from_slice(&value);
-            slate.put(&av, b"").await?;
+            last = slate.put(&av, b"").await?;
         }
+        last.await_durable().await?;
         Ok(())
     }
 

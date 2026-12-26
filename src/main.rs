@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
-use tracing::info;
+use tracing::{info, warn};
 
 use triplox::config::{Config, IncrementalConfig, NodeConfig};
 use triplox::node::Node;
@@ -19,11 +20,63 @@ fn load_config() -> Result<Config> {
     Ok(config)
 }
 
+async fn serve_and_close(
+    node: Node,
+    listener: TcpListener,
+    token: CancellationToken,
+) -> Result<()> {
+    let node = Arc::new(node);
+    let server = Server::new(Arc::clone(&node));
+    let listen_result = server.listen_on(listener, token).await;
+    drop(server);
+
+    let close_result = match Arc::try_unwrap(node) {
+        Ok(node) => node.close().await,
+        Err(arc) => Err(anyhow::anyhow!(
+            "Cannot close node cleanly: {} Arc references remain",
+            Arc::strong_count(&arc)
+        )),
+    };
+    if let Err(ref err) = close_result {
+        warn!("Failed to close node cleanly: {:#}", err);
+    }
+
+    listen_result?;
+    close_result
+}
+
+async fn serve_with_token(
+    listener: TcpListener,
+    resolved: NodeConfig,
+    incremental: IncrementalConfig,
+    token: CancellationToken,
+) -> Result<()> {
+    match resolved {
+        NodeConfig::Dev => {
+            let server = DevServer::with_incremental(incremental);
+            server.listen_on(listener, token).await
+        }
+        NodeConfig::Memory => {
+            let node = Node::memory_node_with_incremental(incremental).await;
+            serve_and_close(node, listener, token).await
+        }
+        NodeConfig::Local { storage_path } => {
+            let node = Node::local_node_with_incremental(&storage_path, incremental).await?;
+            serve_and_close(node, listener, token).await
+        }
+        NodeConfig::Remote { storage } => {
+            let node = Node::remote_node_with_incremental(&storage, incremental).await?;
+            serve_and_close(node, listener, token).await
+        }
+    }
+}
+
 async fn run_server(
     bind_addr: String,
     resolved: NodeConfig,
     incremental: IncrementalConfig,
 ) -> Result<()> {
+    let listener = TcpListener::bind(&bind_addr).await?;
     let token = CancellationToken::new();
     let shutdown_token = token.clone();
 
@@ -50,41 +103,7 @@ async fn run_server(
         shutdown_token.cancel();
     });
 
-    match resolved {
-        NodeConfig::Dev => {
-            let server = DevServer::with_incremental(incremental);
-            server.listen(&bind_addr, token).await
-        }
-        NodeConfig::Memory => {
-            let node = Arc::new(Node::memory_node_with_incremental(incremental).await);
-            let server = Server::new(node);
-            server.listen(&bind_addr, token).await
-        }
-        NodeConfig::Local {
-            storage_path,
-            log_path,
-        } => {
-            let node = Arc::new(
-                Node::local_node_with_incremental(&storage_path, &log_path, incremental).await?,
-            );
-            let server = Server::new(node);
-            server.listen(&bind_addr, token).await
-        }
-        NodeConfig::Remote { storage, log_path } => {
-            let node = Arc::new(
-                Node::remote_node_with_incremental(&storage, &log_path, incremental).await?,
-            );
-            let server = Server::new(node);
-            server.listen(&bind_addr, token).await
-        }
-        #[cfg(feature = "kafka")]
-        NodeConfig::Kafka { storage, log } => {
-            let node =
-                Arc::new(Node::kafka_node_with_incremental(&storage, &log, incremental).await?);
-            let server = Server::new(node);
-            server.listen(&bind_addr, token).await
-        }
-    }
+    serve_with_token(listener, resolved, incremental, token).await
 }
 
 async fn run() -> Result<()> {
@@ -108,4 +127,88 @@ fn main() -> Result<()> {
         .build()
         .context("Failed to start the Tokio runtime")?
         .block_on(run())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use edn::kw;
+    use triplox::client::ClientNode;
+    use triplox::node::{Database, QueryNode, SubmitNode};
+    use triplox::ops::{DataType, TxOp};
+    use triplox::schema::test_schema_tx;
+    use triplox::TransactionResult;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn graceful_shutdown_persists_submitted_transactions() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage_path = dir.path().to_path_buf();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let token = CancellationToken::new();
+
+        let server_storage = storage_path.clone();
+        let server_token = token.clone();
+        let server_task = tokio::spawn(async move {
+            serve_with_token(
+                listener,
+                NodeConfig::Local {
+                    storage_path: server_storage,
+                },
+                IncrementalConfig::default(),
+                server_token,
+            )
+            .await
+        });
+
+        let client = ClientNode::connect(&url).await.unwrap();
+        let schema_res = client.execute_tx(test_schema_tx()).await.unwrap();
+        assert!(matches!(schema_res, TransactionResult::TxCommitted(_)));
+
+        let mut submitted = Vec::new();
+        for i in 0..8 {
+            let tx_key = client
+                .submit_tx(vec![TxOp::Add {
+                    entity: format!("user-{i}").into(),
+                    attribute: kw!(:name),
+                    value: DataType::String(format!("user-{i}")),
+                }])
+                .await
+                .unwrap();
+            submitted.push(tx_key);
+        }
+        let last_tx = *submitted.last().unwrap();
+
+        // Trigger graceful shutdown right after submit_tx returns.
+        drop(client);
+        token.cancel();
+        server_task.await.unwrap().unwrap();
+
+        let reopened = Node::local_node(&storage_path).await.unwrap();
+        let db = reopened.db().await.unwrap();
+        assert_eq!(
+            db.tx_key(),
+            last_tx,
+            "every submitted transaction must persist across graceful server shutdown"
+        );
+        let query = "
+            {:find [?name]
+             :where [[?e :name ?name]]}
+        ";
+        let mut names: Vec<String> = db
+            .query(query)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| match &row[0] {
+                DataType::String(s) => s.clone(),
+                other => panic!("expected string name, got {other:?}"),
+            })
+            .collect();
+        names.sort();
+        let expected: Vec<String> = (0..8).map(|i| format!("user-{i}")).collect();
+        assert_eq!(names, expected);
+
+        reopened.close().await.unwrap();
+    }
 }

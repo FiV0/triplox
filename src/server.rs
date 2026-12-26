@@ -35,7 +35,6 @@ use hyper_util::service::TowerToHyperService;
 
 use crate::error::TriploxError;
 use crate::incremental::subscription::SubscriptionDeltas;
-use crate::log::TxLog;
 use crate::node::{Database, IntoQuery, Node, QueryNode, SubmitNode, TransactionResult};
 use triplox_client::msgpack_codec::{
     decode_execute_request, decode_open_db_request, decode_query_request, decode_subscribe_request,
@@ -127,10 +126,7 @@ impl IntoResponse for ApiError {
 // Route handlers
 // ---------------------------------------------------------------------------
 
-async fn open_db<L: TxLog + 'static>(
-    State(state): State<Arc<Server<L>>>,
-    body: Bytes,
-) -> Result<Response, ApiError> {
+async fn open_db(State(state): State<Arc<Server>>, body: Bytes) -> Result<Response, ApiError> {
     let open_request = decode_open_db_request(&body).map_err(|e| {
         ApiError::bad_request(
             ErrorCode::InvalidStartup,
@@ -168,10 +164,7 @@ async fn open_db<L: TxLog + 'static>(
     Ok(ok_response(body))
 }
 
-async fn query<L: TxLog + 'static>(
-    State(state): State<Arc<Server<L>>>,
-    body: Bytes,
-) -> Result<Response, ApiError> {
+async fn query(State(state): State<Arc<Server>>, body: Bytes) -> Result<Response, ApiError> {
     let query_request = decode_query_request(&body).map_err(|e| {
         ApiError::bad_request(
             ErrorCode::ParseError,
@@ -217,10 +210,7 @@ async fn query<L: TxLog + 'static>(
     Ok(ok_response(body))
 }
 
-async fn submit_tx<L: TxLog + 'static>(
-    State(state): State<Arc<Server<L>>>,
-    body: Bytes,
-) -> Result<Response, ApiError> {
+async fn submit_tx(State(state): State<Arc<Server>>, body: Bytes) -> Result<Response, ApiError> {
     let request = decode_execute_request(&body).map_err(|e| {
         ApiError::bad_request(
             ErrorCode::TxError,
@@ -239,10 +229,7 @@ async fn submit_tx<L: TxLog + 'static>(
     Ok(ok_response(body))
 }
 
-async fn execute_tx<L: TxLog + 'static>(
-    State(state): State<Arc<Server<L>>>,
-    body: Bytes,
-) -> Result<Response, ApiError> {
+async fn execute_tx(State(state): State<Arc<Server>>, body: Bytes) -> Result<Response, ApiError> {
     let request = decode_execute_request(&body).map_err(|e| {
         ApiError::bad_request(
             ErrorCode::TxError,
@@ -275,9 +262,7 @@ async fn execute_tx<L: TxLog + 'static>(
     Ok(ok_response(body))
 }
 
-async fn flush_db<L: TxLog + 'static>(
-    State(state): State<Arc<Server<L>>>,
-) -> Result<Response, ApiError> {
+async fn flush_db(State(state): State<Arc<Server>>) -> Result<Response, ApiError> {
     state
         .node
         .flush_db()
@@ -286,10 +271,7 @@ async fn flush_db<L: TxLog + 'static>(
     Ok(ok_response(Vec::new()))
 }
 
-async fn subscribe<L: TxLog + 'static>(
-    State(state): State<Arc<Server<L>>>,
-    body: Bytes,
-) -> Result<Response, ApiError> {
+async fn subscribe(State(state): State<Arc<Server>>, body: Bytes) -> Result<Response, ApiError> {
     let request = decode_subscribe_request(&body).map_err(|e| {
         ApiError::bad_request(
             ErrorCode::ParseError,
@@ -436,26 +418,26 @@ fn subscription_body(
 // Server
 // ---------------------------------------------------------------------------
 
-fn build_router<L: TxLog + 'static>(state: Arc<Server<L>>) -> Router {
+fn build_router(state: Arc<Server>) -> Router {
     Router::new()
-        .route("/db/open", post(open_db::<L>))
-        .route("/db/query", post(query::<L>))
-        .route("/db/subscribe", post(subscribe::<L>))
-        .route("/tx/submit", post(submit_tx::<L>))
-        .route("/tx/execute", post(execute_tx::<L>))
+        .route("/db/open", post(open_db))
+        .route("/db/query", post(query))
+        .route("/db/subscribe", post(subscribe))
+        .route("/tx/submit", post(submit_tx))
+        .route("/tx/execute", post(execute_tx))
         // Writer-only; a future reader node should reject this like the tx routes.
-        .route("/db/flush", post(flush_db::<L>))
+        .route("/db/flush", post(flush_db))
         .layer(DefaultBodyLimit::max(DEFAULT_MAX_MESSAGE_SIZE as usize))
         .with_state(state)
 }
 
-pub struct Server<L: TxLog> {
-    node: Arc<Node<L>>,
+pub struct Server {
+    node: Arc<Node>,
     shutdown: CancellationToken,
 }
 
-impl<L: TxLog + 'static> Server<L> {
-    pub fn new(node: Arc<Node<L>>) -> Self {
+impl Server {
+    pub fn new(node: Arc<Node>) -> Self {
         Server {
             node,
             shutdown: CancellationToken::new(),
@@ -611,7 +593,11 @@ async fn drain_connections(join_set: &mut JoinSet<()>, name: &str) {
     .await
     {
         Ok(()) => info!("All {} connections drained", name),
-        Err(_) => warn!("Drain timeout (30s) exceeded"),
+        Err(_) => {
+            warn!("Drain timeout (30s) exceeded; aborting remaining connections");
+            // Wait for aborted tasks to drop their Server and Node Arc handles.
+            join_set.shutdown().await;
+        }
     }
 }
 

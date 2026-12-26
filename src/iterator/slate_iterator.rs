@@ -6,7 +6,7 @@ use anyhow::Error;
 use slatedb::{DbMetadataOps, DbReadOps};
 use tokio::runtime::Handle;
 
-use crate::slate::DEFAULT_SCAN_OPTIONS;
+use crate::slate::DURABLE_SCAN_OPTIONS;
 
 pub(crate) trait Index {
     fn count(&self) -> Result<u64, Error>;
@@ -47,7 +47,7 @@ where
     {
         let prefix_bytes = Bytes::from(prefix.to_vec());
         let mut iterator =
-            handle.block_on(slate.scan_prefix_with_options(prefix, .., &DEFAULT_SCAN_OPTIONS))?;
+            handle.block_on(slate.scan_prefix_with_options(prefix, .., &DURABLE_SCAN_OPTIONS))?;
         let mut current_key = None;
         if let Some(next_key) = handle.block_on(iterator.next())? {
             current_key = Some(next_key.key.clone());
@@ -269,10 +269,16 @@ mod tests {
         let range_stats = components.range_stats.clone();
         let handle = Handle::current();
 
-        slate.put(&make_key(PFX, b"aa"), b"").await;
-        slate.put(&make_key(PFX, b"bb"), b"").await;
-        slate.put(&make_key(PFX, b"cc"), b"").await;
-        slate.put(&make_key(OTHER_PFX, b"xx"), b"").await;
+        slate.put(&make_key(PFX, b"aa"), b"").await.unwrap();
+        slate.put(&make_key(PFX, b"bb"), b"").await.unwrap();
+        slate.put(&make_key(PFX, b"cc"), b"").await.unwrap();
+        slate
+            .put(&make_key(OTHER_PFX, b"xx"), b"")
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
 
@@ -300,9 +306,15 @@ mod tests {
         let range_stats = components.range_stats.clone();
         let handle = Handle::current();
 
-        slate.put(&make_key(PFX, b"aa"), b"").await;
-        slate.put(&make_key(PFX, b"cc"), b"").await;
-        slate.put(&make_key(PFX, b"ee"), b"").await;
+        slate.put(&make_key(PFX, b"aa"), b"").await.unwrap();
+        slate.put(&make_key(PFX, b"cc"), b"").await.unwrap();
+        slate
+            .put(&make_key(PFX, b"ee"), b"")
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
 
@@ -327,7 +339,13 @@ mod tests {
         let range_stats = components.range_stats.clone();
         let handle = Handle::current();
 
-        slate.put(&make_key(OTHER_PFX, b"aa"), b"").await;
+        slate
+            .put(&make_key(OTHER_PFX, b"aa"), b"")
+            .await
+            .unwrap()
+            .await_durable()
+            .await
+            .unwrap();
 
         let sdb = slate;
 

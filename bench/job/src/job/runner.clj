@@ -97,7 +97,8 @@
 
 (defn- report-progress!
   "Prints ingestion progress to the runner log every 10 seconds until stopped.
-  For Triplox, tx ids are file log offsets, so `behind` is the unindexed log size."
+  For Triplox, tx ids are sequential, so `behind` counts the submitted transactions
+  that are not indexed yet."
   [engine progress]
   (let [start (System/nanoTime)
         previous (atom [start 0])
@@ -109,12 +110,12 @@
                       (let [{:keys [table table-index tables rows transactions last-tx]} @progress
                             now (System/nanoTime)
                             [then rows-then] @previous
-                            ;; MB only holds for a file log (tx ids are byte offsets); memory and Kafka tx ids count records.
                             behind (when-let [indexed-tx-id (:indexed-tx-id-fn engine)]
                                      (when last-tx
                                        (try (let [indexed (indexed-tx-id)]
-                                              (format " indexed tx-id %d indexing %.1f MB behind"
-                                                      indexed (/ (- (:tx-id last-tx) indexed) 1e6)))
+                                              ;; Indexing can pass `last-tx`, which was read first.
+                                              (format " indexed tx-id %d indexing %d transactions behind"
+                                                      indexed (max 0 (- (:tx-id last-tx) indexed))))
                                             (catch Exception _ " indexing lag unknown"))))]
 
                         (reset! previous [now (or rows 0)])

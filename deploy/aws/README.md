@@ -1,14 +1,13 @@
 # Triplox AWS stress-test deployment
 
-A small, stress-testable AWS deployment that mirrors `docker/docker-compose-kafka.yml`
-on real infrastructure. Three roles, each on its own EC2 instance (so a stress test
+A small, stress-testable AWS deployment that mirrors `docker/docker-compose.yml`
+on real infrastructure. Two roles, each on its own EC2 instance (so a stress test
 attributes bottlenecks cleanly):
 
-- **AutoMQ** — single-node Kafka-on-S3 broker (`r6i.large`).
 - **Triplox** — the database server under test (`m6id.xlarge`, local NVMe cache).
 - **Load-gen** — optional AuctionMark benchmark (`c6i.xlarge`), **off by default**.
 
-Storage is three S3 buckets (Triplox SlateDB + AutoMQ data/ops). Admin access is via
+Storage is one S3 bucket for SlateDB. Admin access is via
 SSM Session Manager (no SSH). State is local (`terraform.tfstate`, gitignored).
 
 Works with OpenTofu (`tofu`) or Terraform (`terraform`) — plain HCL, no Cloud-only features.
@@ -18,9 +17,10 @@ Works with OpenTofu (`tofu`) or Terraform (`terraform`) — plain HCL, no Cloud-
 1. **AWS credentials** with permission to create VPC/EC2/S3/IAM/SSM resources, exported
    in your environment (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION`) or
    an `~/.aws` profile.
-2. **A published Triplox image on GHCR.** The published image includes the `kafka`
-   feature, so the default `ghcr.io/fiv0/triplox:snapshot` (or a version tag) works
-   as-is. Confirm it is pullable before applying:
+2. **A published Triplox image on GHCR.** The default is
+   `ghcr.io/fiv0/triplox:snapshot`. `0.1.0-alpha.10` and older require a `[log]`
+   section and do not start with this config. Confirm the image is pullable before
+   applying:
    ```bash
    docker pull ghcr.io/fiv0/triplox:snapshot
    ```
@@ -41,7 +41,7 @@ By default **no public 5490 ingress is opened** — reach Triplox via the SSM
 port-forward tunnel (below) or from inside the VPC. Set `admin_cidr` to your own
 IP/32 only if you want direct public access; the protocol is unauthenticated, so
 never leave it at a wide range. Apply takes a few minutes; the instances finish
-provisioning via user_data (Docker pulls + AutoMQ topic creation) after boot.
+provisioning via user_data (Docker pulls) after boot.
 
 ## Shell access (SSM Session Manager)
 
@@ -86,10 +86,8 @@ Leave it running and point a client at `localhost:5490`.
 ```bash
 tofu output                       # endpoint, bucket names, ssm_sessions
 
-# On the AutoMQ node:
-sudo docker logs automq           # broker up; tx-log topic created
 # On the Triplox node:
-sudo docker logs triplox          # kafka mode resolved, listening on 5490 (no crash-loop)
+sudo docker logs triplox          # remote mode resolved, listening on 5490 (no crash-loop)
 sudo cat /var/log/triplox-userdata.log   # provisioning log if a container is missing
 ```
 
@@ -112,4 +110,4 @@ Triplox node (the unit under test) via `-var triplox_instance_type=m6id.2xlarge`
 tofu destroy
 ```
 
-Buckets use `force_destroy = true` so destroy works without emptying them first.
+The bucket uses `force_destroy = true` so destroy works without emptying it first.

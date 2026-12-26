@@ -4,7 +4,7 @@ pub mod cdc;
 
 use slatedb::config::{
     CompactorOptions, DurabilityLevel, GarbageCollectorDirectoryOptions, GarbageCollectorOptions,
-    ObjectStoreCacheOptions, ReadOptions, ScanOptions, Settings, WriteOptions,
+    ObjectStoreCacheOptions, ScanOptions, Settings, WriteOptions,
 };
 use slatedb::db_cache::foyer::{FoyerCache, FoyerCacheOptions};
 use slatedb::db_cache::{DbCache, SplitCache};
@@ -24,6 +24,8 @@ use crate::util::random_string;
 pub const DEFAULT_BLOCK_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const DEFAULT_META_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 pub const DEFAULT_RANGE_STATS_CACHE_BYTES: u64 = 512 * 1024 * 1024;
+const DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(1);
+// Each flush fsyncs a new WAL file and its parent directory, so batch a bit longer than in-memory.
 const DEFAULT_LOCAL_WAL_FLUSH_INTERVAL: Duration = Duration::from_millis(10);
 const OBJECT_STORE_IO_THREADS: usize = 2;
 
@@ -110,77 +112,80 @@ impl std::fmt::Debug for SlateComponents {
     }
 }
 
-async fn build_in_memory_slate(write_runtime: Option<&Handle>) -> SlateComponents {
-    let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
-    let path = format!("tmp/triplox-{}", random_string(10));
-    let mut builder = Db::builder(path.clone(), object_store.clone())
-        .with_settings(Settings {
-            flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
-            ..Settings::default()
-        })
+async fn open_slate(
+    object_path: String,
+    object_store: Arc<dyn ObjectStore>,
+    settings: Settings,
+    write_runtime: Option<&Handle>,
+) -> Result<SlateComponents, anyhow::Error> {
+    let mut builder = Db::builder(object_path.clone(), object_store.clone())
+        .with_settings(settings)
         .with_db_cache(default_db_cache(), 0);
     if let Some(write_runtime) = write_runtime {
         builder = builder.with_write_runtime(write_runtime.clone());
     }
-    let db = Arc::new(builder.build().await.unwrap());
+    let db = Arc::new(builder.build().await?);
     let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
         db.clone(),
-        path.clone(),
+        object_path.clone(),
         object_store.clone(),
         Some(default_range_stats_cache()),
         None,
     ));
-    SlateComponents {
+    Ok(SlateComponents {
         db,
-        object_path: path,
+        object_path,
         object_store,
         range_stats,
-    }
+    })
 }
 
 pub async fn in_memory_slate() -> SlateComponents {
-    build_in_memory_slate(None).await
+    let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
+    let path = format!("tmp/triplox-{}", random_string(10));
+    let settings = Settings {
+        flush_interval: Some(DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL),
+        ..Settings::default()
+    };
+    open_slate(path, object_store, settings, None)
+        .await
+        .unwrap()
 }
 
 // SlateDB's batch-writer, which every write and `Db::close` go through, runs on `write_runtime`.
-pub async fn in_memory_slate_with_write_runtime(write_runtime: &Handle) -> SlateComponents {
-    build_in_memory_slate(Some(write_runtime)).await
+pub async fn in_memory_slate_with_write_runtime(
+    write_runtime: &Handle,
+) -> Result<SlateComponents, anyhow::Error> {
+    in_memory_slate_with_flush_interval(write_runtime, DEFAULT_IN_MEMORY_WAL_FLUSH_INTERVAL).await
 }
 
-pub async fn local_slate(root_path: &Path, write_runtime: &Handle) -> SlateComponents {
-    let object_store: Arc<dyn ObjectStore> = Arc::new(
-        LocalFileSystem::new_with_prefix(root_path)
-            .unwrap()
-            .with_fsync(true),
-    );
+pub(crate) async fn in_memory_slate_with_flush_interval(
+    write_runtime: &Handle,
+    flush_interval: Duration,
+) -> Result<SlateComponents, anyhow::Error> {
+    let object_store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
+    let path = format!("tmp/triplox-{}", random_string(10));
+    let settings = Settings {
+        flush_interval: Some(flush_interval),
+        ..Settings::default()
+    };
+    open_slate(path, object_store, settings, Some(write_runtime)).await
+}
+
+pub async fn local_slate(
+    root_path: &Path,
+    write_runtime: &Handle,
+) -> Result<SlateComponents, anyhow::Error> {
+    let object_store: Arc<dyn ObjectStore> =
+        Arc::new(LocalFileSystem::new_with_prefix(root_path)?.with_fsync(true));
     let slate_path = "triplox".to_string();
-    let db = Arc::new(
-        Db::builder(slate_path.clone(), object_store.clone())
-            .with_settings(Settings {
-                flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
-                compactor_options: Some(default_compactor_options()),
-                garbage_collector_options: Some(default_garbage_collector_options()),
-                ..Settings::default()
-            })
-            .with_db_cache(default_db_cache(), 0)
-            .with_write_runtime(write_runtime.clone())
-            .build()
-            .await
-            .unwrap(),
-    );
-    let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
-        db.clone(),
-        slate_path.clone(),
-        object_store.clone(),
-        Some(default_range_stats_cache()),
-        None,
-    ));
-    SlateComponents {
-        db,
-        object_path: slate_path,
-        object_store,
-        range_stats,
-    }
+    let settings = Settings {
+        flush_interval: Some(DEFAULT_LOCAL_WAL_FLUSH_INTERVAL),
+        compactor_options: Some(default_compactor_options()),
+        garbage_collector_options: Some(default_garbage_collector_options()),
+        ..Settings::default()
+    };
+    open_slate(slate_path, object_store, settings, Some(write_runtime)).await
 }
 
 pub async fn remote_slate(
@@ -197,8 +202,7 @@ pub async fn remote_slate(
         .with_http_connector(SpawnedReqwestConnector::new(
             OBJECT_STORE_IO_RUNTIME.handle().clone(),
         ))
-        .build()
-        .expect("failed to build S3 object store");
+        .build()?;
 
     let object_store: Arc<dyn ObjectStore> = Arc::new(s3);
     let cache_path = storage.cache_path.join("cache");
@@ -219,33 +223,20 @@ pub async fn remote_slate(
         ..Settings::default()
     };
     // TODO: hardcoded path — reconsider when adding database creation functions
-    let db = Arc::new(
-        Db::builder("triplox", object_store.clone())
-            .with_settings(settings)
-            .with_db_cache(default_db_cache(), 0)
-            .with_write_runtime(write_runtime.clone())
-            .build()
-            .await?,
-    );
-    let path = "triplox".to_string();
-    let range_stats = Arc::new(slatedb_estimates::RangeStats::new(
-        db.clone(),
-        path.clone(),
-        object_store.clone(),
-        Some(default_range_stats_cache()),
-        None,
-    ));
-    Ok(SlateComponents {
-        db,
-        object_path: path,
+    open_slate(
+        "triplox".to_string(),
         object_store,
-        range_stats,
-    })
+        settings,
+        Some(write_runtime),
+    )
+    .await
 }
 
 pub const DEFAULT_WRITE_OPTIONS: WriteOptions = WriteOptions { seqnum: 0 };
 
-pub const DEFAULT_SCAN_OPTIONS: ScanOptions = ScanOptions {
+// Also reads writes that are in the memtable but not yet durable. The indexer needs this, because it
+// processes the next transaction before the previous one has been flushed.
+pub const MEMORY_SCAN_OPTIONS: ScanOptions = ScanOptions {
     durability_filter: DurabilityLevel::Memory,
     dirty: false,
     read_ahead_bytes: 1,
@@ -254,4 +245,10 @@ pub const DEFAULT_SCAN_OPTIONS: ScanOptions = ScanOptions {
     order: slatedb::IterationOrder::Ascending,
     filter_context: None,
     tracing_options: None,
+};
+
+// Reads only data flushed to durable storage, so client queries never see unflushed memtable writes.
+pub const DURABLE_SCAN_OPTIONS: ScanOptions = ScanOptions {
+    durability_filter: DurabilityLevel::Remote,
+    ..MEMORY_SCAN_OPTIONS
 };

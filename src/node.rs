@@ -1,29 +1,22 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Error;
 use tokio::runtime::Handle;
 
 use crate::clock;
-#[cfg(feature = "kafka")]
-use crate::config::KafkaLogConfig;
 use crate::config::{IncrementalConfig, RemoteStorageConfig};
 use crate::error::TriploxError;
-use crate::file_log::FileLog;
 use crate::incremental::{
     IncrementalQueryHandle, IncrementalQueryService, IncrementalQuerySubscription,
 };
-use crate::indexer::{latest_tx_key_from_sdb, Indexer, TxOutcome, DEFAULT_TX_COMPLETION_CAPACITY};
+use crate::indexer::{latest_tx_key_from_sdb, Indexer};
 use crate::indexer_runtime::IndexerRuntime;
-#[cfg(feature = "kafka")]
-use crate::kafka_log::KafkaLog;
-use crate::log::{subscribe_on, TxLog, TxLogReader, TxLogWriter};
-use crate::memory_log::MemoryLog;
-use crate::ops::{QueryArg, TxOp};
+use crate::ops::QueryArg;
 use crate::slate::{
     in_memory_slate_with_write_runtime, local_slate, remote_slate, SlateComponents,
 };
+use crate::write_pipeline::WritePipeline;
 use edn::query::ParsedQuery;
 use slatedb::config::{FlushOptions, FlushType};
 use tokio_util::sync::CancellationToken;
@@ -38,182 +31,92 @@ const DEFAULT_LOCAL_CDC_POLL_INTERVAL: Duration = Duration::from_millis(10);
 // Quasi infinite: tokio maps an overflowing deadline to a far-future one.
 const DB_AS_OF_INDEXING_TIMEOUT: Duration = Duration::MAX;
 
-pub struct Node<L: TxLog> {
-    log: Arc<L>,
-    indexer: Arc<tokio::sync::RwLock<Indexer>>,
+pub struct Node {
+    pipeline: WritePipeline,
     pub(crate) slate: SlateComponents,
     cancel: CancellationToken,
     incremental: IncrementalQueryService,
     indexer_runtime: IndexerRuntime,
 }
 
-impl<L: TxLog> Node<L> {
-    /// Shared setup: bootstrap the database, ensure the log's bootstrap record,
-    /// subscribe the indexer, and wait for catch-up of un-indexed log records.
-    async fn from_slate_and_tx_log(
+impl Node {
+    /// Shared writer setup: bootstrap or recover metadata from EAV, start the
+    /// direct-to-SlateDB write pipeline, and start the incremental query service.
+    async fn from_slate(
         slate: SlateComponents,
-        log: Arc<L>,
         incremental_storage_path: PathBuf,
         cdc_poll_interval: Duration,
         indexer_runtime: IndexerRuntime,
         incremental_config: IncrementalConfig,
     ) -> Result<Self, Error> {
         let metadata = crate::bootstrap::init_db(&slate).await?;
+        let latest_tx = latest_tx_key_from_sdb(slate.db.as_ref()).await?;
+        let indexer = Indexer::new(slate.db.clone(), metadata, latest_tx);
+        let cancel = CancellationToken::new();
 
-        let latest_indexed = latest_tx_key_from_sdb(slate.db.as_ref()).await?;
-        if latest_indexed == *crate::bootstrap::BOOTSTRAP_TX_KEY {
-            log.ensure_bootstrap_record().await?;
-        }
-        let indexer = Arc::new(tokio::sync::RwLock::new(Indexer::new(
-            slate.db.clone(),
-            metadata,
-            latest_indexed,
-            DEFAULT_TX_COMPLETION_CAPACITY,
-        )));
+        let pipeline = WritePipeline::start(
+            indexer,
+            Box::new(clock::SystemClock),
+            indexer_runtime.handle.clone(),
+            cancel.child_token(),
+        );
 
-        let after_tx_id = Some(latest_indexed.tx_id);
-
-        // TODO: This read_txs_after is called here and then again in the catch-up phase of
-        // the subscriber.
-        // Read the last tx_key from the log before subscribing (for catch-up awaiting)
-        let records = log.read_txs_after(after_tx_id, u16::MAX).await?;
-        let last_tx_key = records.last().map(|r| r.tx_key);
-
-        // Create a waiter for catch-up completion
-        let waiter = match last_tx_key {
-            Some(_) => Some(indexer.read().await.tx_waiter()),
-            None => None,
-        };
-
-        let cancel = subscribe_on(
-            &indexer_runtime.handle,
-            log.clone(),
-            after_tx_id,
-            indexer.clone(),
-        )
-        .await;
         let incremental = IncrementalQueryService::new(
             incremental_storage_path,
             cancel.clone(),
             &slate,
-            indexer.clone(),
+            pipeline.published_rx().clone(),
             cdc_poll_interval,
             incremental_config,
         )
         .await?;
 
-        // Wait for catch-up to complete if there are un-indexed transactions
-        if let Some((tx_key, waiter)) = last_tx_key.zip(waiter) {
-            waiter.await_indexed(tx_key).await?;
-        }
-
         Ok(Node {
-            log,
-            indexer,
+            pipeline,
             slate,
             cancel,
             incremental,
             indexer_runtime,
         })
     }
-}
 
-impl Node<MemoryLog> {
     pub async fn memory_node() -> Self {
         Self::memory_node_with_incremental(IncrementalConfig::default()).await
     }
 
     pub async fn memory_node_with_incremental(incremental_config: IncrementalConfig) -> Self {
         let indexer_runtime = IndexerRuntime::start().await.unwrap();
-        let slate = in_memory_slate_with_write_runtime(&indexer_runtime.handle).await;
-        let metadata = crate::bootstrap::init_db(&slate).await.unwrap();
-        let bootstrap_tx_key = *crate::bootstrap::BOOTSTRAP_TX_KEY;
-        let indexer = Arc::new(tokio::sync::RwLock::new(Indexer::new(
-            slate.db.clone(),
-            metadata,
-            bootstrap_tx_key,
-            DEFAULT_TX_COMPLETION_CAPACITY,
-        )));
-        let log = Arc::new(MemoryLog::new(Box::new(clock::SystemClock)));
-        log.ensure_bootstrap_record().await.unwrap();
-
-        let cancel = subscribe_on(
-            &indexer_runtime.handle,
-            log.clone(),
-            Some(bootstrap_tx_key.tx_id),
-            indexer.clone(),
-        )
-        .await;
-        let incremental = IncrementalQueryService::new(
+        let slate = in_memory_slate_with_write_runtime(&indexer_runtime.handle)
+            .await
+            .unwrap();
+        Self::from_slate(
+            slate,
             std::env::temp_dir().join(format!(
                 "triplox-dbsp-incremental-{}",
                 crate::util::random_string(10)
             )),
-            cancel.clone(),
-            &slate,
-            indexer.clone(),
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
-            incremental_config,
-        )
-        .await
-        .unwrap();
-
-        Node {
-            log,
-            indexer,
-            slate,
-            cancel,
-            incremental,
-            indexer_runtime,
-        }
-    }
-}
-
-impl Node<FileLog> {
-    /// Create the FileLog at `log_file` and finish setup via `from_slate_and_tx_log`.
-    async fn from_slate_and_log(
-        slate: SlateComponents,
-        log_file: &Path,
-        incremental_storage_path: PathBuf,
-        cdc_poll_interval: Duration,
-        indexer_runtime: IndexerRuntime,
-        incremental_config: IncrementalConfig,
-    ) -> Result<Self, Error> {
-        let log = Arc::new(FileLog::new(log_file, Box::new(clock::SystemClock))?);
-        Self::from_slate_and_tx_log(
-            slate,
-            log,
-            incremental_storage_path,
-            cdc_poll_interval,
             indexer_runtime,
             incremental_config,
         )
         .await
+        .unwrap()
     }
 
-    pub async fn local_node(storage_path: &Path, log_path: &Path) -> Result<Self, Error> {
-        Self::local_node_with_incremental(storage_path, log_path, IncrementalConfig::default())
-            .await
+    pub async fn local_node(storage_path: &Path) -> Result<Self, Error> {
+        Self::local_node_with_incremental(storage_path, IncrementalConfig::default()).await
     }
 
     pub async fn local_node_with_incremental(
         storage_path: &Path,
-        log_path: &Path,
         incremental_config: IncrementalConfig,
     ) -> Result<Self, Error> {
         let indexer_runtime = IndexerRuntime::start().await?;
-        std::fs::create_dir_all(storage_path.join("db"))?;
         let db_path = storage_path.join("db");
-        let slate = local_slate(&db_path, &indexer_runtime.handle).await;
-        if let Some(parent) = log_path
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-        {
-            std::fs::create_dir_all(parent)?;
-        }
-        Self::from_slate_and_log(
+        std::fs::create_dir_all(&db_path)?;
+        let slate = local_slate(&db_path, &indexer_runtime.handle).await?;
+        Self::from_slate(
             slate,
-            log_path,
             storage_path.join("dbsp"),
             DEFAULT_LOCAL_CDC_POLL_INTERVAL,
             indexer_runtime,
@@ -222,30 +125,19 @@ impl Node<FileLog> {
         .await
     }
 
-    pub async fn remote_node(
-        storage: &RemoteStorageConfig,
-        log_path: &Path,
-    ) -> Result<Self, Error> {
-        Self::remote_node_with_incremental(storage, log_path, IncrementalConfig::default()).await
+    pub async fn remote_node(storage: &RemoteStorageConfig) -> Result<Self, Error> {
+        Self::remote_node_with_incremental(storage, IncrementalConfig::default()).await
     }
 
     pub async fn remote_node_with_incremental(
         storage: &RemoteStorageConfig,
-        log_path: &Path,
         incremental_config: IncrementalConfig,
     ) -> Result<Self, Error> {
         let indexer_runtime = IndexerRuntime::start().await?;
-        if let Some(parent) = log_path
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-        {
-            std::fs::create_dir_all(parent)?;
-        }
         std::fs::create_dir_all(&storage.cache_path)?;
         let slate = remote_slate(storage, &indexer_runtime.handle).await?;
-        Self::from_slate_and_log(
+        Self::from_slate(
             slate,
-            log_path,
             storage.cache_path.join("dbsp"),
             Duration::from_micros(storage.cdc_poll_interval_us.get()),
             indexer_runtime,
@@ -253,49 +145,19 @@ impl Node<FileLog> {
         )
         .await
     }
-}
 
-#[cfg(feature = "kafka")]
-impl Node<KafkaLog> {
-    pub async fn kafka_node(
-        storage: &RemoteStorageConfig,
-        log: &KafkaLogConfig,
-    ) -> Result<Self, Error> {
-        Self::kafka_node_with_incremental(storage, log, IncrementalConfig::default()).await
-    }
-
-    pub async fn kafka_node_with_incremental(
-        storage: &RemoteStorageConfig,
-        log: &KafkaLogConfig,
-        incremental_config: IncrementalConfig,
-    ) -> Result<Self, Error> {
-        let indexer_runtime = IndexerRuntime::start().await?;
-        std::fs::create_dir_all(&storage.cache_path)?;
-        let slate = remote_slate(storage, &indexer_runtime.handle).await?;
-        let log = Arc::new(KafkaLog::new(&log.bootstrap_servers, log.topic.clone()).await?);
-        Self::from_slate_and_tx_log(
-            slate,
-            log,
-            storage.cache_path.join("dbsp"),
-            Duration::from_micros(storage.cdc_poll_interval_us.get()),
-            indexer_runtime,
-            incremental_config,
-        )
-        .await
-    }
-}
-
-impl<L: TxLog> Node<L> {
     pub async fn close(self) -> Result<(), Error> {
+        let pipeline_result = self.pipeline.shutdown().await;
         let incremental_result = self.incremental.shutdown().await;
         self.cancel.cancel();
         // SlateDB's batch-writer runs on the indexer runtime, and db.close() waits
-        // for that task to finish flushing and shut down. Keep the runtime running
+        // for that task to finish flushing and shut down. Keep the runtime alive
         // until db.close() completes.
         let db_result = self.slate.db.close().await.map_err(Error::from);
         let indexer_result = self.indexer_runtime.shutdown().await;
 
         let mut errors = [
+            ("Write pipeline shutdown failed", pipeline_result),
             ("Incremental query shutdown failed", incremental_result),
             ("SlateDB close failed", db_result),
             ("Indexer runtime shutdown failed", indexer_result),
@@ -315,22 +177,22 @@ impl<L: TxLog> Node<L> {
     }
 
     async fn db_as_of_with_timeout(&self, tx_key: TxKey, timeout: Duration) -> Result<DB, Error> {
-        let waiter = self.indexer.read().await.tx_waiter();
-        tokio::time::timeout(timeout, waiter.await_indexed(tx_key))
-            .await
-            .map_err(|_| TriploxError::TxIndexingTimeout {
-                tx_id: tx_key.tx_id,
-                timeout,
-            })??;
+        let mut rx = self.pipeline.published_rx().clone();
+        let ident_map = tokio::time::timeout(timeout, async {
+            let state = rx
+                .wait_for(|basis| basis.latest_tx_key.tx_id >= tx_key.tx_id)
+                .await
+                .map_err(|_| {
+                    anyhow::anyhow!("Writer shut down while waiting for tx {}", tx_key.tx_id)
+                })?;
+            Ok::<_, Error>(state.schema.ident_map.clone())
+        })
+        .await
+        .map_err(|_| TriploxError::TxIndexingTimeout {
+            tx_id: tx_key.tx_id,
+            timeout,
+        })??;
 
-        let ident_map = self
-            .indexer
-            .read()
-            .await
-            .metadata()
-            .schema
-            .ident_map
-            .clone();
         let handle = Handle::current();
         let range_stats = self.slate.range_stats.clone();
         Ok(DB::new(
@@ -363,7 +225,9 @@ impl<L: TxLog> Node<L> {
         self.incremental.unregister(handle).await
     }
 
-    /// Flush the WAL to object storage. Writer-only.
+    /// Flush SlateDB's WAL to object storage. Internal; backs `POST /db/flush`.
+    ///
+    /// Transactions that are queued but not yet indexed are not covered.
     pub(crate) async fn flush_db(&self) -> Result<(), Error> {
         self.slate
             .db
@@ -375,46 +239,25 @@ impl<L: TxLog> Node<L> {
     }
 }
 
-impl<L: TxLog> SubmitNode for Node<L> {
+impl SubmitNode for Node {
     async fn submit_tx<O: IntoTxOp>(&self, ops: Vec<O>) -> Result<TxKey, Error> {
         let ops = collect_tx_ops(ops)?;
-        let serialized = bincode::serialize(&ops)?;
-        self.log.append_tx(serialized).await
+        self.pipeline.submit_tx(ops).await
     }
 
     async fn execute_tx<O: IntoTxOp>(&self, ops: Vec<O>) -> Result<TransactionResult, Error> {
         let ops = collect_tx_ops(ops)?;
-        let serialized = bincode::serialize(&ops)?;
-
-        let waiter = self.indexer.read().await.tx_waiter();
-
-        let tx_key = self.log.append_tx(serialized).await?;
-
-        let completion = waiter.await_tx(tx_key).await?;
-        match completion.outcome {
-            TxOutcome::Committed => Ok(TransactionResult::TxCommitted(completion.tx_key)),
-            // TODO: Assure identical errors on live and reconstruction path. See #393.
-            TxOutcome::Aborted(e) => Ok(TransactionResult::TxAborted(
-                completion.tx_key,
-                anyhow::anyhow!("{:#}", e).into(),
-            )),
-            // A technical indexer failure wrote no tx entity; surface it as an error.
-            TxOutcome::Failed(e) => Err(anyhow::anyhow!("{:#}", e)),
-        }
+        self.pipeline.execute_tx(ops).await
     }
 }
 
-impl<L: TxLog> QueryNode for Node<L> {
+impl QueryNode for Node {
     type DB = DB;
 
     async fn db(&self) -> Result<DB, Error> {
-        // Read both under one lock so the ident map covers every tx up to tx_key.
         let (tx_key, ident_map) = {
-            let indexer = self.indexer.read().await;
-            (
-                indexer.latest_tx_key(),
-                indexer.metadata().schema.ident_map.clone(),
-            )
+            let basis = self.pipeline.published_rx().borrow();
+            (basis.latest_tx_key, basis.schema.ident_map.clone())
         };
         let handle = Handle::current();
         let range_stats = self.slate.range_stats.clone();
@@ -449,6 +292,7 @@ mod tests {
     use edn::kw;
     use edn::Keyword;
     use regex::Regex;
+    use slatedb::{CloseReason, ErrorKind};
     use triplox_client::transaction::TransactionResult;
 
     /// Define common test attributes (name, age, email, follows) through the standard tx path.
@@ -466,11 +310,30 @@ mod tests {
         assert!(re.is_match(&error), "unexpected error: {}", error);
     }
 
+    /// Assert that `db` holds one aborted tx entity for `tx_id` and that its error contains `error`.
+    async fn assert_aborted_tx_entity(db: &DB, tx_id: i64, error: &str) {
+        let query = format!(
+            "{{:find [?ident ?error]
+              :where [[?tx :db/txId {tx_id}]
+                      [?tx :db/txResult ?r]
+                      [?r :db/ident ?ident]
+                      [?tx :db/txError ?error]]}}"
+        );
+        let result = db.query(query).await.unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0][0], DataType::Keyword(kw!(:db.tx/aborted)));
+        assert!(
+            matches!(&result[0][1], DataType::String(s) if s.contains(error)),
+            "expected an error that contains {error:?}, got {:?}",
+            result[0][1]
+        );
+    }
+
     fn parse_query(input: &str) -> ParsedQuery {
         edn::parse::parse_query(input).expect("query should parse")
     }
 
-    async fn flush_wal(node: &Node<MemoryLog>) {
+    async fn flush_wal(node: &Node) {
         node.slate
             .db
             .flush_with_options(FlushOptions {
@@ -491,22 +354,14 @@ mod tests {
             value: "bob".into(),
         }];
 
-        let waiter = node.indexer.read().await.tx_waiter();
-
-        // submit_tx returns immediately with a TxKey
+        // submit_tx returns a monotonic TxKey once the transaction is queued, before it is indexed.
         let tx_key = node.submit_tx(tx_ops).await.unwrap();
         assert_eq!(tx_key.tx_id, 2);
 
-        // Wait for indexer to process the transaction
-        waiter
-            .await_tx(tx_key)
-            .await
-            .expect("Transaction should be indexed");
-
-        // Verify data is queryable after async indexing
-        let db = node.db().await.unwrap();
+        // Verify data is queryable via db_as_of.
+        let db = node.db_as_of(tx_key).await.unwrap();
         let result = db
-            .query("[:find ?name :where [?e :name ?name]]")
+            .query("{:find [?name] :where [[?e :name ?name]]}")
             .await
             .unwrap();
         assert_eq!(result, vec![vec![DataType::String("bob".to_string())]]);
@@ -1136,40 +991,24 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_db_as_of_aborted_tx_opens_basis() {
+    async fn test_db_as_of_aborted_submit_tx_opens_basis() {
         let node = Node::memory_node().await;
         define_test_schema(&node).await;
 
-        let basis = match node
-            .execute_tx(vec![TxOp::Add {
+        // submit_tx has no reply, so the tx entity is the only record of the abort.
+        let aborted_tx = node
+            .submit_tx(vec![TxOp::Add {
                 entity: "e".into(),
                 attribute: kw!(:nonexistent),
                 value: "x".into(),
             }])
             .await
-            .unwrap()
-        {
-            TransactionResult::TxAborted(basis, _) => basis,
-            result => panic!("expected aborted tx, got {result:?}"),
-        };
+            .unwrap();
 
-        let db = node.db_as_of(basis).await.unwrap();
-        assert_eq!(db.tx_key(), basis);
-
-        let query_str = format!(
-            "[:find ?ident ?error \
-             :where [?tx :db/txId {}] [?tx :db/txResult ?r] [?r :db/ident ?ident] [?tx :db/txError ?error]]",
-            basis.tx_id
-        );
-        let result = db.query(query_str).await.unwrap();
-
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0][0], DataType::Keyword(kw!(:db.tx/aborted)));
-        assert!(
-            matches!(&result[0][1], DataType::String(s) if s.contains("nonexistent")),
-            "expected abort error for unknown attribute, got {:?}",
-            result[0][1]
-        );
+        let db = node.db_as_of(aborted_tx).await.unwrap();
+        assert_eq!(db.tx_key(), aborted_tx);
+        assert_aborted_tx_entity(&db, aborted_tx.tx_id, "nonexistent").await;
+        assert_eq!(node.db().await.unwrap().tx_key(), aborted_tx);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1202,9 +1041,7 @@ mod tests {
         let root_path = dir.path().to_path_buf();
 
         // First node: insert data
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         define_test_schema(&node).await;
 
         let result = node
@@ -1219,7 +1056,7 @@ mod tests {
 
         let db = node.db().await.unwrap();
         let results = db
-            .query("[:find ?name :where [?e :name ?name]]")
+            .query("{:find [?name] :where [[?e :name ?name]]}")
             .await
             .unwrap();
         assert_eq!(results.len(), 1);
@@ -1228,13 +1065,11 @@ mod tests {
         node.close().await.unwrap();
 
         // Second node: reopen at same path, verify data persisted, add more
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
 
         let db = node.db().await.unwrap();
         let results = db
-            .query("[:find ?name :where [?e :name ?name]]")
+            .query("{:find [?name] :where [[?e :name ?name]]}")
             .await
             .unwrap();
         assert_eq!(results.len(), 1);
@@ -1252,7 +1087,7 @@ mod tests {
 
         let db = node.db().await.unwrap();
         let results = db
-            .query("[:find ?name :where [?e :name ?name]]")
+            .query("{:find [?name] :where [[?e :name ?name]]}")
             .await
             .unwrap();
         assert_eq!(results.len(), 2);
@@ -1263,24 +1098,20 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_local_node_bootstrap_only_restart_does_not_skip_first_log_tx() {
+    async fn test_local_node_bootstrap_only_restart_accepts_first_tx() {
         let dir = tempfile::tempdir().unwrap();
         let root_path = dir.path().to_path_buf();
 
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         node.close().await.unwrap();
 
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         let result = tokio::time::timeout(
             std::time::Duration::from_secs(2),
             node.execute_tx(test_schema_tx()),
         )
         .await
-        .expect("first log transaction after bootstrap-only restart should not be skipped")
+        .expect("first transaction after bootstrap-only restart should not stall")
         .unwrap();
         assert!(matches!(result, TransactionResult::TxCommitted(_)));
 
@@ -1298,22 +1129,18 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_local_node_restart_skips_already_indexed_first_log_tx() {
+    async fn test_local_node_restart_preserves_bootstrap_tx() {
         let dir = tempfile::tempdir().unwrap();
         let root_path = dir.path().to_path_buf();
 
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         define_test_schema(&node).await;
         node.close().await.unwrap();
 
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         let db = node.db().await.unwrap();
         let txs = db
-            .query("[:find ?tx :where [?tx :db/txId 0]]")
+            .query("{:find [?tx] :where [[?tx :db/txId 0]]}")
             .await
             .unwrap();
         assert_eq!(txs.len(), 1);
@@ -1321,19 +1148,12 @@ mod tests {
         node.close().await.unwrap();
     }
 
-    // The indexer's `latest_indexed_tx` field must be restored on restart so that
-    // a TxWaiter for an already-indexed transaction returns immediately. Without
-    // the fix, `await_tx` falls into the broadcast loop and hangs forever because
-    // no new completions will be broadcast.
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_local_node_restart_tx_waiter_for_already_indexed_tx() {
+    async fn test_local_node_restart_db_as_of_already_committed_tx() {
         let dir = tempfile::tempdir().unwrap();
         let root_path = dir.path().to_path_buf();
 
-        // First node: bootstrap schema + insert data
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         define_test_schema(&node).await;
 
         let result = node
@@ -1351,65 +1171,42 @@ mod tests {
 
         node.close().await.unwrap();
 
-        // Second node: reopen — no new transactions
-        let node = Node::local_node(&root_path, &root_path.join("log"))
+        let node = Node::local_node(&root_path).await.unwrap();
+        let db = tokio::time::timeout(std::time::Duration::from_secs(2), node.db_as_of(basis))
             .await
+            .expect("db_as_of should resolve immediately after restart")
             .unwrap();
-
-        // A waiter obtained after restart should resolve immediately for the
-        // already-indexed tx_key. Without the fix this hangs forever.
-        let waiter = node.indexer.read().await.tx_waiter();
-        let result =
-            tokio::time::timeout(std::time::Duration::from_secs(2), waiter.await_tx(basis)).await;
-
-        assert!(
-            result.is_ok(),
-            "tx_waiter should not timeout for an already-indexed tx"
-        );
-        result.unwrap().expect("await_tx should succeed");
+        assert_eq!(db.tx_key(), basis);
 
         node.close().await.unwrap();
     }
 
-    // Restarting after a trailing semantic error should not result in node startup failure.
-    // A semantic error is just transaction history.
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_local_node_restart_over_trailing_aborted_tx() {
+    async fn test_local_node_restart_does_not_reuse_aborted_tx_id() {
         let dir = tempfile::tempdir().unwrap();
         let root_path = dir.path().to_path_buf();
 
-        // First node: bootstrap + define schema, then shut down cleanly so the
-        // schema tx is indexed into SlateDB.
-        let node = Node::local_node(&root_path, &root_path.join("log"))
+        let node = Node::local_node(&root_path).await.unwrap();
+        define_test_schema(&node).await;
+        let result = node
+            .execute_tx(vec![TxOp::Add {
+                entity: "e".into(),
+                attribute: kw!(:nonexistent),
+                value: "x".into(),
+            }])
             .await
             .unwrap();
-        define_test_schema(&node).await;
+        let aborted_tx = match result {
+            TransactionResult::TxAborted(k, _) => k,
+            other => panic!("expected aborted tx, got {other:?}"),
+        };
         node.close().await.unwrap();
 
-        // Append a fact using a non-existant attribute
-        let aborting_ops = collect_tx_ops(vec![TxOp::Add {
-            entity: "e".into(),
-            attribute: kw!(:nonexistent_attr),
-            value: "oops".into(),
-        }])
-        .unwrap();
-        let serialized = bincode::serialize(&aborting_ops).unwrap();
-        {
-            let log = FileLog::new(&root_path.join("log"), Box::new(clock::SystemClock)).unwrap();
-            log.append_tx(serialized).await.unwrap();
-        }
+        let node = Node::local_node(&root_path).await.unwrap();
+        let db = node.db().await.unwrap();
+        assert_eq!(db.tx_key(), aborted_tx);
+        assert_aborted_tx_entity(&db, aborted_tx.tx_id, "nonexistent").await;
 
-        // Restart: catch-up replays the un-indexed aborting tx as the last log
-        // record. The node must still come up.
-        let node = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            Node::local_node(&root_path, &root_path.join("log")),
-        )
-        .await
-        .expect("restart should not hang")
-        .expect("node should restart over a trailing aborted tx");
-
-        // The node is usable afterwards and the abort is recorded as history.
         let result = node
             .execute_tx(vec![TxOp::Add {
                 entity: "alice".into(),
@@ -1418,9 +1215,244 @@ mod tests {
             }])
             .await
             .unwrap();
-        assert!(matches!(result, TransactionResult::TxCommitted(_)));
+        let committed_tx = match result {
+            TransactionResult::TxCommitted(k) => k,
+            other => panic!("expected committed tx, got {other:?}"),
+        };
+        assert_eq!(committed_tx.tx_id, aborted_tx.tx_id + 1);
 
         node.close().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_db_serves_only_flushed_transactions() {
+        let indexer_runtime = IndexerRuntime::start().await.unwrap();
+        let slate = crate::slate::in_memory_slate_with_flush_interval(
+            &indexer_runtime.handle,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+        let node = Node::from_slate(
+            slate,
+            std::env::temp_dir().join(format!(
+                "triplox-dbsp-incremental-{}",
+                crate::util::random_string(10)
+            )),
+            DEFAULT_LOCAL_CDC_POLL_INTERVAL,
+            indexer_runtime,
+            IncrementalConfig::default(),
+        )
+        .await
+        .unwrap();
+
+        let schema_tx = node.submit_tx(test_schema_tx()).await.unwrap();
+        // Wait until the indexer writes the schema tx to the memtable, then flush it.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while latest_tx_key_from_sdb(node.slate.db.as_ref())
+                .await
+                .unwrap()
+                .tx_id
+                < schema_tx.tx_id
+            {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
+        flush_wal(&node).await;
+        assert_eq!(node.db_as_of(schema_tx).await.unwrap().tx_key(), schema_tx);
+
+        // Submit a data tx without flushing the WAL.
+        let unflushed_tx = node
+            .submit_tx(vec![TxOp::Add {
+                entity: "alice".into(),
+                attribute: kw!(:name),
+                value: "alice".into(),
+            }])
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while latest_tx_key_from_sdb(node.slate.db.as_ref())
+                .await
+                .unwrap()
+                .tx_id
+                < unflushed_tx.tx_id
+            {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        // Unflushed tx must stay hidden from db(), db_as_of(), and both temporal and atemporal queries.
+        let db = node.db().await.unwrap();
+        assert_eq!(db.tx_key(), schema_tx);
+        let temporal_query = "
+            {:find [?name]
+             :where [[?e :name ?name]]}
+        ";
+        let atemporal_query = "
+            {:find [?e]
+             :where [[?e :name _]]}
+        ";
+        assert!(db.query(temporal_query).await.unwrap().is_empty());
+        assert!(db.query(atemporal_query).await.unwrap().is_empty());
+
+        let timeout_err = node
+            .db_as_of_with_timeout(unflushed_tx, Duration::from_millis(50))
+            .await
+            .err()
+            .expect("db_as_of must wait until WAL flush");
+        assert!(timeout_err
+            .downcast_ref::<TriploxError>()
+            .is_some_and(|e| matches!(e, TriploxError::TxIndexingTimeout { .. })));
+
+        // Flush the WAL and confirm db() and db_as_of() now serve the flushed tx.
+        flush_wal(&node).await;
+        let flushed_db = node.db_as_of(unflushed_tx).await.unwrap();
+        assert_eq!(flushed_db.tx_key(), unflushed_tx);
+        assert_eq!(node.db().await.unwrap().tx_key(), unflushed_tx);
+        assert_eq!(
+            flushed_db.query(temporal_query).await.unwrap(),
+            vec![vec![DataType::String("alice".to_string())]]
+        );
+        assert_eq!(flushed_db.query(atemporal_query).await.unwrap().len(), 1);
+
+        node.close().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_fenced_writer_rejects_writes_and_queries() {
+        let dir = tempfile::tempdir().unwrap();
+        let root_path = dir.path().to_path_buf();
+
+        let node1 = Node::local_node(&root_path).await.unwrap();
+        define_test_schema(&node1).await;
+        let alice_tx = match node1
+            .execute_tx(vec![TxOp::Add {
+                entity: "alice".into(),
+                attribute: kw!(:name),
+                value: "alice".into(),
+            }])
+            .await
+            .unwrap()
+        {
+            TransactionResult::TxCommitted(k) => k,
+            TransactionResult::TxAborted(_, err) => panic!("alice tx aborted: {err}"),
+        };
+
+        // Opening a second writer fences node1 in SlateDB.
+        let node2 = Node::local_node(&root_path).await.unwrap();
+
+        let exec_err = node1
+            .execute_tx(vec![TxOp::Add {
+                entity: "bob".into(),
+                attribute: kw!(:name),
+                value: "bob".into(),
+            }])
+            .await
+            .expect_err("fenced writer must fail execute_tx instead of reporting commit");
+        // The write pipeline replies with a rendered error, so only the message is left to check.
+        assert!(
+            exec_err.to_string().contains("detected newer DB client"),
+            "expected a fencing error, got: {exec_err:#}"
+        );
+
+        let fenced_submit = node1
+            .submit_tx(vec![TxOp::Add {
+                entity: "charlie".into(),
+                attribute: kw!(:name),
+                value: "charlie".into(),
+            }])
+            .await
+            .unwrap();
+        // The fenced tx never becomes durable, so db_as_of keeps waiting for it.
+        let timeout_err = node1
+            .db_as_of_with_timeout(fenced_submit, Duration::from_millis(50))
+            .await
+            .err()
+            .expect("db_as_of on fenced writer must not serve the tx");
+        assert!(timeout_err
+            .downcast_ref::<TriploxError>()
+            .is_some_and(|e| matches!(e, TriploxError::TxIndexingTimeout { .. })));
+
+        // node1 must stay at the last flushed tx and reject queries once SlateDB closes it as fenced.
+        let query = "
+            {:find [?name]
+             :where [[?e :name ?name]]}
+        ";
+        let db1 = node1.db().await.unwrap();
+        assert_eq!(db1.tx_key(), alice_tx);
+        let query_err = db1
+            .query(query)
+            .await
+            .expect_err("fenced SlateDB handle must reject queries after detecting newer writer");
+        assert!(
+            query_err
+                .downcast_ref::<slatedb::Error>()
+                .is_some_and(|e| e.kind() == ErrorKind::Closed(CloseReason::Fenced)),
+            "expected a fencing error, got: {query_err:#}"
+        );
+
+        // node2 reads durable state and commits new transactions cleanly.
+        let db2 = node2.db().await.unwrap();
+        assert_eq!(
+            db2.query(query).await.unwrap(),
+            vec![vec![DataType::String("alice".to_string())]]
+        );
+        let carol = node2
+            .execute_tx(vec![TxOp::Add {
+                entity: "carol".into(),
+                attribute: kw!(:name),
+                value: "carol".into(),
+            }])
+            .await
+            .unwrap();
+        assert!(matches!(carol, TransactionResult::TxCommitted(_)));
+
+        let _ = node1.close().await;
+        node2.close().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_concurrent_execute_tx_commits_all_with_unique_tx_ids() {
+        let node = std::sync::Arc::new(Node::memory_node().await);
+        define_test_schema(node.as_ref()).await;
+
+        let mut handles = Vec::new();
+        for i in 0..24 {
+            let n = std::sync::Arc::clone(&node);
+            handles.push(tokio::spawn(async move {
+                n.execute_tx(vec![TxOp::put([
+                    (
+                        kw!(:email),
+                        DataType::String(format!("user{i}@example.com")),
+                    ),
+                    (kw!(:name), DataType::String(format!("User {i}"))),
+                ])])
+                .await
+                .unwrap()
+            }));
+        }
+
+        let mut tx_ids = HashSet::new();
+        for handle in handles {
+            match handle.await.unwrap() {
+                TransactionResult::TxCommitted(k) => {
+                    assert!(tx_ids.insert(k.tx_id), "duplicate tx_id {}", k.tx_id);
+                }
+                other => panic!("expected commit, got {other:?}"),
+            }
+        }
+        assert_eq!(tx_ids.len(), 24);
+
+        let db = node.db().await.unwrap();
+        let rows = db
+            .query("{:find [?e] :where [[?e :email ?email]]}")
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 24);
     }
 
     #[tokio::test]
@@ -2033,7 +2065,7 @@ mod tests {
         sort_query_rows(rows);
     }
 
-    async fn execute_and_flush(node: &Node<MemoryLog>, tx_ops: Vec<TxOp>) -> TxKey {
+    async fn execute_and_flush(node: &Node, tx_ops: Vec<TxOp>) -> TxKey {
         let basis = match node.execute_tx(tx_ops).await.unwrap() {
             TransactionResult::TxCommitted(basis) => basis,
             TransactionResult::TxAborted(_, err) => panic!("transaction aborted: {err}"),
@@ -2043,7 +2075,7 @@ mod tests {
     }
 
     async fn assert_incremental_matches_db(
-        node: &Node<MemoryLog>,
+        node: &Node,
         subscription: &mut IncrementalQuerySubscription,
         rows: &mut Vec<Vec<DataType>>,
         basis: TxKey,
@@ -3067,9 +3099,7 @@ mod tests {
     #[tokio::test]
     async fn test_close_removes_incremental_query_storage() {
         let dir = tempfile::tempdir().unwrap();
-        let node = Node::local_node(dir.path(), &dir.path().join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(dir.path()).await.unwrap();
         define_test_schema(&node).await;
         let storage_path = dir.path().join("dbsp").join("query-1");
 
@@ -3288,7 +3318,6 @@ mod tests {
         let node = Node::memory_node().await;
         define_test_schema(&node).await;
 
-        // Submit a transaction with an unknown attribute to trigger abort
         let result = node
             .execute_tx(vec![TxOp::Add {
                 entity: "e".into(),
@@ -3298,30 +3327,19 @@ mod tests {
             .await
             .unwrap();
         let basis = match &result {
-            TransactionResult::TxAborted(k, _) => *k,
+            TransactionResult::TxAborted(k, err) => {
+                assert!(
+                    err.to_string().contains("nonexistent"),
+                    "Error should mention the unknown attribute, got: {}",
+                    err
+                );
+                *k
+            }
             _ => panic!("Expected aborted, got {:?}", result),
         };
 
-        // Query for the aborted tx entity, resolving the ref to its ident
         let db = node.db().await.unwrap();
-        let query_str = format!(
-            "[:find ?ident ?error \
-             :where [?tx :db/txId {}] [?tx :db/txResult ?r] [?r :db/ident ?ident] [?tx :db/txError ?error]]",
-            basis.tx_id
-        );
-        let result = db.query(query_str).await.unwrap();
-
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0][0], DataType::Keyword(kw!(:db.tx/aborted)));
-        if let DataType::String(s) = &result[0][1] {
-            assert!(
-                s.contains("nonexistent"),
-                "Error should mention the unknown attribute, got: {}",
-                s
-            );
-        } else {
-            panic!("Expected String for error, got {:?}", result[0][1]);
-        }
+        assert_aborted_tx_entity(&db, basis.tx_id, "nonexistent").await;
     }
 
     // --- Lookup ref tests ---
@@ -4171,12 +4189,10 @@ mod tests {
         let root_path = dir.path().to_path_buf();
 
         // Fresh local node — bootstrap only, no user transactions yet
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         {
-            let indexer = node.indexer.read().await;
-            let pm = &indexer.metadata().partition_map;
+            let basis = node.pipeline.published_rx().borrow();
+            let pm = &basis.partition_map;
             // All three partitions must be present even before any user data
             assert!(
                 pm.contains_key(&crate::partition::USER_PARTITION),
@@ -4199,12 +4215,10 @@ mod tests {
         node.close().await.unwrap();
 
         // After restart, all partitions should be present with correct counters
-        let node = Node::local_node(&root_path, &root_path.join("log"))
-            .await
-            .unwrap();
+        let node = Node::local_node(&root_path).await.unwrap();
         {
-            let indexer = node.indexer.read().await;
-            let pm = &indexer.metadata().partition_map;
+            let basis = node.pipeline.published_rx().borrow();
+            let pm = &basis.partition_map;
             assert!(pm[&crate::partition::USER_PARTITION] > 0);
             assert!(pm[&crate::partition::DB_PARTITION] > 0);
             assert!(pm[&crate::partition::TX_PARTITION] > 0);

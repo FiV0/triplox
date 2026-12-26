@@ -11,10 +11,6 @@ secret_key = "triplox123"
 cache_path = ${cache_path}
 wal_flush_interval_us = 500000
 
-[log]
-type = "file"
-path = ${log_path}
-
 [server]
 host = "127.0.0.1"
 port = ${port}

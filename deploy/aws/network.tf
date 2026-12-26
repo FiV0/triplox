@@ -36,7 +36,7 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# Free, high-bandwidth path to S3; both AutoMQ and Triplox are S3-heavy.
+# Free, high-bandwidth path to S3; Triplox is S3-heavy.
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = aws_vpc.main.id
   service_name      = "com.amazonaws.${var.region}.s3"
@@ -47,13 +47,6 @@ resource "aws_vpc_endpoint" "s3" {
 }
 
 # --- Security groups (inbound scoped; egress open for image pulls + DNS + S3) ---
-
-resource "aws_security_group" "automq" {
-  name        = "${local.name}-automq"
-  description = "AutoMQ broker"
-  vpc_id      = aws_vpc.main.id
-  tags        = { Name = "${local.name}-automq" }
-}
 
 resource "aws_security_group" "triplox" {
   name        = "${local.name}-triplox"
@@ -67,32 +60,6 @@ resource "aws_security_group" "loadgen" {
   description = "Load generator"
   vpc_id      = aws_vpc.main.id
   tags        = { Name = "${local.name}-loadgen" }
-}
-
-# AutoMQ: Kafka from Triplox; controller self-reference for the single-node quorum.
-resource "aws_vpc_security_group_ingress_rule" "automq_kafka_from_triplox" {
-  security_group_id            = aws_security_group.automq.id
-  referenced_security_group_id = aws_security_group.triplox.id
-  from_port                    = 9092
-  to_port                      = 9092
-  ip_protocol                  = "tcp"
-  description                  = "Kafka bootstrap/produce/fetch from Triplox"
-}
-
-resource "aws_vpc_security_group_ingress_rule" "automq_controller_self" {
-  security_group_id            = aws_security_group.automq.id
-  referenced_security_group_id = aws_security_group.automq.id
-  from_port                    = 9093
-  to_port                      = 9093
-  ip_protocol                  = "tcp"
-  description                  = "KRaft controller quorum (single node)"
-}
-
-resource "aws_vpc_security_group_egress_rule" "automq_all" {
-  security_group_id = aws_security_group.automq.id
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "-1"
-  description       = "All egress (S3, Docker Hub, DNS)"
 }
 
 # Triplox: server port from the load generator, and optionally a direct admin
@@ -121,7 +88,7 @@ resource "aws_vpc_security_group_egress_rule" "triplox_all" {
   security_group_id = aws_security_group.triplox.id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
-  description       = "All egress (S3, GHCR, DNS, Kafka to AutoMQ)"
+  description       = "All egress (S3, GHCR, DNS)"
 }
 
 # Load generator: outbound only (reaches Triplox; SSM for admin).
