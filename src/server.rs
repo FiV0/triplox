@@ -11,6 +11,7 @@
 //! - `POST /db/flush`          — Flush the writer's WAL (internal)
 
 use std::convert::Infallible;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -27,9 +28,11 @@ use futures::StreamExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing::{info, warn};
 
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper::rt::Executor;
+use hyper_util::rt::TokioIo;
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::service::TowerToHyperService;
 
@@ -431,6 +434,34 @@ fn build_router(state: Arc<Server>) -> Router {
         .with_state(state)
 }
 
+/// Spawns the HTTP/2 request tasks. Hyper detaches them, so they can outlive their connection.
+#[derive(Clone, Default)]
+struct RequestExecutor {
+    tasks: TaskTracker,
+    cancel: CancellationToken,
+}
+
+impl RequestExecutor {
+    /// Cancels the remaining request tasks and waits until they drop their `Arc<Node>` handles.
+    async fn shutdown(&self) {
+        self.cancel.cancel();
+        self.tasks.close();
+        self.tasks.wait().await;
+    }
+}
+
+impl<F> Executor<F> for RequestExecutor
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    fn execute(&self, request: F) {
+        let cancel = self.cancel.clone();
+        self.tasks
+            .spawn(async move { cancel.run_until_cancelled(request).await });
+    }
+}
+
 pub struct Server {
     node: Arc<Node>,
     shutdown: CancellationToken,
@@ -454,20 +485,25 @@ impl Server {
             node: self.node.clone(),
             shutdown: token.clone(),
         });
+        let requests = RequestExecutor::default();
+        let conn_requests = requests.clone();
 
-        accept_loop(
+        let result = accept_loop(
             listener,
             token,
             "HTTP",
             move |stream, _peer, conn_id, conn_token, join_set| {
                 let router = build_router(app_state.clone());
+                let requests = conn_requests.clone();
                 join_set.spawn(async move {
-                    serve_connection(stream, router, conn_id, conn_token, "HTTP").await;
+                    serve_connection(stream, router, requests, conn_id, conn_token, "HTTP").await;
                     info!("HTTP connection {} closed", conn_id);
                 });
             },
         )
-        .await
+        .await;
+        requests.shutdown().await;
+        result
     }
 }
 
@@ -515,7 +551,17 @@ impl DevServer {
                     });
                     let router = build_router(app_state);
 
-                    serve_connection(stream, router, conn_id, conn_token, "Dev HTTP").await;
+                    let requests = RequestExecutor::default();
+                    serve_connection(
+                        stream,
+                        router,
+                        requests.clone(),
+                        conn_id,
+                        conn_token,
+                        "Dev HTTP",
+                    )
+                    .await;
+                    requests.shutdown().await;
 
                     let node = Arc::try_unwrap(node).unwrap_or_else(|_| {
                         panic!("dev node Arc should have refcount 1 after connection close")
@@ -595,7 +641,7 @@ async fn drain_connections(join_set: &mut JoinSet<()>, name: &str) {
         Ok(()) => info!("All {} connections drained", name),
         Err(_) => {
             warn!("Drain timeout (30s) exceeded; aborting remaining connections");
-            // Wait for aborted tasks to drop their Server and Node Arc handles.
+            // The caller then stops the request tasks through `RequestExecutor::shutdown`.
             join_set.shutdown().await;
         }
     }
@@ -604,13 +650,14 @@ async fn drain_connections(join_set: &mut JoinSet<()>, name: &str) {
 async fn serve_connection(
     stream: TcpStream,
     router: Router,
+    requests: RequestExecutor,
     conn_id: u64,
     conn_token: CancellationToken,
     name: &'static str,
 ) {
     let io = TokioIo::new(stream);
     let service = TowerToHyperService::new(router);
-    let builder = Builder::new(TokioExecutor::new());
+    let builder = Builder::new(requests);
     let conn = builder.serve_connection(io, service);
     tokio::pin!(conn);
 
@@ -631,6 +678,7 @@ async fn serve_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::client::ClientNode;
     use crate::incremental::subscription::{SubscriptionLagged, Termination};
     use crate::incremental::IncrementalQueryDelta;
     use crate::ops::{DataType, QueryArg};
@@ -639,6 +687,49 @@ mod tests {
     use triplox_client::msgpack_codec::{
         decode_subscription_frame, encode_subscribe_request, SubscribeRequest,
     };
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_shutdown_waits_for_busy_request_after_connection_abort() {
+        let handle = Arc::new(());
+        let (started_tx, mut started) = mpsc::unbounded_channel();
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let gate = Arc::new(std::sync::Mutex::new(gate));
+        let request_handle = handle.clone();
+        // Blocks its thread like a long query, so dropping the connection cannot stop it.
+        let router = Router::new().route(
+            "/db/open",
+            post(move || async move {
+                started_tx.send(()).unwrap();
+                let _ = gate.lock().unwrap().recv();
+                drop(request_handle);
+            }),
+        );
+        let requests = RequestExecutor::default();
+        let conn_requests = requests.clone();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let connection = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let token = CancellationToken::new();
+            serve_connection(stream, router, conn_requests, 0, token, "test").await;
+        });
+
+        let client = ClientNode::connect(&url).await.unwrap();
+        let request = tokio::spawn(async move { client.db().await.map(|_| ()) });
+        started.recv().await.unwrap();
+        connection.abort();
+        assert!(connection.await.unwrap_err().is_cancelled());
+        assert!(Arc::strong_count(&handle) > 1);
+
+        let shutdown = tokio::spawn(async move { requests.shutdown().await });
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(10), shutdown)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(Arc::strong_count(&handle), 1);
+        assert!(request.await.unwrap().is_err());
+    }
 
     fn subscribe_body(query: &str, db: Option<TxKey>) -> Bytes {
         subscribe_body_with_args(query, db, vec![])
