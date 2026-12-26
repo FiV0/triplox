@@ -658,7 +658,7 @@ mod tests {
             .iter()
             .map(|&(entity, name)| crate::ops::Datom {
                 entity,
-                attribute: edn::kw!(:name),
+                attribute: crate::inc_query::test_support::NAME_ATTR_ID,
                 value: DataType::String(name.to_string()),
                 op: crate::ops::DatomOp::Assert,
             })

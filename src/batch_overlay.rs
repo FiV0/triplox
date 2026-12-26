@@ -171,7 +171,8 @@ pub(crate) async fn prefetch_batch(
             if let ValueExpanded::LookupRef(attr_eid, val) = &d.value {
                 unique_keys.insert((*attr_eid, val.encode()));
             }
-            if let Some((attr_eid, attr)) = schema.get_attribute(&d.attribute) {
+            if let Some(attr) = schema.get_attribute_by_id(d.attribute) {
+                let attr_eid = d.attribute;
                 if attr.unique.is_some() {
                     if let ValueExpanded::Data(val) = &d.value {
                         unique_keys.insert((attr_eid, val.encode()));
@@ -309,7 +310,6 @@ impl InFlightOverlay {
     pub(crate) async fn resolve_active_entity_triples(
         &self,
         entities: &[Entid],
-        schema: &Schema,
         prefetch: &PrefetchCache,
         db: &Db,
         existing_pm: &PartitionMap,
@@ -337,9 +337,7 @@ impl InFlightOverlay {
             }
             if let Some(entries) = self.eav.get(&entity) {
                 for (_seq, datom) in entries {
-                    let (attr_eid, _) = schema
-                        .get_attribute(&datom.attribute)
-                        .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+                    let attr_eid = datom.attribute;
                     match datom.op {
                         DatomOp::Assert => {
                             active.insert((attr_eid, datom.value.clone()));
@@ -375,9 +373,10 @@ impl InFlightOverlay {
             if datom.op != DatomOp::Assert {
                 continue;
             }
-            let (attr_eid, attr) = schema
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+            let attr_eid = datom.attribute;
+            let attr = schema.get_attribute_by_id(attr_eid).ok_or_else(|| {
+                anyhow::anyhow!("Unknown attribute: {}", schema.format_attribute(attr_eid))
+            })?;
             if !attr.multival {
                 asserted_ea.insert((datom.entity, attr_eid));
             }
@@ -392,9 +391,10 @@ impl InFlightOverlay {
             if datom.op != DatomOp::Retract {
                 continue;
             }
-            let (attr_eid, attr) = schema
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+            let attr_eid = datom.attribute;
+            let attr = schema.get_attribute_by_id(attr_eid).ok_or_else(|| {
+                anyhow::anyhow!("Unknown attribute: {}", schema.format_attribute(attr_eid))
+            })?;
             if !attr.multival && !asserted_ea.contains(&(datom.entity, attr_eid)) {
                 retracted_ea_check.push((datom.entity, attr_eid, datom.value.clone()));
             }
@@ -451,9 +451,10 @@ impl InFlightOverlay {
         }
 
         for datom in datoms.iter().filter(|d| d.op == DatomOp::Assert) {
-            let (attr_eid, attr) = schema
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+            let attr_eid = datom.attribute;
+            let attr = schema.get_attribute_by_id(attr_eid).ok_or_else(|| {
+                anyhow::anyhow!("Unknown attribute: {}", schema.format_attribute(attr_eid))
+            })?;
             if !attr.multival {
                 tx_overlay.cur_ea.insert(
                     (datom.entity, attr_eid),
@@ -552,9 +553,13 @@ fn encode_chunk_keys(chunk: &[(i64, &Datom)], schema: &Schema) -> Result<Vec<Vec
     let mut value_buf = Vec::with_capacity(32);
 
     for &(tx_eid, datom) in chunk {
-        let (attribute_id, attribute) = schema
-            .get_attribute(&datom.attribute)
-            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        let attribute_id = datom.attribute;
+        let attribute = schema.get_attribute_by_id(attribute_id).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Unknown attribute: {}",
+                schema.format_attribute(attribute_id)
+            )
+        })?;
         let attr_bytes = encode_i64_bytes(attribute_id);
         let tx_eid_bytes = encode_i64_bytes(tx_eid);
 
@@ -700,7 +705,7 @@ mod tests {
         ] {
             schema.ident_map.insert(kw.clone(), eid);
             schema.entid_map.insert(eid, kw);
-            schema.attribute_map.insert(
+            schema.insert_attribute(
                 eid,
                 Attribute {
                     value_type,
@@ -724,13 +729,13 @@ mod tests {
         let tx1 = vec![
             Datom {
                 entity: 1,
-                attribute: kw!(:email),
+                attribute: 101,
                 value: DataType::String("a@x".into()),
                 op: DatomOp::Assert,
             },
             Datom {
                 entity: 1,
-                attribute: kw!(:name),
+                attribute: 100,
                 value: DataType::String("Alice".into()),
                 op: DatomOp::Assert,
             },
@@ -766,13 +771,13 @@ mod tests {
         let tx2 = vec![
             Datom {
                 entity: 1,
-                attribute: kw!(:name),
+                attribute: 100,
                 value: DataType::String("Alice".into()),
                 op: DatomOp::Retract,
             },
             Datom {
                 entity: 1,
-                attribute: kw!(:name),
+                attribute: 100,
                 value: DataType::String("Alicia".into()),
                 op: DatomOp::Assert,
             },
@@ -853,13 +858,13 @@ mod tests {
         let seed = vec![
             Datom {
                 entity: 1,
-                attribute: kw!(:name),
+                attribute: 100,
                 value: DataType::String("Alice".into()),
                 op: DatomOp::Assert,
             },
             Datom {
                 entity: 1,
-                attribute: kw!(:email),
+                attribute: 101,
                 value: DataType::String("a@x".into()),
                 op: DatomOp::Assert,
             },
@@ -876,13 +881,13 @@ mod tests {
         let bogus_retracts = vec![
             Datom {
                 entity: 1,
-                attribute: kw!(:name),
+                attribute: 100,
                 value: DataType::String("WrongName".into()),
                 op: DatomOp::Retract,
             },
             Datom {
                 entity: 2,
-                attribute: kw!(:email),
+                attribute: 101,
                 value: DataType::String("a@x".into()),
                 op: DatomOp::Retract,
             },
@@ -936,13 +941,13 @@ mod tests {
         for i in 0..100 {
             datoms.push(Datom {
                 entity: i,
-                attribute: kw!(:name),
+                attribute: 100,
                 value: DataType::String(format!("user-{i}")),
                 op: DatomOp::Assert,
             });
             datoms.push(Datom {
                 entity: i,
-                attribute: kw!(:email),
+                attribute: 101,
                 value: DataType::String(format!("u{i}@example.com")),
                 op: DatomOp::Assert,
             });

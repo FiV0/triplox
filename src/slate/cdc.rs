@@ -133,12 +133,12 @@ pub fn datoms_from_cdc_batch(
             }
         };
 
-        let attribute = schema
-            .get_ident(attribute_id)
-            .ok_or_else(|| {
-                anyhow::anyhow!("Unknown attribute entity_id {} in EAV key", attribute_id)
-            })?
-            .clone();
+        if schema.get_ident(attribute_id).is_none() {
+            return Err(anyhow::anyhow!(
+                "Unknown attribute entity_id {} in EAV key",
+                attribute_id
+            ));
+        }
 
         let op = match op_byte {
             codec::ADD => DatomOp::Assert,
@@ -150,7 +150,7 @@ pub fn datoms_from_cdc_batch(
             tx_eid,
             Datom {
                 entity,
-                attribute,
+                attribute: attribute_id,
                 value,
                 op,
             },
@@ -744,11 +744,15 @@ mod tests {
         assert_eq!(entity_transactions.len(), 1);
         let entity_datoms = &entity_transactions[0];
 
+        let schema = load_schema_from_eav(node.slate.db.as_ref()).await.unwrap();
+        let name_id = schema.get_attribute(&kw!(:name)).unwrap().0;
+        let age_id = schema.get_attribute(&kw!(:age)).unwrap().0;
+
         assert_eq!(entity_datoms.len(), 2);
-        assert!(entity_datoms.iter().any(|d| d.attribute == kw!(:name)
+        assert!(entity_datoms.iter().any(|d| d.attribute == name_id
             && d.value == DataType::String("alice".to_string())
             && d.op == DatomOp::Assert));
-        assert!(entity_datoms.iter().any(|d| d.attribute == kw!(:age)
+        assert!(entity_datoms.iter().any(|d| d.attribute == age_id
             && d.value == DataType::Long(30)
             && d.op == DatomOp::Assert));
 
@@ -773,6 +777,8 @@ mod tests {
 
         let all_tx_datoms = collect_cdc_datoms(&node).await;
 
+        let schema = load_schema_from_eav(node.slate.db.as_ref()).await.unwrap();
+        let name_id = schema.get_attribute(&kw!(:name)).unwrap().0;
         let entity_transactions = transactions_with_entity(&all_tx_datoms, 100);
         assert_eq!(entity_transactions.len(), 2);
         let name_transactions: Vec<Vec<&Datom>> = entity_transactions
@@ -780,7 +786,7 @@ mod tests {
             .map(|tx_datoms| {
                 tx_datoms
                     .into_iter()
-                    .filter(|datom| datom.attribute == kw!(:name))
+                    .filter(|datom| datom.attribute == name_id)
                     .collect::<Vec<_>>()
             })
             .filter(|tx_datoms| !tx_datoms.is_empty())

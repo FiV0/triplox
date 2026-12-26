@@ -42,7 +42,7 @@ pub enum ValueExpanded {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DatomExpanded {
     pub entity: EntityExpanded,
-    pub attribute: Keyword,
+    pub attribute: Entid,
     pub value: ValueExpanded,
     pub op: DatomOp,
 }
@@ -70,7 +70,7 @@ pub enum ValueWithTempIds {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DatomWithTempids {
     pub entity: IdOrTempId,
-    pub attribute: Keyword,
+    pub attribute: Entid,
     pub value: ValueWithTempIds,
     pub op: DatomOp,
 }
@@ -147,14 +147,24 @@ fn resolve_db_id(val: &DataType, schema: &Schema) -> Result<EntityExpanded> {
     }
 }
 
-/// Resolve a value using the schema to determine if the attribute is ref-typed.
-/// For ref-typed attributes, a 2-element vector [Keyword, Value] is treated as a lookup ref.
-fn resolve_value(val: &DataType, attr: &Keyword, schema: &Schema) -> Result<ValueExpanded> {
-    let is_ref = schema
+// Resolve an attribute keyword once during Stage 1 expansion.
+fn resolve_attribute<'a>(
+    attr: &Keyword,
+    schema: &'a Schema,
+) -> Result<(Entid, &'a crate::schema::Attribute)> {
+    schema
         .get_attribute(attr)
-        .map(|(_, a)| a.value_type == ValueType::Ref)
-        .unwrap_or(false);
+        .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", attr))
+}
 
+/// Resolve a value using the attribute's ref flag from the schema.
+/// For ref-typed attributes, a 2-element vector [Keyword, Value] is treated as a lookup ref.
+fn resolve_value(
+    val: &DataType,
+    attr: &Keyword,
+    is_ref: bool,
+    schema: &Schema,
+) -> Result<ValueExpanded> {
     if is_ref {
         match val {
             DataType::Long(id) => Ok(ValueExpanded::Data(DataType::Long(*id))),
@@ -210,10 +220,12 @@ pub(crate) fn expand_tx_ops_unresolved(
                     }
                 };
                 for (attr, value) in map.iter().filter(|(k, _)| *k != &db_id_kw) {
+                    let (attr_eid, attr_def) = resolve_attribute(attr, schema)?;
+                    let is_ref = attr_def.value_type == ValueType::Ref;
                     datoms.push(DatomExpanded {
                         entity: entity.clone(),
-                        attribute: attr.clone(),
-                        value: resolve_value(value, attr, schema)?,
+                        attribute: attr_eid,
+                        value: resolve_value(value, attr, is_ref, schema)?,
                         op: DatomOp::Assert,
                     });
                 }
@@ -223,10 +235,13 @@ pub(crate) fn expand_tx_ops_unresolved(
                 attribute,
                 value,
             } => {
+                let entity = resolve_entity_ref(entity, schema)?;
+                let (attr_eid, attr_def) = resolve_attribute(attribute, schema)?;
+                let is_ref = attr_def.value_type == ValueType::Ref;
                 datoms.push(DatomExpanded {
-                    entity: resolve_entity_ref(entity, schema)?,
-                    attribute: attribute.clone(),
-                    value: resolve_value(value, attribute, schema)?,
+                    entity,
+                    attribute: attr_eid,
+                    value: resolve_value(value, attribute, is_ref, schema)?,
                     op: DatomOp::Assert,
                 });
             }
@@ -235,10 +250,13 @@ pub(crate) fn expand_tx_ops_unresolved(
                 attribute,
                 value,
             } => {
+                let entity = resolve_entity_ref(entity, schema)?;
+                let (attr_eid, attr_def) = resolve_attribute(attribute, schema)?;
+                let is_ref = attr_def.value_type == ValueType::Ref;
                 datoms.push(DatomExpanded {
-                    entity: resolve_entity_ref(entity, schema)?,
-                    attribute: attribute.clone(),
-                    value: resolve_value(value, attribute, schema)?,
+                    entity,
+                    attribute: attr_eid,
+                    value: resolve_value(value, attribute, is_ref, schema)?,
                     op: DatomOp::Retract,
                 });
             }
@@ -270,8 +288,7 @@ pub(crate) fn validate_unique_identity_lookup(
     value: &DataType,
 ) -> Result<()> {
     let attr = schema
-        .attribute_map
-        .get(&attr_eid)
+        .get_attribute_by_id(attr_eid)
         .ok_or_else(|| anyhow::anyhow!("Unknown lookup ref attribute entid: {}", attr_eid))?;
     if attr.unique != Some(Unique::Identity) {
         let attr_kw = schema
@@ -697,12 +714,12 @@ pub(crate) async fn batch_lookup_active_entity_datoms(
                             entity
                         );
                     }
-                    let attribute = schema.get_ident(attribute_id).ok_or_else(|| {
-                        anyhow::anyhow!("Unknown attribute entity id {}", attribute_id)
-                    })?;
+                    if schema.get_ident(attribute_id).is_none() {
+                        bail!("Unknown attribute entity id {}", attribute_id);
+                    }
                     datoms.push(DatomWithTempids {
                         entity: IdOrTempId::Id(expected_entity),
-                        attribute: attribute.clone(),
+                        attribute: attribute_id,
                         value: ValueWithTempIds::Data(value),
                         op: DatomOp::Retract,
                     });
@@ -866,9 +883,12 @@ pub(crate) fn validate_allocated_entity_ids(
     partition_map: &PartitionMap,
 ) -> Result<()> {
     for datom in datoms {
-        let (_, attr) = schema
-            .get_attribute(&datom.attribute)
-            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        let attr = schema.get_attribute_by_id(datom.attribute).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Unknown attribute: {}",
+                schema.format_attribute(datom.attribute)
+            )
+        })?;
 
         if let IdOrTempId::Id(id) = datom.entity {
             if !partition_map.contains_entid(id) {
@@ -899,8 +919,30 @@ mod tests {
         Schema::default()
     }
 
-    fn schema_with_ident(kw: Keyword, eid: i64) -> Schema {
+    fn schema_with_basic_attrs() -> Schema {
+        use crate::schema::Attribute;
         let mut schema = Schema::default();
+        for (ident, eid, value_type) in [
+            (kw!(:name), 10, ValueType::String),
+            (kw!(:age), 11, ValueType::Long),
+            (kw!(:some/attr), 12, ValueType::Long),
+        ] {
+            schema.ident_map.insert(ident.clone(), eid);
+            schema.entid_map.insert(eid, ident);
+            schema.insert_attribute(
+                eid,
+                Attribute {
+                    value_type,
+                    multival: false,
+                    unique: None,
+                },
+            );
+        }
+        schema
+    }
+
+    fn schema_with_ident(kw: Keyword, eid: i64) -> Schema {
+        let mut schema = schema_with_basic_attrs();
         schema.ident_map.insert(kw.clone(), eid);
         schema.entid_map.insert(eid, kw);
         schema
@@ -910,7 +952,7 @@ mod tests {
         use crate::schema::Attribute;
         let mut schema = Schema::default();
         schema.ident_map.insert(attr_kw, attr_eid);
-        schema.attribute_map.insert(
+        schema.insert_attribute(
             attr_eid,
             Attribute {
                 value_type: ValueType::Ref,
@@ -964,7 +1006,9 @@ mod tests {
             (kw!(:name), "alice".into()),
             (kw!(:age), 30_i64.into()),
         ])];
-        let datoms = expand_tx_ops_unresolved(&ops, &empty_schema()).unwrap().0;
+        let datoms = expand_tx_ops_unresolved(&ops, &schema_with_basic_attrs())
+            .unwrap()
+            .0;
         assert_eq!(datoms.len(), 2);
         assert!(datoms.iter().all(|d| d.entity == EntityExpanded::Id(100)));
         assert!(datoms.iter().all(|d| d.op == DatomOp::Assert));
@@ -976,7 +1020,9 @@ mod tests {
             TxOp::put([(kw!(:name), "alice".into())]),
             TxOp::put([(kw!(:name), "bob".into())]),
         ];
-        let datoms = expand_tx_ops_unresolved(&ops, &empty_schema()).unwrap().0;
+        let datoms = expand_tx_ops_unresolved(&ops, &schema_with_basic_attrs())
+            .unwrap()
+            .0;
         assert_eq!(datoms.len(), 2);
         assert_ne!(datoms[0].entity, datoms[1].entity);
         assert!(matches!(datoms[0].entity, EntityExpanded::TempId(_)));
@@ -989,7 +1035,9 @@ mod tests {
             (kw!(:name), "alice".into()),
             (kw!(:age), 30_i64.into()),
         ])];
-        let datoms = expand_tx_ops_unresolved(&ops, &empty_schema()).unwrap().0;
+        let datoms = expand_tx_ops_unresolved(&ops, &schema_with_basic_attrs())
+            .unwrap()
+            .0;
         assert_eq!(datoms.len(), 2);
         assert_eq!(datoms[0].entity, datoms[1].entity);
     }
@@ -1001,15 +1049,28 @@ mod tests {
             attribute: kw!(:name),
             value: DataType::String("bob".to_string()),
         }];
-        let datoms = expand_tx_ops_unresolved(&ops, &empty_schema()).unwrap().0;
+        let datoms = expand_tx_ops_unresolved(&ops, &schema_with_basic_attrs())
+            .unwrap()
+            .0;
         assert_eq!(datoms.len(), 1);
         assert_eq!(datoms[0].entity, EntityExpanded::Id(200));
-        assert_eq!(datoms[0].attribute, kw!(:name));
+        assert_eq!(datoms[0].attribute, 10);
         assert_eq!(
             datoms[0].value,
             ValueExpanded::Data(DataType::String("bob".to_string()))
         );
         assert_eq!(datoms[0].op, DatomOp::Assert);
+    }
+
+    #[test]
+    fn test_expand_unknown_attribute_errors() {
+        let ops = vec![TxOp::Add {
+            entity: EntityRef::Id(200),
+            attribute: kw!(:missing/attr),
+            value: DataType::String("bob".to_string()),
+        }];
+        let err = expand_tx_ops_unresolved(&ops, &empty_schema()).unwrap_err();
+        assert!(err.to_string().contains("Unknown attribute: :missing/attr"));
     }
 
     #[test]
@@ -1019,7 +1080,9 @@ mod tests {
             attribute: kw!(:name),
             value: DataType::String("bob".to_string()),
         }];
-        let datoms = expand_tx_ops_unresolved(&ops, &empty_schema()).unwrap().0;
+        let datoms = expand_tx_ops_unresolved(&ops, &schema_with_basic_attrs())
+            .unwrap()
+            .0;
         assert_eq!(datoms.len(), 1);
         assert_eq!(datoms[0].op, DatomOp::Retract);
     }
@@ -1393,19 +1456,19 @@ mod tests {
         let expected = [
             DatomWithTempids {
                 entity: IdOrTempId::Id(100),
-                attribute: kw!(:name),
+                attribute: 10,
                 value: ValueWithTempIds::Data(bob),
                 op: DatomOp::Retract,
             },
             DatomWithTempids {
                 entity: IdOrTempId::Id(100),
-                attribute: kw!(:age),
+                attribute: 11,
                 value: ValueWithTempIds::Data(age),
                 op: DatomOp::Retract,
             },
             DatomWithTempids {
                 entity: IdOrTempId::Id(200),
-                attribute: kw!(:name),
+                attribute: 10,
                 value: ValueWithTempIds::Data(carol),
                 op: DatomOp::Retract,
             },

@@ -437,10 +437,13 @@ enum ValidationConflict {
     },
 }
 
-fn is_schema_attribute(attribute: &Keyword) -> bool {
+const FAST_ATTR_TABLE_CAP: usize = 4096;
+
+#[inline]
+fn is_schema_attribute(attribute_id: Entid) -> bool {
     matches!(
-        attribute.components(),
-        ("db", "ident" | "valueType" | "cardinality" | "unique")
+        attribute_id,
+        DB_IDENT | DB_VALUE_TYPE | DB_CARDINALITY | DB_UNIQUE
     )
 }
 
@@ -450,14 +453,38 @@ pub struct Schema {
     pub entid_map: EntidMap,
     pub ident_map: IdentMap,
     pub attribute_map: AttributeMap,
+    attribute_table: Vec<Option<Attribute>>,
 }
 
 impl Schema {
-    /// Two-step lookup: ident → entity_id via ident_map, then entity_id → Attribute via attribute_map.
+    // Store small DB_PARTITION attribute IDs in a flat vector for direct indexing.
+    pub(crate) fn insert_attribute(&mut self, eid: Entid, attr: Attribute) {
+        if eid >= 0 && (eid as usize) < FAST_ATTR_TABLE_CAP {
+            let idx = eid as usize;
+            if self.attribute_table.len() <= idx {
+                self.attribute_table.resize(idx + 1, None);
+            }
+            self.attribute_table[idx] = Some(attr.clone());
+        }
+        self.attribute_map.insert(eid, attr);
+    }
+
+    /// Look up an attribute definition directly by its entity ID.
+    #[inline]
+    pub fn get_attribute_by_id(&self, eid: Entid) -> Option<&Attribute> {
+        if (eid as u64) < self.attribute_table.len() as u64 {
+            if let Some(attr) = self.attribute_table[eid as usize].as_ref() {
+                return Some(attr);
+            }
+        }
+        self.attribute_map.get(&eid)
+    }
+
+    /// Two-step lookup: ident → entity_id via ident_map, then entity_id → Attribute.
     pub fn get_attribute(&self, ident: &Keyword) -> Option<(Entid, &Attribute)> {
-        let eid = self.ident_map.get(ident)?;
-        let attr = self.attribute_map.get(eid)?;
-        Some((*eid, attr))
+        let eid = *self.ident_map.get(ident)?;
+        let attr = self.get_attribute_by_id(eid)?;
+        Some((eid, attr))
     }
 
     /// Look up the keyword/ident for a given entity ID.
@@ -465,9 +492,17 @@ impl Schema {
         self.entid_map.get(&entity_id)
     }
 
+    /// Format an attribute entity ID as its ident keyword when known.
+    pub fn format_attribute(&self, attribute_id: Entid) -> String {
+        self.entid_map
+            .get(&attribute_id)
+            .map(|kw| kw.to_string())
+            .unwrap_or_else(|| attribute_id.to_string())
+    }
+
     /// Check if an entity ID is a schema attribute (has an entry in attribute_map).
     pub fn is_schema_entity(&self, entity_id: Entid) -> bool {
-        self.attribute_map.contains_key(&entity_id)
+        self.get_attribute_by_id(entity_id).is_some()
     }
 
     /// Validate resolved transaction datoms against the current schema.
@@ -529,7 +564,7 @@ impl Schema {
         let mut builders: HashMap<Entid, AttributeBuilder> = HashMap::new();
 
         for datom in datoms {
-            if !is_schema_attribute(&datom.attribute) {
+            if !is_schema_attribute(datom.attribute) {
                 continue;
             }
 
@@ -549,16 +584,16 @@ impl Schema {
             if datom.op != DatomOp::Assert {
                 return Err(anyhow::anyhow!(
                     "Schema retractions are not supported for attribute {}",
-                    datom.attribute
+                    self.format_attribute(datom.attribute)
                 ));
             }
 
-            match datom.attribute.components() {
-                ("db", "ident") => match &datom.value {
+            match datom.attribute {
+                DB_IDENT => match &datom.value {
                     DataType::Keyword(kw) => ident_updates.push((datom.entity, kw.clone())),
                     _ => return Err(anyhow::anyhow!("db/ident must be a Keyword")),
                 },
-                ("db", "valueType") => match &datom.value {
+                DB_VALUE_TYPE => match &datom.value {
                     DataType::Long(id) => {
                         let vt = ValueType::from_entity_id(*id)?;
                         builders.entry(datom.entity).or_default().value_type = Some(vt);
@@ -569,7 +604,7 @@ impl Schema {
                         ))
                     }
                 },
-                ("db", "cardinality") => match &datom.value {
+                DB_CARDINALITY => match &datom.value {
                     DataType::Long(id) => {
                         let card = Cardinality::from_entity_id(*id)?;
                         builders.entry(datom.entity).or_default().multival =
@@ -581,7 +616,7 @@ impl Schema {
                         ))
                     }
                 },
-                ("db", "unique") => match &datom.value {
+                DB_UNIQUE => match &datom.value {
                     DataType::Long(id) => {
                         let unique = Unique::from_entity_id(*id)?;
                         builders.entry(datom.entity).or_default().unique = Some(Some(unique));
@@ -616,11 +651,12 @@ impl Schema {
         let mut schema_changes_detected = false;
 
         for datom in datoms {
-            let (attribute_id, attr) = self
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+            let attribute_id = datom.attribute;
+            let attr = self.get_attribute_by_id(attribute_id).ok_or_else(|| {
+                anyhow::anyhow!("Unknown attribute: {}", self.format_attribute(attribute_id))
+            })?;
 
-            if is_schema_attribute(&datom.attribute) {
+            if is_schema_attribute(attribute_id) {
                 schema_changes_detected = true;
             }
 
@@ -646,17 +682,17 @@ impl Schema {
     fn type_mismatches(&self, aev: &AEVValidationMap<'_>) -> Vec<ValidationConflict> {
         let mut conflicts = Vec::new();
         for ((attribute_id, attribute), evs) in aev {
-            let attribute_ident = self
-                .entid_map
-                .get(attribute_id)
-                .cloned()
-                .unwrap_or_else(|| kw!(:db/unknown));
             for (entity, values) in evs {
                 for value in values.adds.iter().chain(values.retracts.iter()) {
                     if !attribute.value_type.matches(value) {
+                        let attribute_ident = self
+                            .entid_map
+                            .get(attribute_id)
+                            .cloned()
+                            .unwrap_or_else(|| kw!(:db/unknown));
                         conflicts.push(ValidationConflict::TypeMismatch {
                             entity: *entity,
-                            attribute: attribute_ident.clone(),
+                            attribute: attribute_ident,
                             value: value.clone(),
                             expected: attribute.value_type,
                         });
@@ -673,11 +709,6 @@ impl Schema {
             if attribute.multival {
                 continue;
             }
-            let attribute_ident = self
-                .entid_map
-                .get(attribute_id)
-                .cloned()
-                .unwrap_or_else(|| kw!(:db/unknown));
             for (entity, values) in evs {
                 let overlap: Vec<_> = values
                     .adds
@@ -685,9 +716,14 @@ impl Schema {
                     .cloned()
                     .collect();
                 if !overlap.is_empty() {
+                    let attribute_ident = self
+                        .entid_map
+                        .get(attribute_id)
+                        .cloned()
+                        .unwrap_or_else(|| kw!(:db/unknown));
                     conflicts.push(ValidationConflict::AddRetractConflict {
                         entity: *entity,
-                        attribute: attribute_ident.clone(),
+                        attribute: attribute_ident,
                         values: overlap,
                     });
                 }
@@ -702,16 +738,16 @@ impl Schema {
             if attribute.multival {
                 continue;
             }
-            let attribute_ident = self
-                .entid_map
-                .get(attribute_id)
-                .cloned()
-                .unwrap_or_else(|| kw!(:db/unknown));
             for (entity, values) in evs {
                 if values.adds.len() > 1 {
+                    let attribute_ident = self
+                        .entid_map
+                        .get(attribute_id)
+                        .cloned()
+                        .unwrap_or_else(|| kw!(:db/unknown));
                     conflicts.push(ValidationConflict::CardinalityOneAddConflict {
                         entity: *entity,
-                        attribute: attribute_ident.clone(),
+                        attribute: attribute_ident,
                         values: values.adds.iter().cloned().collect(),
                     });
                 }
@@ -727,7 +763,7 @@ impl Schema {
             self.entid_map.insert(eid, ident);
         }
         for (eid, attr) in update.attributes {
-            self.attribute_map.insert(eid, attr);
+            self.insert_attribute(eid, attr);
         }
     }
 
@@ -771,7 +807,7 @@ pub fn bootstrap_schema() -> Schema {
                 .expect("unique ident not in V1_IDENTS");
             Unique::from_entity_id(id).expect("invalid unique entity ID in V1_ATTRIBUTES")
         });
-        schema.attribute_map.insert(
+        schema.insert_attribute(
             eid,
             Attribute {
                 value_type: ValueType::from_entity_id(vt_id)
@@ -916,7 +952,7 @@ where
             continue;
         }
         if builder.value_type.is_some() && builder.multival.is_some() {
-            schema.attribute_map.insert(entity_id, builder.build());
+            schema.insert_attribute(entity_id, builder.build());
         }
     }
 
@@ -1101,12 +1137,12 @@ mod tests {
         let schema = bootstrapped_schema_with_person_name();
         let datoms = [Datom {
             entity: 100,
-            attribute: kw!(:person/age),
+            attribute: 9999,
             value: DataType::Long(30),
             op: DatomOp::Assert,
         }];
         let err = schema.validate_datoms(&datoms).unwrap_err();
-        assert!(err.to_string().contains("Unknown attribute: :person/age"));
+        assert!(err.to_string().contains("Unknown attribute: 9999"));
     }
 
     #[test]

@@ -18,9 +18,9 @@ use crate::inc_query::{IncrementalQueryPlan, PatternPlan, PatternSlot};
 use crate::incremental::worker::Batch;
 use crate::incremental::{CdcBatch, EncodedTriple};
 use crate::indexer::{aev_key_to_parts, ave_key_to_parts};
-use crate::ops::{DataType, Datom, DatomOp};
+use crate::ops::{DataType, Datom, DatomOp, Entid};
 use crate::partition::extract_counter;
-use crate::schema::Schema;
+use crate::schema::{Schema, DB_TX_ID, DB_TX_INSTANT};
 use crate::slate::cdc::{datoms_from_cdc_batch, CdcCursor, CdcStream};
 use crate::slate::DEFAULT_SCAN_OPTIONS;
 use crate::transaction::TxKey;
@@ -34,9 +34,10 @@ pub(crate) fn datoms_to_tuples<'a>(
     datoms
         .into_iter()
         .map(|datom| {
-            let (attribute, _) = schema
-                .get_attribute(&datom.attribute)
-                .ok_or_else(|| anyhow!("Unknown attribute: {}", datom.attribute))?;
+            let attribute = datom.attribute;
+            if schema.get_attribute_by_id(attribute).is_none() {
+                bail!("Unknown attribute: {}", schema.format_attribute(attribute));
+            }
             let weight: ZWeight = match datom.op {
                 DatomOp::Assert => 1,
                 DatomOp::Retract => -1,
@@ -62,7 +63,7 @@ pub(crate) fn tx_key_from_datoms<'a>(
         .into_iter()
         .find_map(|datom| match &datom.value {
             DataType::Instant(instant)
-                if datom.entity == tx_eid && datom.attribute == kw!(:db/txInstant) =>
+                if datom.entity == tx_eid && datom.attribute == DB_TX_INSTANT =>
             {
                 Some(TxKey {
                     tx_id: extract_counter(tx_eid),
@@ -376,7 +377,7 @@ mod tests {
     use crate::inc_query::test_support::{query_plan, test_schema, AGE_ATTR_ID, NAME_ATTR_ID};
     use crate::partition::tx_eid_from_tx_id;
 
-    fn scan_datom(entity: i64, attribute: edn::Keyword, value: DataType, op: DatomOp) -> Datom {
+    fn scan_datom(entity: i64, attribute: Entid, value: DataType, op: DatomOp) -> Datom {
         Datom {
             entity,
             attribute,
@@ -388,7 +389,7 @@ mod tests {
     #[tokio::test]
     async fn initial_scans_follow_history_at_each_basis() {
         let slate = crate::slate::in_memory_slate().await;
-        let name = |entity, value: &str, op| scan_datom(entity, kw!(:name), value.into(), op);
+        let name = |entity, value: &str, op| scan_datom(entity, NAME_ATTR_ID, value.into(), op);
         write_scan_datoms(
             &slate.db,
             1,
@@ -643,7 +644,7 @@ mod tests {
     fn tx_instant(tx_id: i64, instant: Instant) -> Datom {
         Datom {
             entity: tx_eid_from_tx_id(tx_id),
-            attribute: kw!(:db/txInstant),
+            attribute: DB_TX_INSTANT,
             value: DataType::Instant(instant),
             op: DatomOp::Assert,
         }
@@ -658,7 +659,7 @@ mod tests {
         let datoms = [
             Datom {
                 entity: tx_eid,
-                attribute: kw!(:db/txId),
+                attribute: DB_TX_ID,
                 value: DataType::Long(42),
                 op: DatomOp::Assert,
             },
@@ -723,7 +724,7 @@ mod tests {
         let schema = test_schema();
         let datoms = [Datom {
             entity: 42,
-            attribute: kw!(:name),
+            attribute: NAME_ATTR_ID,
             value: DataType::String("Alice".to_string()),
             op: DatomOp::Assert,
         }];
@@ -748,7 +749,7 @@ mod tests {
         let schema = test_schema();
         let datoms = [Datom {
             entity: 42,
-            attribute: kw!(:age),
+            attribute: AGE_ATTR_ID,
             value: DataType::Long(30),
             op: DatomOp::Retract,
         }];
@@ -773,12 +774,12 @@ mod tests {
         let schema = test_schema();
         let datoms = [Datom {
             entity: 42,
-            attribute: kw!(:unknown),
+            attribute: 9999,
             value: DataType::Long(30),
             op: DatomOp::Assert,
         }];
 
         let err = datoms_to_tuples(&datoms, &schema).unwrap_err();
-        assert!(err.to_string().contains("Unknown attribute: :unknown"));
+        assert!(err.to_string().contains("Unknown attribute: 9999"));
     }
 }

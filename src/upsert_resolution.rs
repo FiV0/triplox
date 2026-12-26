@@ -72,10 +72,13 @@ pub(crate) struct FinalPopulations {
 }
 
 fn datom_with_entid_attr(d: &DatomWithTempids, schema: &Schema) -> Result<(Entid, bool)> {
-    let (attr_eid, attr) = schema
-        .get_attribute(&d.attribute)
-        .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", d.attribute))?;
-    Ok((attr_eid, attr.unique == Some(Unique::Identity)))
+    let attr = schema.get_attribute_by_id(d.attribute).ok_or_else(|| {
+        anyhow::anyhow!(
+            "Unknown attribute: {}",
+            schema.format_attribute(d.attribute)
+        )
+    })?;
+    Ok((d.attribute, attr.unique == Some(Unique::Identity)))
 }
 
 fn substitute_datom(d: DatomWithTempids, temp_id_map: &TempIdMap) -> Result<EitherDatom> {
@@ -178,21 +181,15 @@ impl Generation {
     }
 
     /// Evolve potential upserts that haven't resolved into allocations.
-    pub(crate) fn allocate_unresolved_upserts(&mut self, schema: &Schema) -> Result<()> {
+    pub(crate) fn allocate_unresolved_upserts(&mut self) {
         for UpsertEV(t1, attr_eid, t2) in self.upserts_ev.drain(..) {
-            let attr = schema
-                .entid_map
-                .get(&attr_eid)
-                .cloned()
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute entid: {}", attr_eid))?;
             self.allocations.push(DatomWithTempids {
                 entity: IdOrTempId::TempId(t1),
-                attribute: attr,
+                attribute: attr_eid,
                 value: ValueWithTempIds::TempRef(t2),
                 op: DatomOp::Assert,
             });
         }
-        Ok(())
     }
 
     /// Evolve this generation one step further by rewriting the existing `:db/add` datoms using
@@ -205,7 +202,6 @@ impl Generation {
         self,
         temp_id_map: &TempIdMap,
         resolved_tempids: &BTreeMap<String, Entid>,
-        schema: &Schema,
     ) -> Result<Generation> {
         let mut next = Generation {
             resolved: self.resolved,
@@ -213,27 +209,22 @@ impl Generation {
         };
 
         for UpsertE(t, a, v) in self.upserts_e {
-            let attr = schema
-                .entid_map
-                .get(&a)
-                .cloned()
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute entid: {}", a))?;
             match temp_id_map.get(&t) {
                 Some(eid) => next.upserted.push(Datom {
                     entity: *eid,
-                    attribute: attr,
+                    attribute: a,
                     value: v,
                     op: DatomOp::Assert,
                 }),
                 None if resolved_tempids.contains_key(&t) => next.resolved.push(Datom {
                     entity: resolved_tempids[&t],
-                    attribute: attr,
+                    attribute: a,
                     value: v,
                     op: DatomOp::Assert,
                 }),
                 None => next.allocations.push(DatomWithTempids {
                     entity: IdOrTempId::TempId(t),
-                    attribute: attr,
+                    attribute: a,
                     value: ValueWithTempIds::Data(v),
                     op: DatomOp::Assert,
                 }),
@@ -241,11 +232,6 @@ impl Generation {
         }
 
         for UpsertEV(t1, a, t2) in self.upserts_ev {
-            let attr = schema
-                .entid_map
-                .get(&a)
-                .cloned()
-                .ok_or_else(|| anyhow::anyhow!("Unknown attribute entid: {}", a))?;
             let t1_eid = temp_id_map.get(&t1).or_else(|| resolved_tempids.get(&t1));
             let t2_eid = temp_id_map.get(&t2).or_else(|| resolved_tempids.get(&t2));
             match (t1_eid, t2_eid) {
@@ -257,7 +243,7 @@ impl Generation {
                 }
                 (Some(t1_eid), None) => next.allocations.push(DatomWithTempids {
                     entity: IdOrTempId::Id(*t1_eid),
-                    attribute: attr,
+                    attribute: a,
                     value: ValueWithTempIds::TempRef(t2),
                     op: DatomOp::Assert,
                 }),

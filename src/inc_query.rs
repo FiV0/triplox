@@ -148,13 +148,11 @@ pub(crate) mod test_support {
             (kw!(:follows), FOLLOWS_ATTR_ID, ValueType::Ref),
             (kw!(:type), TYPE_ATTR_ID, ValueType::Keyword),
         ];
-        let mut ident_map = HashMap::new();
-        let mut entid_map = HashMap::new();
-        let mut attribute_map = HashMap::new();
+        let mut schema = Schema::default();
         for (ident, entid, value_type) in attrs {
-            ident_map.insert(ident.clone(), entid);
-            entid_map.insert(entid, ident);
-            attribute_map.insert(
+            schema.ident_map.insert(ident.clone(), entid);
+            schema.entid_map.insert(entid, ident);
+            schema.insert_attribute(
                 entid,
                 Attribute {
                     value_type,
@@ -163,11 +161,7 @@ pub(crate) mod test_support {
                 },
             );
         }
-        Schema {
-            entid_map,
-            ident_map,
-            attribute_map,
-        }
+        schema
     }
 }
 

@@ -7,12 +7,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::Result;
-use edn::kw;
 
 use crate::metadata::PartitionMap;
-use crate::ops::{DataType, Datom, DatomOp, Entid};
+use crate::ops::{Datom, DatomOp, Entid};
 use crate::partition::{dominant_partition, DB_PARTITION, DEFAULT_PARTITION, USER_PARTITION};
-use crate::schema::Schema;
+use crate::schema::{Schema, DB_IDENT};
 use crate::tx::{self, DatomWithTempids, IdOrTempId};
 use crate::upsert_resolution::{Generation, TempIdMap, UniqueLookup};
 
@@ -83,7 +82,7 @@ fn infer_tempid_partitions(datoms: &[DatomWithTempids]) -> TempIdPartitions {
     let mut out: TempIdPartitions = HashMap::new();
     for d in datoms {
         if let IdOrTempId::TempId(t) = &d.entity {
-            if d.op == DatomOp::Assert && d.attribute == kw!(:db/ident) {
+            if d.op == DatomOp::Assert && d.attribute == DB_IDENT {
                 // `:db/ident` always wins, regardless of ordering.
                 out.insert(t.clone(), DB_PARTITION);
             } else {
@@ -129,10 +128,10 @@ where
         let resolved = lookup_unique(&lookups).await?;
         let temp_id_map = resolve_temp_id_avs_from_map(&tempid_avs, &resolved)?;
         record_resolutions(&mut resolved_tempids, temp_id_map.clone())?;
-        generation = generation.evolve_one_step(&temp_id_map, &resolved_tempids, schema)?;
+        generation = generation.evolve_one_step(&temp_id_map, &resolved_tempids)?;
     }
 
-    generation.allocate_unresolved_upserts(schema)?;
+    generation.allocate_unresolved_upserts();
     let tempid_labels = generation.temp_ids_in_allocations(schema)?;
     let partitions = allocation_partitions(&inferred, &tempid_labels);
 
@@ -176,10 +175,17 @@ mod tests {
     use slatedb::WriteBatch;
 
     use crate::indexer::write_index_entries;
+    use crate::ops::DataType;
     use crate::partition::{extract_counter, extract_partition};
     use crate::schema::{Attribute, Unique, ValueType, DB_IDENT};
     use crate::slate::{in_memory_slate, DEFAULT_WRITE_OPTIONS};
     use crate::tx::ValueWithTempIds;
+
+    const NAME_ATTR: Entid = 100;
+    const AGE_ATTR: Entid = 101;
+    const FOLLOWS_ATTR: Entid = 102;
+    const EMAIL_ATTR: Entid = 103;
+    const SSN_ATTR: Entid = 104;
 
     fn tempid_test_schema() -> Schema {
         let mut schema = Schema::default();
@@ -190,15 +196,25 @@ mod tests {
                 ValueType::Keyword,
                 Some(Unique::Identity),
             ),
-            (kw!(:name), 100, ValueType::String, None),
-            (kw!(:age), 101, ValueType::Long, None),
-            (kw!(:follows), 102, ValueType::Ref, None),
-            (kw!(:email), 103, ValueType::String, Some(Unique::Identity)),
-            (kw!(:ssn), 104, ValueType::String, Some(Unique::Identity)),
+            (kw!(:name), NAME_ATTR, ValueType::String, None),
+            (kw!(:age), AGE_ATTR, ValueType::Long, None),
+            (kw!(:follows), FOLLOWS_ATTR, ValueType::Ref, None),
+            (
+                kw!(:email),
+                EMAIL_ATTR,
+                ValueType::String,
+                Some(Unique::Identity),
+            ),
+            (
+                kw!(:ssn),
+                SSN_ATTR,
+                ValueType::String,
+                Some(Unique::Identity),
+            ),
         ] {
             schema.ident_map.insert(kw.clone(), eid);
             schema.entid_map.insert(eid, kw);
-            schema.attribute_map.insert(
+            schema.insert_attribute(
                 eid,
                 Attribute {
                     value_type,
@@ -239,7 +255,7 @@ mod tests {
             schema,
             Datom {
                 entity,
-                attribute: kw!(:db/ident),
+                attribute: DB_IDENT,
                 value: DataType::Keyword(ident),
                 op: DatomOp::Assert,
             },
@@ -252,13 +268,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t1".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("alice".to_string())),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t1".to_string()),
-                attribute: kw!(:age),
+                attribute: AGE_ATTR,
                 value: ValueWithTempIds::Data(DataType::Long(30)),
                 op: DatomOp::Assert,
             },
@@ -272,13 +288,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t1".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("alice".to_string())),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t2".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("bob".to_string())),
                 op: DatomOp::Assert,
             },
@@ -297,7 +313,7 @@ mod tests {
             &schema,
             Datom {
                 entity: 42,
-                attribute: kw!(:email),
+                attribute: EMAIL_ATTR,
                 value: DataType::String("a@x".to_string()),
                 op: DatomOp::Assert,
             },
@@ -308,7 +324,7 @@ mod tests {
             &schema,
             Datom {
                 entity: 43,
-                attribute: kw!(:ssn),
+                attribute: SSN_ATTR,
                 value: DataType::String("123".to_string()),
                 op: DatomOp::Assert,
             },
@@ -317,13 +333,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:email),
+                attribute: EMAIL_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("a@x".to_string())),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:ssn),
+                attribute: SSN_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("123".to_string())),
                 op: DatomOp::Assert,
             },
@@ -356,7 +372,7 @@ mod tests {
             &schema,
             Datom {
                 entity: 42,
-                attribute: kw!(:email),
+                attribute: EMAIL_ATTR,
                 value: DataType::String("a@x".to_string()),
                 op: DatomOp::Assert,
             },
@@ -367,7 +383,7 @@ mod tests {
             &schema,
             Datom {
                 entity: 42,
-                attribute: kw!(:ssn),
+                attribute: SSN_ATTR,
                 value: DataType::String("123".to_string()),
                 op: DatomOp::Assert,
             },
@@ -376,13 +392,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:email),
+                attribute: EMAIL_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("a@x".to_string())),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:ssn),
+                attribute: SSN_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("123".to_string())),
                 op: DatomOp::Assert,
             },
@@ -405,13 +421,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("alice".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("alice".to_string())),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::Id(999),
-                attribute: kw!(:follows),
+                attribute: FOLLOWS_ATTR,
                 value: ValueWithTempIds::TempRef("alice".to_string()),
                 op: DatomOp::Assert,
             },
@@ -419,12 +435,12 @@ mod tests {
         let (resolved, _) = resolve(datoms).await;
         let alice_eid = resolved
             .iter()
-            .find(|d| d.attribute == kw!(:name))
+            .find(|d| d.attribute == NAME_ATTR)
             .unwrap()
             .entity;
         assert!(resolved
             .iter()
-            .any(|d| d.attribute == kw!(:follows) && d.value == DataType::Long(alice_eid)));
+            .any(|d| d.attribute == FOLLOWS_ATTR && d.value == DataType::Long(alice_eid)));
     }
 
     #[tokio::test]
@@ -434,7 +450,7 @@ mod tests {
         let mut pm = PartitionMap::new();
         let datoms = vec![DatomWithTempids {
             entity: IdOrTempId::Id(999),
-            attribute: kw!(:follows),
+            attribute: FOLLOWS_ATTR,
             value: ValueWithTempIds::TempRef("alice".to_string()),
             op: DatomOp::Assert,
         }];
@@ -454,7 +470,7 @@ mod tests {
         let mut pm = PartitionMap::new();
         let datoms = vec![DatomWithTempids {
             entity: IdOrTempId::TempId("t".to_string()),
-            attribute: kw!(:name),
+            attribute: NAME_ATTR,
             value: ValueWithTempIds::Data(DataType::String("old".to_string())),
             op: DatomOp::Retract,
         }];
@@ -475,13 +491,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("new".to_string())),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:age),
+                attribute: AGE_ATTR,
                 value: ValueWithTempIds::Data(DataType::Long(1)),
                 op: DatomOp::Retract,
             },
@@ -504,13 +520,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:db/ident),
+                attribute: DB_IDENT,
                 value: ValueWithTempIds::Data(DataType::Keyword(kw!(:person/alice))),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("old".to_string())),
                 op: DatomOp::Retract,
             },
@@ -521,7 +537,7 @@ mod tests {
             .unwrap();
 
         assert!(resolved.iter().any(|d| d.entity == 42
-            && d.attribute == kw!(:name)
+            && d.attribute == NAME_ATTR
             && d.value == DataType::String("old".to_string())
             && d.op == DatomOp::Retract));
         assert!(
@@ -537,7 +553,7 @@ mod tests {
         let mut pm = PartitionMap::new();
         let datoms = vec![DatomWithTempids {
             entity: IdOrTempId::Id(999),
-            attribute: kw!(:follows),
+            attribute: FOLLOWS_ATTR,
             value: ValueWithTempIds::TempRef("t".to_string()),
             op: DatomOp::Retract,
         }];
@@ -559,13 +575,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("t".to_string()),
-                attribute: kw!(:db/ident),
+                attribute: DB_IDENT,
                 value: ValueWithTempIds::Data(DataType::Keyword(kw!(:person/alice))),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::Id(999),
-                attribute: kw!(:follows),
+                attribute: FOLLOWS_ATTR,
                 value: ValueWithTempIds::TempRef("t".to_string()),
                 op: DatomOp::Retract,
             },
@@ -576,7 +592,7 @@ mod tests {
             .unwrap();
 
         assert!(resolved.iter().any(|d| d.entity == 999
-            && d.attribute == kw!(:follows)
+            && d.attribute == FOLLOWS_ATTR
             && d.value == DataType::Long(42)
             && d.op == DatomOp::Retract));
         assert!(
@@ -589,7 +605,7 @@ mod tests {
     async fn test_resolve_db_ident_goes_to_db_partition() {
         let datoms = vec![DatomWithTempids {
             entity: IdOrTempId::TempId("schema-attr".to_string()),
-            attribute: kw!(:db/ident),
+            attribute: DB_IDENT,
             value: ValueWithTempIds::Data(DataType::Keyword(kw!(:my/attr))),
             op: DatomOp::Assert,
         }];
@@ -601,7 +617,7 @@ mod tests {
     async fn test_resolve_regular_tempid_goes_to_user_partition() {
         let datoms = vec![DatomWithTempids {
             entity: IdOrTempId::TempId("user-entity".to_string()),
-            attribute: kw!(:name),
+            attribute: NAME_ATTR,
             value: ValueWithTempIds::Data(DataType::String("alice".to_string())),
             op: DatomOp::Assert,
         }];
@@ -613,7 +629,7 @@ mod tests {
     async fn test_resolve_id_passthrough() {
         let datoms = vec![DatomWithTempids {
             entity: IdOrTempId::Id(42),
-            attribute: kw!(:name),
+            attribute: NAME_ATTR,
             value: ValueWithTempIds::Data(DataType::String("alice".to_string())),
             op: DatomOp::Assert,
         }];
@@ -630,13 +646,13 @@ mod tests {
         let datoms = vec![
             DatomWithTempids {
                 entity: IdOrTempId::TempId("a".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("a".to_string())),
                 op: DatomOp::Assert,
             },
             DatomWithTempids {
                 entity: IdOrTempId::TempId("b".to_string()),
-                attribute: kw!(:name),
+                attribute: NAME_ATTR,
                 value: ValueWithTempIds::Data(DataType::String("b".to_string())),
                 op: DatomOp::Assert,
             },

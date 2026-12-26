@@ -16,7 +16,10 @@ use crate::metadata::{Metadata, PartitionMap};
 use crate::ops::DataType;
 use crate::ops::{Datom, DatomOp, Entid, TxOp};
 use crate::partition::{extract_counter, partition_entity_prefix, tx_eid_from_tx_id, TX_PARTITION};
-use crate::schema::{Schema, SchemaUpdate, DB_TX_ABORTED, DB_TX_COMMITTED};
+use crate::schema::{
+    Schema, SchemaUpdate, DB_TX_ABORTED, DB_TX_COMMITTED, DB_TX_ERROR, DB_TX_ID, DB_TX_INSTANT,
+    DB_TX_RESULT,
+};
 use crate::slate::DEFAULT_SCAN_OPTIONS;
 #[cfg(test)]
 use crate::slate::DEFAULT_WRITE_OPTIONS;
@@ -48,9 +51,13 @@ pub(crate) fn write_index_entries(
     let mut entity_buf: Vec<u8> = Vec::with_capacity(9);
 
     for datom in datoms {
-        let (attribute_id, attribute) = schema
-            .get_attribute(&datom.attribute)
-            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        let attribute_id = datom.attribute;
+        let attribute = schema.get_attribute_by_id(attribute_id).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Unknown attribute: {}",
+                schema.format_attribute(attribute_id)
+            )
+        })?;
         let attr_bytes = encode_i64_bytes(attribute_id);
         // Entity IDs use value-position encoding (DataType::Long) so they can
         // share the value slot in EAV/AVE/AEV keys.
@@ -178,19 +185,19 @@ pub(crate) fn build_tx_entity_datoms(
     let mut datoms = vec![
         Datom {
             entity: tx_eid,
-            attribute: kw!(:db/txInstant),
+            attribute: DB_TX_INSTANT,
             value: DataType::Instant(st),
             op: DatomOp::Assert,
         },
         Datom {
             entity: tx_eid,
-            attribute: kw!(:db/txId),
+            attribute: DB_TX_ID,
             value: DataType::Long(tx_key.tx_id),
             op: DatomOp::Assert,
         },
         Datom {
             entity: tx_eid,
-            attribute: kw!(:db/txResult),
+            attribute: DB_TX_RESULT,
             value: DataType::Long(result_eid),
             op: DatomOp::Assert,
         },
@@ -198,7 +205,7 @@ pub(crate) fn build_tx_entity_datoms(
     if let Some(err) = error {
         datoms.push(Datom {
             entity: tx_eid,
-            attribute: kw!(:db/txError),
+            attribute: DB_TX_ERROR,
             value: DataType::String(err),
             op: DatomOp::Assert,
         });
@@ -251,9 +258,13 @@ async fn finalize_datoms_with_overlay(
         if datom.op != DatomOp::Assert {
             continue;
         }
-        let (attribute_id, attr) = schema
-            .get_attribute(&datom.attribute)
-            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        let attribute_id = datom.attribute;
+        let attr = schema.get_attribute_by_id(attribute_id).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Unknown attribute: {}",
+                schema.format_attribute(attribute_id)
+            )
+        })?;
         if attr.multival || !existing_pm.contains_entid(datom.entity) {
             continue;
         }
@@ -270,9 +281,13 @@ async fn finalize_datoms_with_overlay(
             resolved_datoms.insert(datom);
             continue;
         }
-        let (attribute_id, attr) = schema
-            .get_attribute(&datom.attribute)
-            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        let attribute_id = datom.attribute;
+        let attr = schema.get_attribute_by_id(attribute_id).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Unknown attribute: {}",
+                schema.format_attribute(attribute_id)
+            )
+        })?;
         if attr.multival {
             resolved_datoms.insert(datom);
             continue;
@@ -283,7 +298,7 @@ async fn finalize_datoms_with_overlay(
             }
             resolved_datoms.insert(Datom {
                 entity: datom.entity,
-                attribute: datom.attribute.clone(),
+                attribute: attribute_id,
                 value: old_value.clone(),
                 op: DatomOp::Retract,
             });
@@ -306,7 +321,8 @@ async fn validate_unique_with_overlay(
         if datom.op != DatomOp::Retract {
             continue;
         }
-        let Some((attr_eid, attr)) = schema.get_attribute(&datom.attribute) else {
+        let attr_eid = datom.attribute;
+        let Some(attr) = schema.get_attribute_by_id(attr_eid) else {
             continue;
         };
         if attr.unique.is_some() {
@@ -320,9 +336,10 @@ async fn validate_unique_with_overlay(
         if datom.op != DatomOp::Assert {
             continue;
         }
-        let (attr_eid, attr) = schema
-            .get_attribute(&datom.attribute)
-            .ok_or_else(|| anyhow::anyhow!("Unknown attribute: {}", datom.attribute))?;
+        let attr_eid = datom.attribute;
+        let attr = schema.get_attribute_by_id(attr_eid).ok_or_else(|| {
+            anyhow::anyhow!("Unknown attribute: {}", schema.format_attribute(attr_eid))
+        })?;
         if attr.unique.is_none() {
             continue;
         }
@@ -332,7 +349,7 @@ async fn validate_unique_with_overlay(
             if existing_entity != datom.entity {
                 return Err(anyhow::anyhow!(
                     "Unique constraint violation for attribute {} value {:?}: entities {} and {}",
-                    datom.attribute,
+                    schema.format_attribute(attr_eid),
                     datom.value,
                     existing_entity,
                     datom.entity
@@ -355,7 +372,7 @@ async fn validate_unique_with_overlay(
             {
                 return Err(anyhow::anyhow!(
                     "Unique constraint violation for attribute {} value {:?}: entity {} already owns it",
-                    datom.attribute,
+                    schema.format_attribute(attr_eid),
                     datom.value,
                     owner
                 ));
@@ -401,7 +418,6 @@ async fn resolve_tx_against_overlay(
         let triples_by_entity = overlay
             .resolve_active_entity_triples(
                 &retract_entities,
-                &pending_metadata.schema,
                 prefetch,
                 db,
                 &pending_metadata.partition_map,
@@ -410,15 +426,12 @@ async fn resolve_tx_against_overlay(
         for entity in retract_entities {
             if let Some(triples) = triples_by_entity.get(&entity) {
                 for (attribute_id, value) in triples {
-                    let attribute = pending_metadata
-                        .schema
-                        .get_ident(*attribute_id)
-                        .ok_or_else(|| {
-                            anyhow::anyhow!("Unknown attribute entity id {}", attribute_id)
-                        })?;
+                    if pending_metadata.schema.get_ident(*attribute_id).is_none() {
+                        bail!("Unknown attribute entity id {}", attribute_id);
+                    }
                     with_tempids.push(tx::DatomWithTempids {
                         entity: tx::IdOrTempId::Id(entity),
-                        attribute: attribute.clone(),
+                        attribute: *attribute_id,
                         value: tx::ValueWithTempIds::Data(value.clone()),
                         op: DatomOp::Retract,
                     });
@@ -877,8 +890,10 @@ mod tests {
         let schema = &indexer.metadata().schema;
         let target = in_memory_slate().await;
         let mut batch = WriteBatch::new();
+        let name_id = schema.get_attribute(&kw!(:name)).unwrap().0;
+        let email_id = schema.get_attribute(&kw!(:email)).unwrap().0;
         for (op, tx) in [(DatomOp::Assert, 10), (DatomOp::Retract, 20)] {
-            let datoms = [kw!(:name), kw!(:email)].map(|attribute| Datom {
+            let datoms = [name_id, email_id].map(|attribute| Datom {
                 entity: 1,
                 attribute,
                 value: "alice".into(),
