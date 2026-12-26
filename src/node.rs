@@ -225,7 +225,9 @@ impl Node {
         self.incremental.unregister(handle).await
     }
 
-    /// Flush the WAL to object storage. Writer-only.
+    /// Flush SlateDB's WAL to object storage. Internal; backs `POST /db/flush`.
+    ///
+    /// Transactions that are queued but not yet indexed are not covered.
     pub(crate) async fn flush_db(&self) -> Result<(), Error> {
         self.slate
             .db
