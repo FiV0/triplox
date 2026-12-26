@@ -1320,7 +1320,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_fenced_writer_does_not_serve_unflushed_transactions() {
+    async fn test_fenced_writer_rejects_writes_and_queries() {
         let dir = tempfile::tempdir().unwrap();
         let root_path = dir.path().to_path_buf();
 

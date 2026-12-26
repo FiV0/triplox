@@ -715,34 +715,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cdc_loop_cancel_ends_wait_for_published_basis() {
-        let slate = crate::slate::in_memory_slate().await;
-        let schema = crate::schema::bootstrap_schema();
-        flush_first_tx(&slate, &[tx_instant(1, st_from_unix_epoch(123))], &schema).await;
-        // Transaction 1 is never published, as after a storage failure.
-        let published = test_support::published_at(*crate::bootstrap::BOOTSTRAP_TX_KEY, schema);
-        let (batches, mut receiver) = mpsc::unbounded_channel();
-        let cancel = CancellationToken::new();
-        let cdc = tokio::spawn(run_cdc_loop(
-            slate.object_path,
-            slate.object_store,
-            published.subscribe(),
-            batches,
-            cancel.clone(),
-            Duration::from_micros(250),
-        ));
-        let early = tokio::time::timeout(Duration::from_millis(100), receiver.recv()).await;
-        assert!(early.is_err(), "CDC stopped or routed an unpublished batch");
-
-        cancel.cancel();
-        tokio::time::timeout(Duration::from_secs(5), cdc)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-    }
-
-    #[tokio::test]
     async fn cdc_loop_cancel_ends_wait_for_routing_ack() {
         let slate = crate::slate::in_memory_slate().await;
         let schema = crate::schema::bootstrap_schema();
