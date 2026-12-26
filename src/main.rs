@@ -21,15 +21,22 @@ fn load_config() -> Result<Config> {
 }
 
 async fn serve_and_close(
-    node: Arc<Node>,
+    node: Node,
     listener: TcpListener,
     token: CancellationToken,
 ) -> Result<()> {
+    let node = Arc::new(node);
     let server = Server::new(Arc::clone(&node));
     let listen_result = server.listen_on(listener, token).await;
     drop(server);
 
-    let close_result = node.close().await;
+    let close_result = match Arc::try_unwrap(node) {
+        Ok(node) => node.close().await,
+        Err(arc) => Err(anyhow::anyhow!(
+            "Cannot close node cleanly: {} Arc references remain",
+            Arc::strong_count(&arc)
+        )),
+    };
     if let Err(ref err) = close_result {
         warn!("Failed to close node cleanly: {:#}", err);
     }
@@ -51,15 +58,15 @@ async fn serve_with_token(
         }
         NodeConfig::Memory => {
             let node = Node::memory_node_with_incremental(incremental).await;
-            serve_and_close(Arc::new(node), listener, token).await
+            serve_and_close(node, listener, token).await
         }
         NodeConfig::Local { storage_path } => {
             let node = Node::local_node_with_incremental(&storage_path, incremental).await?;
-            serve_and_close(Arc::new(node), listener, token).await
+            serve_and_close(node, listener, token).await
         }
         NodeConfig::Remote { storage } => {
             let node = Node::remote_node_with_incremental(&storage, incremental).await?;
-            serve_and_close(Arc::new(node), listener, token).await
+            serve_and_close(node, listener, token).await
         }
     }
 }
@@ -202,46 +209,6 @@ mod tests {
         let expected: Vec<String> = (0..8).map(|i| format!("user-{i}")).collect();
         assert_eq!(names, expected);
 
-        reopened.close().await.unwrap();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn serve_and_close_flushes_even_when_extra_arc_handle_remains() {
-        let dir = tempfile::tempdir().unwrap();
-        let storage_path = dir.path().to_path_buf();
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
-        let token = CancellationToken::new();
-
-        let node = Arc::new(Node::local_node(&storage_path).await.unwrap());
-        // Simulate a detached request task that still holds an Arc<Node> past drain timeout.
-        let leftover_handle = Arc::clone(&node);
-        let server_token = token.clone();
-        let server_task =
-            tokio::spawn(async move { serve_and_close(node, listener, server_token).await });
-
-        let client = ClientNode::connect(&url).await.unwrap();
-        let schema_res = client.execute_tx(test_schema_tx()).await.unwrap();
-        assert!(matches!(schema_res, TransactionResult::TxCommitted(_)));
-
-        let last_tx = client
-            .submit_tx(vec![TxOp::Add {
-                entity: "user-0".into(),
-                attribute: kw!(:name),
-                value: DataType::String("user-0".into()),
-            }])
-            .await
-            .unwrap();
-
-        drop(client);
-        token.cancel();
-        server_task.await.unwrap().unwrap();
-        assert_eq!(Arc::strong_count(&leftover_handle), 1);
-        drop(leftover_handle);
-
-        let reopened = Node::local_node(&storage_path).await.unwrap();
-        let db = reopened.db().await.unwrap();
-        assert_eq!(db.tx_key(), last_tx);
         reopened.close().await.unwrap();
     }
 }

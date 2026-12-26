@@ -517,6 +517,9 @@ impl DevServer {
 
                     serve_connection(stream, router, conn_id, conn_token, "Dev HTTP").await;
 
+                    let node = Arc::try_unwrap(node).unwrap_or_else(|_| {
+                        panic!("dev node Arc should have refcount 1 after connection close")
+                    });
                     if let Err(err) = node.close().await {
                         warn!(
                             "Dev HTTP connection {} failed to close node: {:#}",
@@ -592,7 +595,7 @@ async fn drain_connections(join_set: &mut JoinSet<()>, name: &str) {
         Ok(()) => info!("All {} connections drained", name),
         Err(_) => {
             warn!("Drain timeout (30s) exceeded; aborting remaining connections");
-            // Wait for aborted connection tasks to stop.
+            // Wait for aborted tasks to drop their Server and Node Arc handles.
             join_set.shutdown().await;
         }
     }

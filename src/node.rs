@@ -37,7 +37,6 @@ pub struct Node {
     cancel: CancellationToken,
     incremental: IncrementalQueryService,
     indexer_runtime: IndexerRuntime,
-    close_lock: tokio::sync::Mutex<bool>,
 }
 
 impl Node {
@@ -78,7 +77,6 @@ impl Node {
             cancel,
             incremental,
             indexer_runtime,
-            close_lock: tokio::sync::Mutex::new(false),
         })
     }
 
@@ -148,13 +146,7 @@ impl Node {
         .await
     }
 
-    pub async fn close(&self) -> Result<(), Error> {
-        let mut closed = self.close_lock.lock().await;
-        if *closed {
-            return Ok(());
-        }
-        *closed = true;
-
+    pub async fn close(self) -> Result<(), Error> {
         let pipeline_result = self.pipeline.shutdown().await;
         let incremental_result = self.incremental.shutdown().await;
         self.cancel.cancel();
@@ -4233,50 +4225,5 @@ mod tests {
         }
 
         node.close().await.unwrap();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn close_succeeds_and_is_idempotent_with_extra_arc_clone() {
-        let dir = tempfile::tempdir().unwrap();
-        let root_path = dir.path().to_path_buf();
-
-        let node = std::sync::Arc::new(Node::local_node(&root_path).await.unwrap());
-        let extra_handle = std::sync::Arc::clone(&node);
-        define_test_schema(node.as_ref()).await;
-
-        let last_tx = node
-            .submit_tx(vec![TxOp::Add {
-                entity: "alice".into(),
-                attribute: kw!(:name),
-                value: DataType::String("alice".into()),
-            }])
-            .await
-            .unwrap();
-
-        // Close runs while another Arc handle is still alive.
-        node.close().await.unwrap();
-        node.close().await.unwrap();
-        assert!(extra_handle
-            .submit_tx(vec![TxOp::Add {
-                entity: "bob".into(),
-                attribute: kw!(:name),
-                value: DataType::String("bob".into()),
-            }])
-            .await
-            .is_err());
-
-        drop(extra_handle);
-        drop(node);
-
-        let reopened = Node::local_node(&root_path).await.unwrap();
-        let db = reopened.db().await.unwrap();
-        assert_eq!(db.tx_key(), last_tx);
-        let query = "
-            {:find [?name]
-             :where [[?e :name ?name]]}
-        ";
-        let rows = db.query(query).await.unwrap();
-        assert_eq!(rows, vec![vec![DataType::String("alice".into())]]);
-        reopened.close().await.unwrap();
     }
 }

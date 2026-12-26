@@ -215,10 +215,11 @@ async fn run_serial_writer(
 
 /// Single-writer transaction pipeline that writes directly to SlateDB without an external TxLog.
 pub(crate) struct WritePipeline {
-    sender: Mutex<Option<mpsc::Sender<WriteRequest>>>,
+    sender: mpsc::Sender<WriteRequest>,
     allocator: Arc<Mutex<TxKeyAllocator>>,
     published_rx: watch::Receiver<PublishedBasis>,
-    tasks: tokio::sync::Mutex<Option<(JoinHandle<()>, JoinHandle<()>)>>,
+    writer: JoinHandle<()>,
+    publisher: JoinHandle<()>,
 }
 
 impl WritePipeline {
@@ -246,10 +247,11 @@ impl WritePipeline {
         let publisher = worker_handle.spawn(run_durable_publisher(pending_rx, published_tx));
 
         Self {
-            sender: Mutex::new(Some(tx)),
+            sender: tx,
             allocator,
             published_rx,
-            tasks: tokio::sync::Mutex::new(Some((writer, publisher))),
+            writer,
+            publisher,
         }
     }
 
@@ -258,13 +260,8 @@ impl WritePipeline {
     }
 
     async fn enqueue(&self, ops: Vec<TxOp>, reply: Option<TxReply>) -> Result<TxKey, Error> {
-        let sender = self
+        let permit = self
             .sender
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or_else(|| anyhow::anyhow!("Write pipeline stopped accepting transactions"))?;
-        let permit = sender
             .reserve()
             .await
             .map_err(|_| anyhow::anyhow!("Write pipeline stopped accepting transactions"))?;
@@ -289,16 +286,14 @@ impl WritePipeline {
             .map_err(|_| anyhow::anyhow!("Write pipeline shut down before transaction completed"))?
     }
 
-    pub(crate) async fn shutdown(&self) -> Result<(), Error> {
-        // Drop the channel sender first so the writer drains queued requests and stops.
-        let _ = self.sender.lock().unwrap().take();
-        let Some((writer, publisher)) = self.tasks.lock().await.take() else {
-            return Ok(());
-        };
-        let writer_res = writer
+    pub(crate) async fn shutdown(self) -> Result<(), Error> {
+        drop(self.sender);
+        let writer_res = self
+            .writer
             .await
             .map_err(|err| anyhow::anyhow!("Write pipeline worker panicked: {err}"));
-        let publisher_res = publisher
+        let publisher_res = self
+            .publisher
             .await
             .map_err(|err| anyhow::anyhow!("Durability publisher panicked: {err}"));
         writer_res?;
