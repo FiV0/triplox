@@ -1407,7 +1407,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_concurrent_execute_tx_micro_batching() {
+    async fn test_concurrent_execute_tx_commits_all_with_unique_tx_ids() {
         let node = std::sync::Arc::new(Node::memory_node().await);
         define_test_schema(node.as_ref()).await;
 
