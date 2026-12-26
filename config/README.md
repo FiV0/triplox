@@ -1,71 +1,47 @@
 # Triplox Configs
 
-TOML configs for running triplox directly via `cargo run`. Pick a file that
-matches the storage backend you want and pass its path as the first argument:
+TOML configuration files let you run triplox directly with `cargo run`.
+Pick a file that matches your storage backend and pass its path as the first argument:
 
 ```bash
 cargo run -- config/triplox.toml
 ```
 
-If no argument is passed, triplox loads `config/triplox.toml` by default (see
-`src/main.rs`).
+If you pass no argument, triplox loads `config/triplox.toml` by default (see `src/main.rs`).
 
-Storage and log are configured independently via the `[storage]` and `[log]`
-sections. The supported combinations are:
+Each mode uses one SlateDB database as the sole durable store through the `[storage]` section:
 
-| Mode   | `[storage].type` | `[log].type` |
-|--------|------------------|--------------|
-| dev    | `dev`            | *(ignored)*  |
-| memory | `memory`         | `memory`     |
-| local  | `local`          | `file`       |
-| remote | `remote`         | `file`       |
-| kafka  | `remote`         | `kafka`      |
+| Mode | `[storage].type` | File | Notes |
+| --- | --- | --- | --- |
+| dev | `dev` | `triplox-dev.toml` | Runs a fresh in-memory node per connection |
+| memory | `memory` | `triplox.toml` | In-process, no persistence, default |
+| local | `local` | `triplox-local.toml` | Persistent local filesystem at `./data/` |
+| remote | `remote` | `triplox-remote.toml` | S3-compatible storage (RustFS) at `http://localhost:9000` |
 
-`dev` runs a fresh in-memory node per connection and ignores `[log]`; every
-other mode requires the matching `[log]` shown above. Any other (log, storage)
-combination is rejected at startup.
+## Run locally against RustFS in Docker
 
-| File                  | Mode   | Notes                                             |
-|-----------------------|--------|---------------------------------------------------|
-| `triplox.toml`        | memory | In-process, no persistence. Default.              |
-| `triplox-dev.toml`    | dev    | Dev-only: a fresh in-memory node per connection.  |
-| `triplox-local.toml`  | local  | Persistent local FS at `./data/`.                 |
-| `triplox-remote.toml` | remote | S3-compatible (RustFS) at `http://localhost:9000`. |
+You can test the remote-storage code path locally while RustFS runs in Docker.
 
-## Running locally against RustFS in Docker
-
-Useful when you want to exercise the remote-storage code path while iterating
-on triplox natively. RustFS stays in Docker; triplox runs from `cargo`.
-
-### 1. Start RustFS in Docker
-
-Objects live in the Compose-managed `rustfs-data` volume; no host disk setup
-is needed.
+1. Start RustFS and create the bucket:
 
 ```bash
 docker compose -f docker/docker-compose.yml up rustfs createbucket
 ```
 
-`createbucket` exits after creating the `triplox` bucket; `rustfs` keeps
-running on `localhost:9000` (S3 API) and `localhost:9001` (console).
+`createbucket` exits after it creates the `triplox` bucket.
+`rustfs` stays running on `localhost:9000` (S3 API) and `localhost:9001` (console).
 
-### 2. Run triplox locally
+2. Start triplox locally:
 
 ```bash
-cargo run -- config/triplox-remote.toml              # debug build
-cargo run --release -- config/triplox-remote.toml    # release build
+cargo run -- config/triplox-remote.toml
+cargo run --release -- config/triplox-remote.toml
 ```
 
-The local transaction log is `/tmp/triplox-log/log` (configured as `[log].path`
-in `triplox-remote.toml`). SlateDB's disk-backed object-store cache lives at
-`/tmp/triplox-disk/cache/`, and DBSP incremental query storage lives at
-`/tmp/triplox-disk/dbsp/` (both derived from `[storage].cache_path`). The
-SlateDB cache is capped at SlateDB's default 16 GiB. It grows across restarts
-and must be wiped manually when you want a cold read path.
+The SlateDB disk cache lives at `/tmp/triplox-disk/cache/`, and DBSP incremental query storage lives at `/tmp/triplox-disk/dbsp/`.
+Both directories derive from `[storage].cache_path`.
 
-### 3. Reset
-
-Wipe RustFS contents, the local log, and local disk storage before the next run:
+3. Wipe RustFS contents and local disk caches before a clean run:
 
 ```bash
 ./config/scripts/reset-local-remote.sh

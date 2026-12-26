@@ -10,11 +10,12 @@ use crate::partition::{
     USER_PARTITION,
 };
 use crate::schema::{bootstrap_schema, bootstrap_schema_tx, load_schema_from_indices, Schema};
-use crate::slate::{SlateComponents, DEFAULT_SCAN_OPTIONS, DEFAULT_WRITE_OPTIONS};
+use crate::slate::{SlateComponents, DEFAULT_WRITE_OPTIONS, DURABLE_SCAN_OPTIONS};
 use crate::tempids;
 use crate::transaction::TxKey;
 use crate::tx;
 use crate::util::concat_bytes;
+use slatedb::config::{FlushOptions, FlushType};
 use slatedb::{Db, WriteBatch};
 
 const META_KEY_VERSION: &[u8] = b"version";
@@ -46,7 +47,7 @@ pub(crate) async fn scan_partition_counters(slatedb: &Db) -> Result<PartitionMap
 
         let prefix = concat_bytes(&[&[codec::EAV], &partition_entity_prefix(partition)]);
         let mut iter = slatedb
-            .scan_prefix_with_options(&prefix, .., &DEFAULT_SCAN_OPTIONS)
+            .scan_prefix_with_options(&prefix, .., &DURABLE_SCAN_OPTIONS)
             .await
             .context("Failed to scan EAV partition prefix")?;
 
@@ -135,11 +136,22 @@ pub async fn init_db(slate: &SlateComponents) -> Result<Metadata> {
             // Write version
             let version = env!("CARGO_PKG_VERSION");
             batch.put(&version_key, version.as_bytes());
-            slate
+            let handle = slate
                 .db
                 .write_with_options(batch, &DEFAULT_WRITE_OPTIONS)
                 .await
-                .unwrap();
+                .context("Failed to write bootstrap schema")?;
+            slate
+                .db
+                .flush_with_options(FlushOptions {
+                    flush_type: FlushType::Wal,
+                })
+                .await
+                .context("Failed to flush bootstrap schema")?;
+            handle
+                .await_durable()
+                .await
+                .context("Failed to confirm bootstrap durability")?;
 
             // Derive counters from the just-written index
             let pm = scan_partition_counters(&slate.db).await?;

@@ -87,7 +87,7 @@ not a per-request S3 trace.
 
 #### Resetting the stack
 
-Wipe all RustFS data and the triplox local log, and bring everything back to a
+Wipe all RustFS data and the local Triplox caches, and bring everything back to a
 clean slate:
 
 ```bash
@@ -98,58 +98,6 @@ This runs `docker compose down -v`, removing the `rustfs-data` and
 `triplox-log` volumes. After it finishes, re-run
 `docker compose -f docker/docker-compose.yml up --build`.
 Use `docker compose down` without `-v` to preserve data across restarts.
-
-### Kafka mode (AutoMQ)
-
-Using docker-compose with AutoMQ as the Kafka-compatible broker backed by S3:
-
-```bash
-docker compose -f docker/docker-compose-kafka.yml up --build
-```
-
-This starts:
-- **RustFS** on port 9000 (S3 API) and 9001 (console)
-- **AutoMQ** (Kafka-compatible broker) on port 9092, backed by RustFS
-- **Triplox** on port 5490 with transaction log on Kafka and SlateDB on RustFS
-
-The Kafka topic (`triplox-tx-log`) uses a single partition to guarantee total
-ordering (WAL semantics), and `message.timestamp.type=LogAppendTime` so Triplox
-transaction times come from the broker append time rather than producer clocks.
-
-#### Running the Kafka integration tests
-
-The `kafka-integration-test` cargo feature gates tests that need a live broker;
-without `KAFKA_BOOTSTRAP_SERVERS` set they skip silently. Run them against the
-AutoMQ stack with:
-
-```bash
-./docker/scripts/run-kafka-integration-tests.sh
-```
-
-The script starts RustFS + AutoMQ (advertising `localhost:9092` so host clients
-can connect, with RustFS data in a separate test volume),
-runs `cargo test -p triplox --features kafka-integration-test kafka_log::tests`,
-and tears the stack down afterwards. The same script backs the manually
-triggered `Kafka Integration` workflow (`gh workflow run kafka-integration.yml`
-or the Actions UI). Each test creates its own uniquely named topic,
-so runs don't interfere with a concurrently running dev stack's data — though
-both bind port 9092, so stop the dev stack first.
-
-#### Resetting the Kafka stack
-
-Wipe all RustFS data used by the Kafka stack and remove Kafka compose named
-volumes:
-
-```bash
-docker compose -f docker/docker-compose-kafka.yml down -v
-```
-
-This stops `docker/docker-compose-kafka.yml` and removes its `rustfs-data`
-volume, including the AutoMQ buckets (`automq-data`, `automq-ops`) and the
-Triplox Kafka storage bucket (`triplox-kafka`). The default remote and Kafka
-stacks share this volume, so resetting either also removes the other stack's
-object data. Stop the other stack first. After the reset, re-run
-`docker compose -f docker/docker-compose-kafka.yml up --build`.
 
 ### Custom config
 
@@ -165,14 +113,13 @@ docker run -p 5490:5490 \
 
 | Variable | Default | Description |
 |---|---|---|
-| `TRIPLOX_STORAGE` | `memory` | Storage mode: `dev`, `memory`, `local`, `remote`, or `kafka` |
+| `TRIPLOX_STORAGE` | `memory` | Storage mode: `dev`, `memory`, `local`, or `remote` |
 
 ## Ports
 
 | Port | Protocol | Description |
 |---|---|---|
 | 5490 | HTTP/2 | Triplox Http endpoint |
-| 9092 | TCP | Kafka broker (AutoMQ, kafka mode only) |
 
 ## Volumes
 

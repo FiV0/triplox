@@ -51,7 +51,7 @@ All non-200 responses carry an [ErrorResponse](#410-errorresponse--non-200-body)
 
 ### 1.2 DB Values
 
-DB values are immutable read bases. A DB value is pinned by the transaction log key
+DB values are immutable read bases. A DB value is pinned by a transaction key
 (`tx_id` + `system_time`). The transaction entity ID that bounds temporal reads
 on a db value is derived from `tx_id` (`tx_eid = TX_PARTITION_MASK | tx_id`) and so
 never travels on the wire. The server does not allocate or retain per-DB
@@ -153,9 +153,10 @@ A `TxKey` identifies a transaction and the immutable DB read basis it pins:
 {"tx_id": <int>, "system_time": <Timestamp>}
 ```
 
-`tx_id` is the log-assigned sequence position and `system_time` its wall-clock
-timestamp. The transaction entity ID that bounds temporal reads is derived from
-`tx_id` (see [§1.2](#12-db-values)) and is not carried on the wire.
+`tx_id` is the sequence number the server assigns when it accepts the transaction, and
+`system_time` is the wall-clock timestamp of that moment. The transaction entity ID
+that bounds temporal reads is derived from `tx_id` (see [§1.2](#12-db-values)) and is
+not carried on the wire.
 
 ---
 
@@ -246,14 +247,21 @@ Each row is an array of values, one per column, in the order declared by
 
 Both endpoints take the same body. They differ in semantics:
 
-- `/tx/submit` is fire-and-forget; the response is a [TxKey](#48-txkey-response).
-- `/tx/execute` waits for indexing; the response is a [TxResult](#49-txresult-response).
+- `/tx/submit` is fire-and-forget and does not guarantee durability; the response is a
+  [TxKey](#48-txkey-response).
+- `/tx/execute` waits until the transaction is indexed and durable; the response is a
+  [TxResult](#49-txresult-response).
 
 ### 4.8 TxKey Response
 
 The response body is a [`TxKey`](#24-txkey). Returned for `/tx/submit`: the server
-has accepted the transaction and will durably log it; `system_time` is its
-assigned timestamp.
+has queued the transaction in memory and assigned its `tx_id` and `system_time`.
+
+The transaction is **not** durable yet, and its outcome is not known. If the server
+crashes or storage fails before the transaction is flushed, the transaction is lost.
+After a restart the server can assign the same `tx_id` to a different transaction, so
+a `TxKey` from `/tx/submit` does not prove that the transaction was stored. Use
+`/tx/execute` when the caller needs durability or the outcome.
 
 ### 4.9 TxResult Response
 

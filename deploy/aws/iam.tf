@@ -1,7 +1,6 @@
 # --- Static S3 credentials ---
 # Triplox's object store requires explicit access keys (no instance-role/IMDS
-# path in the code), so we provision an IAM user scoped to the three buckets.
-# AutoMQ reuses the same keys for parity with the dev compose setup.
+# path in the code), so we provision an IAM user scoped to the Triplox bucket.
 resource "aws_iam_user" "s3" {
   name = "${local.name}-s3"
 }
@@ -16,8 +15,6 @@ data "aws_iam_policy_document" "s3" {
     actions = ["s3:ListBucket", "s3:GetBucketLocation"]
     resources = [
       aws_s3_bucket.triplox.arn,
-      aws_s3_bucket.automq_data.arn,
-      aws_s3_bucket.automq_ops.arn,
     ]
   }
 
@@ -32,8 +29,6 @@ data "aws_iam_policy_document" "s3" {
     ]
     resources = [
       "${aws_s3_bucket.triplox.arn}/*",
-      "${aws_s3_bucket.automq_data.arn}/*",
-      "${aws_s3_bucket.automq_ops.arn}/*",
     ]
   }
 }

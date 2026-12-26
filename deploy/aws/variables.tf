@@ -37,15 +37,9 @@ variable "admin_cidr" {
 
 # --- Images ---
 variable "triplox_image" {
-  description = "Triplox image to deploy. The published image includes the kafka feature; pin to a version tag for reproducible stress runs."
+  description = "Triplox image to deploy. Pin to a version tag for reproducible stress runs."
   type        = string
   default     = "ghcr.io/fiv0/triplox:snapshot"
-}
-
-variable "automq_image" {
-  description = "AutoMQ (Kafka-on-S3) broker image."
-  type        = string
-  default     = "automqinc/automq:1.7.0-strimzi"
 }
 
 variable "loadgen_image" {
@@ -55,12 +49,6 @@ variable "loadgen_image" {
 }
 
 # --- Instance types (x86_64; Graviton/arm64 is a later swap) ---
-variable "automq_instance_type" {
-  description = "Instance type for the AutoMQ broker (memory-leaning)."
-  type        = string
-  default     = "r6i.large"
-}
-
 variable "triplox_instance_type" {
   description = "Instance type for the Triplox server. With triplox_disk_mode=\"nvme\" this must be a *d type with instance-store NVMe."
   type        = string
@@ -74,12 +62,6 @@ variable "loadgen_instance_type" {
 }
 
 # --- Disks ---
-variable "automq_root_gb" {
-  description = "Root volume size (GiB) for the AutoMQ node."
-  type        = number
-  default     = 40
-}
-
 variable "triplox_root_gb" {
   description = "Root volume size (GiB) for the Triplox node."
   type        = number
@@ -115,26 +97,7 @@ variable "triplox_cache_ebs_throughput" {
   default     = 500
 }
 
-# --- AutoMQ tuning ---
-variable "automq_cluster_id" {
-  description = "Kafka KRaft cluster id (any valid base64 UUID)."
-  type        = string
-  default     = "rZdE0DjZSrqy96PXrMUZVw"
-}
-
-variable "automq_heap_opts" {
-  description = "KAFKA_HEAP_OPTS for the AutoMQ broker JVM."
-  type        = string
-  default     = "-Xms1g -Xmx4g -XX:MetaspaceSize=96m -XX:MaxDirectMemorySize=1G"
-}
-
-# --- Triplox / Kafka topic ---
-variable "kafka_topic" {
-  description = "Transaction-log topic name. Triplox validates it is single-partition with infinite retention and LogAppendTime."
-  type        = string
-  default     = "triplox-tx-log"
-}
-
+# --- Triplox server ---
 variable "triplox_port" {
   description = "Triplox server port."
   type        = number

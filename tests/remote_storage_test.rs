@@ -56,8 +56,7 @@ async fn test_remote_node_with_s3_storage() {
         .await
         .expect("Failed to create bucket");
 
-    // Create remote node with temp dirs for the FileLog and local disk storage.
-    let log_dir = tempdir().unwrap();
+    // Create remote node with a temp dir for local disk cache and DBSP scratch.
     let disk_dir = tempdir().unwrap();
     let remote_config = RemoteStorageConfig {
         endpoint,
@@ -69,9 +68,7 @@ async fn test_remote_node_with_s3_storage() {
         wal_flush_interval_us: std::num::NonZeroU64::new(25_000).unwrap(),
         cdc_poll_interval_us: std::num::NonZeroU64::new(25_000).unwrap(),
     };
-    let node = Node::remote_node(&remote_config, &log_dir.path().join("log"))
-        .await
-        .unwrap();
+    let node = Node::remote_node(&remote_config).await.unwrap();
 
     // Define schema
     let result = node.execute_tx(test_schema_tx()).await.unwrap();

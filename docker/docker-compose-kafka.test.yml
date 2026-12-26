@@ -1,8 +1,0 @@
-# Isolate Kafka integration-test data from the development stack.
-services:
-  rustfs:
-    volumes:
-      - rustfs-test-data:/data
-
-volumes:
-  rustfs-test-data:

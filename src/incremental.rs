@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use dbsp::{PoolConfig, RuntimePool};
-use tokio::sync::{mpsc, oneshot, RwLock};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
@@ -18,9 +18,9 @@ use crate::config::IncrementalConfig;
 use crate::inc_query::{plan_query, IncrementalQueryPlan};
 use crate::incremental::cdc::{initial_scans, spawn_cdc_loop};
 use crate::incremental::circuit::QueryCircuit;
-use crate::indexer::Indexer;
 use crate::ops::DataType;
 use crate::slate::SlateComponents;
+use crate::write_pipeline::PublishedBasis;
 use edn::query::ParsedQuery;
 
 pub(crate) mod cdc;
@@ -132,7 +132,7 @@ pub(crate) struct CdcBatch {
 // The service owns the CDC task, so the dispatcher stops once the commands channel closes.
 pub(crate) struct IncrementalQueryService {
     commands: mpsc::UnboundedSender<IncrementalCommand>,
-    indexer: Arc<RwLock<Indexer>>,
+    published: watch::Receiver<PublishedBasis>,
     retire_timeout: Duration,
     cdc_cancel: CancellationToken,
     // TODO: remove the option
@@ -182,7 +182,7 @@ impl IncrementalQueryService {
         storage_root: PathBuf,
         cancel: &CancellationToken,
         db: Arc<slatedb::Db>,
-        indexer: Arc<RwLock<Indexer>>,
+        published: watch::Receiver<PublishedBasis>,
         options: IncrementalQueryOptions,
     ) -> Result<(Self, mpsc::UnboundedSender<CdcBatch>)> {
         let pool = start_pool(options.config).await?;
@@ -194,13 +194,13 @@ impl IncrementalQueryService {
             cancel.child_token(),
             options,
             db,
-            indexer.clone(),
+            published.clone(),
         );
         tokio::spawn(inner.run(command_receiver, batch_receiver));
 
         let service = Self {
             commands,
-            indexer,
+            published,
             retire_timeout: options.retire_timeout,
             cdc_cancel: cancel.child_token(),
             cdc_task: None,
@@ -213,7 +213,7 @@ impl IncrementalQueryService {
         storage_root: PathBuf,
         cancel: CancellationToken,
         slate: &SlateComponents,
-        indexer: Arc<RwLock<Indexer>>,
+        published: watch::Receiver<PublishedBasis>,
         cdc_poll_interval: Duration,
         config: IncrementalConfig,
     ) -> Result<Self> {
@@ -221,14 +221,14 @@ impl IncrementalQueryService {
             storage_root,
             &cancel,
             slate.db.clone(),
-            indexer.clone(),
+            published.clone(),
             IncrementalQueryOptions::for_config(config),
         )
         .await?;
         service.cdc_task = Some(spawn_cdc_loop(
             slate.object_path.clone(),
             slate.object_store.clone(),
-            indexer,
+            published,
             batches,
             service.cdc_cancel.clone(),
             cdc_poll_interval,
@@ -242,7 +242,7 @@ impl IncrementalQueryService {
         &self,
         query: ParsedQuery,
     ) -> Result<IncrementalQuerySubscription> {
-        let schema = self.indexer.read().await.metadata().schema.clone();
+        let schema = Arc::clone(&self.published.borrow().schema);
         let plan = plan_query(&query, &schema)?;
         let (response, result) = oneshot::channel();
         self.commands
@@ -321,9 +321,9 @@ struct IncrementalQueryServiceInner {
     queries: HashMap<IncrementalQueryHandle, RegisteredQuery>,
     cancel: CancellationToken,
     options: IncrementalQueryOptions,
-    // Workers prime their circuits, so they need the db and the indexer.
+    // Workers prime their circuits, so they need the db and latest basis.
     db: Arc<slatedb::Db>,
-    indexer: Arc<RwLock<Indexer>>,
+    published: watch::Receiver<PublishedBasis>,
     // Sending end of worker retirement notifications. Each worker gets its own copy of this channel.
     completed: mpsc::UnboundedSender<Completion>,
     // Receiving end of worker retirement notifications. The service reads this.
@@ -337,7 +337,7 @@ impl IncrementalQueryServiceInner {
         cancel: CancellationToken,
         options: IncrementalQueryOptions,
         db: Arc<slatedb::Db>,
-        indexer: Arc<RwLock<Indexer>>,
+        published: watch::Receiver<PublishedBasis>,
     ) -> Self {
         let (completed, completions) = mpsc::unbounded_channel();
         Self {
@@ -348,7 +348,7 @@ impl IncrementalQueryServiceInner {
             cancel,
             options,
             db,
-            indexer,
+            published,
             completed,
             completions,
         }
@@ -398,7 +398,8 @@ impl IncrementalQueryServiceInner {
                 command = commands.recv() => match command {
                     Some(IncrementalCommand::Register { plan, response }) => {
                         // No batch is routed between this read and the registry insert, so no lock with CDC is needed.
-                        let basis = self.indexer.read().await.latest_tx_key();
+                        // CDC routes a batch only once it is published, so this basis covers every earlier batch.
+                        let basis = self.published.borrow().latest_tx_key;
                         self.start_registration(*plan, basis, response).await;
                     }
                     Some(IncrementalCommand::Unregister { handle, response }) => {
@@ -670,10 +671,10 @@ mod tests {
         slate
     }
 
-    // The dispatcher reads the basis from the indexer, so a new indexer sets the basis of later registrations.
-    async fn set_basis(service: &IncrementalQueryService, db: Arc<slatedb::Db>, basis_tx_id: i64) {
-        *service.indexer.write().await =
-            cdc::test_support::indexer_at(db, test_tx_key_with_tx_id(basis_tx_id));
+    fn set_basis(published: &watch::Sender<PublishedBasis>, basis_tx_id: i64) {
+        published.send_modify(|b| {
+            b.latest_tx_key = test_tx_key_with_tx_id(basis_tx_id);
+        });
     }
 
     type Batches = mpsc::UnboundedSender<CdcBatch>;
@@ -684,29 +685,35 @@ mod tests {
         slate: SlateComponents,
         dir: &Path,
         options: IncrementalQueryOptions,
-    ) -> (IncrementalQueryService, Batches) {
-        let indexer = cdc::test_support::indexer_at(slate.db.clone(), test_tx_key_with_tx_id(1));
-        IncrementalQueryService::new_with_batch_sender(
+    ) -> (
+        IncrementalQueryService,
+        Batches,
+        watch::Sender<PublishedBasis>,
+    ) {
+        let published = cdc::test_support::test_published(test_tx_key_with_tx_id(1));
+        let (service, batches) = IncrementalQueryService::new_with_batch_sender(
             dir.to_path_buf(),
             &CancellationToken::new(),
             slate.db.clone(),
-            Arc::new(RwLock::new(indexer)),
+            published.subscribe(),
             options,
         )
         .await
-        .unwrap()
+        .unwrap();
+        (service, batches, published)
     }
 
     async fn service_with_names(
         dir: &Path,
         names: &[(i64, &str)],
     ) -> (IncrementalQueryService, Batches) {
-        service_on(
+        let (service, batches, _published) = service_on(
             slate_with_names(names).await,
             dir,
             IncrementalQueryOptions::default(),
         )
-        .await
+        .await;
+        (service, batches)
     }
 
     async fn service_at(dir: &Path) -> (IncrementalQueryService, Batches) {
@@ -848,7 +855,7 @@ mod tests {
                 ..Default::default()
             },
             slate.db.clone(),
-            cdc::test_support::test_indexer(slate.db.clone()),
+            cdc::test_support::test_published(*crate::bootstrap::BOOTSTRAP_TX_KEY).subscribe(),
         );
         let basis = test_tx_key_with_tx_id(1);
         let mut first = register_inline(&mut inner, single_pattern_plan(), basis).await;
@@ -907,12 +914,11 @@ mod tests {
     async fn priming_precedes_live_deltas_even_when_empty() {
         let dir = tempfile::tempdir().unwrap();
         let slate = slate_with_names(&[(42, "Alice")]).await;
-        let db = slate.db.clone();
-        let (service, batches) =
+        let (service, batches, published) =
             service_on(slate, dir.path(), IncrementalQueryOptions::default()).await;
         let mut primed = register(&service, single_pattern_plan()).await;
         // Alice comes after this basis, so the priming result is empty.
-        set_basis(&service, db, 0).await;
+        set_basis(&published, 0);
         let mut empty = register(&service, single_pattern_plan()).await;
         take_empty_priming(&mut empty).await;
         let tx_key = test_tx_key_with_tx_id(2);
@@ -991,8 +997,7 @@ mod tests {
     async fn history_before_registration_basis_does_not_fill_inbox() {
         let dir = tempfile::tempdir().unwrap();
         let slate = crate::slate::in_memory_slate().await;
-        let db = slate.db.clone();
-        let (service, batches) = service_on(
+        let (service, batches, published) = service_on(
             slate,
             dir.path(),
             IncrementalQueryOptions {
@@ -1001,7 +1006,7 @@ mod tests {
             },
         )
         .await;
-        set_basis(&service, db, 1000).await;
+        set_basis(&published, 1000);
         let mut query = register(&service, single_pattern_plan()).await;
         take_empty_priming(&mut query).await;
         for seq in 1..=1000 {
@@ -1028,12 +1033,11 @@ mod tests {
     async fn batch_straddling_basis_applies_only_later_transactions() {
         let dir = tempfile::tempdir().unwrap();
         let slate = crate::slate::in_memory_slate().await;
-        let db = slate.db.clone();
-        let (service, batches) =
+        let (service, batches, published) =
             service_on(slate, dir.path(), IncrementalQueryOptions::default()).await;
-        set_basis(&service, db.clone(), 0).await;
+        set_basis(&published, 0);
         let mut before = register(&service, single_pattern_plan()).await;
-        set_basis(&service, db, 2).await;
+        set_basis(&published, 2);
         let mut inside = register(&service, single_pattern_plan()).await;
         let tx_key = test_tx_key_with_tx_id(3);
         apply_batch(
