@@ -292,6 +292,7 @@ mod tests {
     use edn::kw;
     use edn::Keyword;
     use regex::Regex;
+    use slatedb::{CloseReason, ErrorKind};
     use triplox_client::transaction::TransactionResult;
 
     /// Define common test attributes (name, age, email, follows) through the standard tx path.
@@ -1344,16 +1345,18 @@ mod tests {
         // Opening a second writer fences node1 in SlateDB.
         let node2 = Node::local_node(&root_path).await.unwrap();
 
-        let fenced_exec = node1
+        let exec_err = node1
             .execute_tx(vec![TxOp::Add {
                 entity: "bob".into(),
                 attribute: kw!(:name),
                 value: "bob".into(),
             }])
-            .await;
+            .await
+            .expect_err("fenced writer must fail execute_tx instead of reporting commit");
+        // The write pipeline replies with a rendered error, so only the message is left to check.
         assert!(
-            fenced_exec.is_err(),
-            "fenced writer must fail execute_tx instead of reporting commit"
+            exec_err.to_string().contains("detected newer DB client"),
+            "expected a fencing error, got: {exec_err:#}"
         );
 
         let fenced_submit = node1
@@ -1381,9 +1384,15 @@ mod tests {
         ";
         let db1 = node1.db().await.unwrap();
         assert_eq!(db1.tx_key(), alice_tx);
+        let query_err = db1
+            .query(query)
+            .await
+            .expect_err("fenced SlateDB handle must reject queries after detecting newer writer");
         assert!(
-            db1.query(query).await.is_err(),
-            "fenced SlateDB handle must reject queries after detecting newer writer"
+            query_err
+                .downcast_ref::<slatedb::Error>()
+                .is_some_and(|e| e.kind() == ErrorKind::Closed(CloseReason::Fenced)),
+            "expected a fencing error, got: {query_err:#}"
         );
 
         // node2 reads durable state and commits new transactions cleanly.
