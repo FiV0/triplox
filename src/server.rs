@@ -593,7 +593,11 @@ async fn drain_connections(join_set: &mut JoinSet<()>, name: &str) {
     .await
     {
         Ok(()) => info!("All {} connections drained", name),
-        Err(_) => warn!("Drain timeout (30s) exceeded"),
+        Err(_) => {
+            warn!("Drain timeout (30s) exceeded; aborting remaining connections");
+            // Wait for aborted tasks to drop their Server and Node Arc handles.
+            join_set.shutdown().await;
+        }
     }
 }
 

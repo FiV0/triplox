@@ -1182,6 +1182,60 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn test_local_node_close_persists_submitted_transactions() {
+        let dir = tempfile::tempdir().unwrap();
+        let root_path = dir.path().to_path_buf();
+
+        let node = Node::local_node(&root_path).await.unwrap();
+        define_test_schema(&node).await;
+
+        let mut submitted = Vec::new();
+        for i in 0..8 {
+            let tx_key = node
+                .submit_tx(vec![TxOp::Add {
+                    entity: format!("user-{i}").into(),
+                    attribute: kw!(:name),
+                    value: DataType::String(format!("user-{i}")),
+                }])
+                .await
+                .unwrap();
+            submitted.push(tx_key);
+        }
+        let last_tx = *submitted.last().unwrap();
+
+        // Close right after submit_tx returns so queued writes must drain and flush.
+        node.close().await.unwrap();
+
+        let reopened = Node::local_node(&root_path).await.unwrap();
+        let db = reopened.db().await.unwrap();
+        assert_eq!(db.tx_key(), last_tx);
+        for &tx_key in &submitted {
+            let as_of = reopened.db_as_of(tx_key).await.unwrap();
+            assert_eq!(as_of.tx_key(), tx_key);
+        }
+
+        let query = "
+            {:find [?name]
+             :where [[?e :name ?name]]}
+        ";
+        let mut names: Vec<String> = db
+            .query(query)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| match &row[0] {
+                DataType::String(s) => s.clone(),
+                other => panic!("expected string name, got {other:?}"),
+            })
+            .collect();
+        names.sort();
+        let expected: Vec<String> = (0..8).map(|i| format!("user-{i}")).collect();
+        assert_eq!(names, expected);
+
+        reopened.close().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_local_node_restart_does_not_reuse_aborted_tx_id() {
         let dir = tempfile::tempdir().unwrap();
         let root_path = dir.path().to_path_buf();
