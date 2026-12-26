@@ -724,31 +724,32 @@ fn proposing_stage_for(
     }
 }
 
+fn filter_variables(variables: &[Variable], allowed: &[Variable]) -> Vec<Variable> {
+    variables
+        .iter()
+        .filter(|variable| allowed.contains(*variable))
+        .cloned()
+        .collect()
+}
+
 fn plan_stages(
     descriptors: &[Descriptor],
     variable_order: &[Variable],
     incoming_variables: Option<&[Variable]>,
 ) -> Result<Vec<LogicalStage>> {
-    let relevant: HashSet<&Variable> = descriptors
+    let relevant: Vec<Variable> = descriptors
         .iter()
         .flat_map(|descriptor| &descriptor.variables)
-        .collect();
-    let order: Vec<Variable> = variable_order
-        .iter()
-        .filter(|variable| relevant.contains(*variable))
+        .unique()
         .cloned()
         .collect();
+    let order = filter_variables(variable_order, &relevant);
     ensure!(
         order.len() == relevant.len(),
         "Scope contains variables missing from its variable order"
     );
-    let incoming_variables = incoming_variables.map(|variables| {
-        variables
-            .iter()
-            .filter(|variable| relevant.contains(*variable))
-            .cloned()
-            .collect::<Vec<_>>()
-    });
+    let incoming_variables =
+        incoming_variables.map(|variables| filter_variables(variables, &relevant));
     let incoming_variables = incoming_variables.as_deref();
     let participant_count = descriptors.len() + usize::from(incoming_variables.is_some());
     let mut bound = Vec::new();
@@ -806,14 +807,13 @@ fn plan_stages(
     }
 }
 
-fn filter_variables(variables: &[Variable], allowed: &[Variable]) -> Vec<Variable> {
-    variables
-        .iter()
-        .filter(|variable| allowed.contains(*variable))
-        .cloned()
-        .collect()
-}
-
+// This function computes the ordered bound variables that a nested pattern receives from its
+// single logical stage (one step in the query plan). It keeps only the variables that the
+// pattern uses. A proposer (a pattern that binds new variables) receives the bound variables
+// from the previous stage, or none in the first stage. Otherwise, the pattern filters bound
+// values and receives `target_variables` from the current stage. Only `DescriptorKind::Or`
+// and `DescriptorKind::Not` in `plan_descriptor` call this function, because only `or` and
+// `not` clauses plan nested child scopes in one outer stage.
 fn nested_incoming_variables(
     stages: &[LogicalStage],
     descriptor_id: PatternId,
@@ -908,24 +908,18 @@ fn plan_scope(
     variable_order: &[Variable],
     incoming_variables: Option<Vec<Variable>>,
 ) -> Result<LogicalPlan> {
-    let relevant: HashSet<&Variable> = descriptors
+    let relevant: Vec<Variable> = descriptors
         .iter()
         .flat_map(|descriptor| &descriptor.variables)
+        .unique()
+        .cloned()
         .collect();
     // We filter the incoming_variables to the actually relevant variables of the nested scope.
     // The incoming BindingBag then gets projected to these relevant incoming variables in the nested ExecPatterns.
-    let incoming_variables = incoming_variables.map(|variables| {
-        variables
-            .into_iter()
-            .filter(|variable| relevant.contains(variable))
-            .collect::<Vec<_>>()
-    });
+    let incoming_variables =
+        incoming_variables.map(|variables| filter_variables(&variables, &relevant));
     // We filter the outer variable order to the relevant variables of the nested scope.
-    let mut scope_order = variable_order
-        .iter()
-        .filter(|variable| relevant.contains(variable))
-        .cloned()
-        .collect::<Vec<_>>();
+    let mut scope_order = filter_variables(variable_order, &relevant);
     // Keep the inherited order, then append local variables in descriptor order.
     for descriptor in &descriptors {
         for variable in &descriptor.variables {
