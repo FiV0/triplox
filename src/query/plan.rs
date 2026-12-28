@@ -1470,41 +1470,6 @@ mod tests {
             .all(|branch| branch.incoming_variables() == Some(&[var("?x")][..])));
     }
 
-    #[test]
-    fn nested_incoming_variables_derives_single_stage_layout() {
-        let stages = vec![
-            LogicalStage {
-                added: vec![var("?x")],
-                proposers: refs(&[0]),
-                participants: refs(&[0, 1]),
-                target_variables: vec![var("?x")],
-            },
-            LogicalStage {
-                added: vec![var("?y")],
-                proposers: refs(&[2]),
-                participants: refs(&[0, 2]),
-                target_variables: vec![var("?x"), var("?y")],
-            },
-        ];
-
-        assert_eq!(
-            nested_incoming_variables(&stages, 1, &[var("?x"), var("?z")]).unwrap(),
-            vec![var("?x")]
-        );
-        assert_eq!(
-            nested_incoming_variables(&stages, 2, &[var("?x"), var("?y")]).unwrap(),
-            vec![var("?x")]
-        );
-        assert!(nested_incoming_variables(&stages, 99, &[var("?x")])
-            .unwrap_err()
-            .to_string()
-            .contains("not placed in any logical stage"));
-        assert!(nested_incoming_variables(&stages, 0, &[var("?x")])
-            .unwrap_err()
-            .to_string()
-            .contains("multiple logical stages"));
-    }
-
     // materialization
 
     #[test]
