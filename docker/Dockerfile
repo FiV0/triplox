@@ -2,7 +2,7 @@
 
 # --- Stage 1: Chef base ---
 FROM rust:1.96.1-bookworm AS chef
-RUN cargo install cargo-chef
+RUN cargo install --locked --version 0.1.79 cargo-chef
 WORKDIR /app
 
 # --- Stage 2: Planner ---
